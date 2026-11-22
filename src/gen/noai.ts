@@ -170,8 +170,8 @@ export async function planNoAI(req: PlanRequest, progress: Progress): Promise<Vi
   const standalone = art.sentences.filter((x) => !opener.test(x));
   const ss = standalone.length >= 3 ? standalone : art.sentences;
   const topic = words(art.title + ' ' + topicOf(req.idea));
-  const n = scenesFor(req.seconds);
-  const budget = Math.round(req.seconds * 2.4);
+  const n = scenesFor(req.seconds ?? 120);
+  const budget = Math.round((req.seconds ?? 120) * 2.4);
   const scores = rank(ss, topic);
   const order = ss.map((s, i) => i).sort((a, b) => scores[b] - scores[a]);
   const pick: number[] = [];

@@ -10,6 +10,7 @@ import { h, icon, toast, fmtTime, promptBox, whoName, modal, esc } from './ui.js
 import { renderTimeline } from './timeline.js';
 import { renderInspector } from './inspector.js';
 import { renderPanel } from './panels.js';
+import { askBar } from './askbar.js';
 import { exportDialog } from './export.js';
 import { duplicateLayer, deleteLayer } from './actions.js';
 
@@ -63,7 +64,7 @@ function layout() {
   S.views.timeline = () => renderTimeline(tl);
   S.views.canvas = () => { draw(); drawOverlay(); updateTransport(); };
   wireStage();
-  return h('div', { class: 'editor' }, top, h('div', { class: 'ed-body' }, rail, panel, h('div', { class: 'center' }, stage, transport), insp), tl);
+  return h('div', { class: 'editor' }, top, h('div', { class: 'ed-body' }, rail, panel, h('div', { class: 'center' }, stage, transport, askBar()), insp), tl);
 }
 
 function renderTop(el: HTMLElement) {

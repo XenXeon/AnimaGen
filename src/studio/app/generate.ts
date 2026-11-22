@@ -4,8 +4,9 @@ import type { Project } from '../../schema/types.js';
 import { prepare } from '../../core/evaluate.js';
 import { LAYOUTS, LAYOUT_INFO, type VideoPlan, type PlanScene, type LayoutId } from '../../gen/plan.js';
 import { DIAGRAMS, DIAGRAM_INFO } from '../../gen/diagrams.js';
+import { parseLength } from '../../gen/length.js';
 
-const DIAGRAM_NAMES: Record<string, string> = { orbit: 'Orbit', angle: 'Angle / tilt', rays: 'Light rays', wave: 'Waves', forces: 'Forces', annotate: 'Labelled parts', chart: 'Chart', graph: 'Graph y = f(x)', equation: 'Equation', code: 'Code', flow: 'Flowchart', timeline: 'Timeline', counter: 'Counter' };
+const DIAGRAM_NAMES: Record<string, string> = { orbit: 'Orbit', angle: 'Angle / tilt', rays: 'Light rays', wave: 'Waves', forces: 'Forces', annotate: 'Labelled parts', chart: 'Chart', graph: 'Graph y = f(x)', equation: 'Equation', code: 'Code', flow: 'Flowchart', timeline: 'Timeline', counter: 'Counter', body: 'Body map', meter: 'Gauge / scale', signal: 'Signal path' };
 import { paletteTokens } from '../../gen/palettes.js';
 import { h, icon, toast, confirmBox } from './ui.js';
 import { getJSON, postJSON } from './api.js';
@@ -16,11 +17,11 @@ interface Brains {
   palettes: { id: string; name: string; dark: boolean; colors: Record<string, string>; bg: [string, string] }[];
 }
 const VOICES: [string, string][] = [['af_heart', 'Heart (US, warm)'], ['af_bella', 'Bella (US)'], ['am_michael', 'Michael (US)'], ['bf_emma', 'Emma (UK)'], ['bm_george', 'George (UK)'], ['am_adam', 'Adam (US)']];
-const LENGTHS: [number, string][] = [[30, '30 s'], [60, '1 min'], [90, '1.5 min'], [120, '2 min'], [180, '3 min']];
+const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixed(s % 60 ? 1 : 0)} min` : `${(s / 3600).toFixed(1)} h`);
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { seconds: 60, aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart' };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart' };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -29,6 +30,14 @@ export function generatorPanel(): HTMLElement {
     for (const [v, l] of opts) { const b = h('button', { class: v === cur ? 'on' : '', onclick: () => { w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); on(String(v)); } }, l); w.appendChild(b); }
     return w;
   };
+  // Free-form length: "45 seconds", "3 min", "as short as possible", "as long as it needs"…
+  const lengthIn = h('input', { type: 'text', placeholder: 'e.g. 45 seconds, 3 minutes, as short as possible, as long as it needs', value: '' });
+  const lengthHint = h('span', { class: 'muted tiny' }, 'Any length. Leave empty for about 1 minute.');
+  lengthIn.addEventListener('input', () => {
+    st.length = lengthIn.value;
+    const L = parseLength(lengthIn.value);
+    lengthHint.textContent = !lengthIn.value.trim() ? 'Any length. Leave empty for about 1 minute.' : L.seconds ? `≈ ${fmtLen(L.seconds)} · about ${Math.max(4, Math.round(L.seconds / 6.5))} scenes` : 'The writer decides the length the topic needs';
+  });
   const voiceSel = h('select', { class: 'mini' }, VOICES.map(([v, l]) => h('option', { value: v }, l)));
   voiceSel.addEventListener('change', () => { st.voiceName = voiceSel.value; });
   const voiceOn = h('input', { type: 'checkbox', checked: true });
@@ -77,7 +86,7 @@ export function generatorPanel(): HTMLElement {
     h('div', { class: 'gen-head' }, h('h2', null, icon('sparkle', 20), 'Generate a video from an idea'), h('span', { class: 'muted small' }, 'AnimaGen writes the script, plans the scenes, draws and animates them, and adds a voice. You review the plan first, and can edit everything after.')),
     idea,
     h('div', { class: 'gen-grid' },
-      h('div', { class: 'field' }, h('span', null, 'Length'), seg(LENGTHS, st.seconds, (v) => { st.seconds = Number(v); })),
+      h('div', { class: 'field' }, h('span', null, 'Length'), lengthIn, lengthHint),
       h('div', { class: 'field' }, h('span', null, 'Shape'), seg([['16x9', 'Landscape'], ['9x16', 'Vertical'], ['1x1', 'Square']], st.aspect, (v) => { st.aspect = v; })),
       h('div', { class: 'field' }, h('span', null, 'Voice'), h('div', { class: 'row2' }, h('label', { class: 'check' }, voiceOn, 'Narration'), voiceSel, h('label', { class: 'check' }, capOn, 'Captions'))),
       h('div', { class: 'field wide' }, h('span', null, 'Who writes it'), brains),

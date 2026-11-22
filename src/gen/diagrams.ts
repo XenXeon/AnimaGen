@@ -9,7 +9,7 @@ import { evalExpr } from './mathexpr.js';
 import { layoutTex, type TexBox } from './tex.js';
 import { tokenizeCode } from './code.js';
 
-export const DIAGRAMS = ['orbit', 'angle', 'rays', 'wave', 'forces', 'annotate', 'chart', 'graph', 'equation', 'code', 'flow', 'timeline', 'counter'] as const;
+export const DIAGRAMS = ['orbit', 'angle', 'rays', 'wave', 'forces', 'annotate', 'body', 'meter', 'signal', 'chart', 'graph', 'equation', 'code', 'flow', 'timeline', 'counter'] as const;
 export type DiagramType = typeof DIAGRAMS[number];
 
 /** Flat, forgiving diagram spec (easy for small models to fill). */
@@ -40,6 +40,9 @@ export const DIAGRAM_INFO: Record<DiagramType, { use: string; example: string }>
   wave: { use: 'waves with different wavelengths (sound, light, radio); labels = names, values = relative wavelengths', example: '{"type":"wave","labels":["Blue light","Red light"],"values":[1,1.8]}' },
   forces: { use: 'force/vector arrows acting on an object (items: [object]); steps = "direction: label" with up/down/left/right or degrees; values = relative sizes', example: '{"type":"forces","steps":["up: Lift","down: Weight","right: Thrust","left: Drag"]}' },
   annotate: { use: 'label the parts of one thing with callout lines (items: [object]); notes = "position: label" with top/bottom/left/right/top-left/...', example: '{"type":"annotate","notes":["top: Spike protein","left: Membrane","right: Genetic code"]}' },
+  body: { use: 'a human body with regions highlighted and labelled (symptoms, where something happens, anatomy); notes = "region: label" with regions like head, neck, shoulders, chest, stomach, lower back, hips, arms, hands, knees, legs, feet, muscles, joints, nerves', example: '{"type":"body","notes":["neck: Stiffness","shoulders: Tender points","lower back: Aching","knees: Sore joints"]}' },
+  meter: { use: 'a gauge/scale whose needle swings to a value: pain level, risk, speed, satisfaction; values = [value] or [a, b] to compare, labels = names, range = [min, max] (default 0-10), unit', example: '{"type":"meter","values":[3,7],"labels":["Typical pain","With fibromyalgia"],"range":[0,10]}' },
+  signal: { use: 'a pathway where pulses travel stage to stage (nerve signals, data packets, supply chains, messages); steps = stages in order, values = amplification at each stage (1 = unchanged, 2 = doubled, 0.5 = halved)', example: '{"type":"signal","steps":["Skin","Nerves","Spinal cord","Brain"],"values":[1,1.5,2,2.5]}' },
   chart: { use: 'data: bar (compare amounts), line (change over time) or pie (shares); labels = categories, values = numbers, unit, axes = [x name, y name]', example: '{"type":"chart","chart":"bar","labels":["1990","2000","2010","2020"],"values":[12,25,48,90],"unit":"%"}' },
   graph: { use: 'plot a function y = f(x) on axes (expr in x: + - * / ^ sqrt sin cos exp log), range = [xmin, xmax], axes = [x name, y name], notes = "x=3: label" markers', example: '{"type":"graph","expr":"1000*1.07^x","range":[0,30],"axes":["Years","Balance ($)"],"notes":["x=10: doubles"]}' },
   equation: { use: 'a formula, written in simple TeX (^ _ \\frac{}{} \\sqrt{} \\cdot \\times greek); steps = successive forms; notes = "symbol: meaning"', example: '{"type":"equation","tex":"E = mc^2","notes":["E: energy","m: mass","c: speed of light"]}' },
@@ -331,6 +334,7 @@ function annotate(b: Builder, d: Diagram) {
     return { spot, label: m && SPOTS[m[1].toLowerCase()] ? m[2] : s.replace(/^[^:]*:\s*/, '') };
   });
   const ts = beats(b, notes.length, notes.map((n) => n.label.split(/\s+/)[0]), 0.2, 0.72);
+  if (b.portrait) return annotateTall(b, g, cy, top, bot, notes, ts);
   notes.forEach((n, i) => {
     const [ux, uy] = SPOTS[n.spot];
     const ax = ux * size * 0.38, ay = cy + uy * size * 0.38;
@@ -343,6 +347,40 @@ function annotate(b: Builder, d: Diagram) {
     b.drawOn(ln, ts[i] + 3, 12);
     const l = b.text(`at${i}`, n.label, ex + side * b.U * 0.012, ey, b.U * (b.portrait ? 0.032 : 0.036), { weight: 650, align: side > 0 ? 'left' : 'right', maxWidth: Math.max(b.U * 0.16, Math.min(b.cw * 0.26, b.cw / 2 - Math.abs(ex) - b.U * 0.03)) });
     b.motion('enter.perWord', l, ts[i] + 12);
+  });
+}
+
+/** Vertical frames: a big illustration, labels in a row above and a row below
+ *  (the sides are too narrow for text), each joined to its spot by an elbow leader. */
+function annotateTall(b: Builder, g: string, cy: number, top: number, bot: number, notes: { spot: string; label: string }[], ts: number[]) {
+  const size = Math.min((bot - top) * 0.46, b.cw * 0.62);
+  const gl = b.layers.find((l) => l.id === g);
+  if (gl) gl.props.scale = +(size / 200).toFixed(3);
+  const fs = b.U * 0.036;
+  const rows: Record<'up' | 'down', { n: typeof notes[number]; i: number; ax: number; ay: number }[]> = { up: [], down: [] };
+  notes.forEach((n, i) => {
+    const [ux, uy] = SPOTS[n.spot];
+    const ax = ux * size * 0.36, ay = cy + uy * size * 0.36;
+    rows[uy < 0 || (uy === 0 && rows.up.length <= rows.down.length) ? 'up' : 'down'].push({ n, i, ax, ay });
+  });
+  (['up', 'down'] as const).forEach((dir) => {
+    const row = rows[dir].sort((p, q) => p.ax - q.ax);
+    const k = row.length, colW = b.cw / Math.max(1, k);
+    const sgn = dir === 'up' ? -1 : 1;
+    const ly = cy + sgn * (size * 0.5 + b.U * 0.1);
+    row.forEach(({ n, i, ax, ay }, j) => {
+      const lx = -b.cw / 2 + colW * (j + 0.5);
+      const dot = b.id(`ad${i}`);
+      b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(ax), y: Math.round(ay), w: Math.round(b.U * 0.018), h: Math.round(b.U * 0.018), fill: '{color.fg}', stroke: '{color.ink}', strokeWidth: 3 } });
+      b.motion('enter.popIn', dot, ts[i]);
+      const ey = ly - sgn * b.U * 0.035, my = (cy + sgn * size * 0.5 + ey) / 2;
+      // Side spots step out past the artwork first, so leaders never cross it.
+      const sx = Math.abs(ay - cy) < 1 && ax !== 0 ? Math.sign(ax) * size * 0.56 : ax;
+      const ln = b.line(`al${i}`, `M${f1(ax)},${f1(ay)} L${f1(sx)},${f1(ay)} L${f1(sx)},${f1(my)} L${f1(lx)},${f1(my)} L${f1(lx)},${f1(ey)}`, { stroke: '{color.fg}', width: 3 });
+      b.drawOn(ln, ts[i] + 3, 12);
+      const l = b.text(`at${i}`, n.label, lx, ly + sgn * fs * 0.3, fs, { weight: 650, maxWidth: colW * 0.9 });
+      b.motion('enter.perWord', l, ts[i] + 12);
+    });
   });
 }
 
@@ -445,7 +483,7 @@ function graph(b: Builder, d: Diagram) {
   const x0 = -W / 2 + b.U * 0.04, y0 = bot - (bot - top) * 0.13;
   axes(b, x0, y0, W, H, ymax, 4, { xName: d.axes?.[0], yName: d.axes?.[1], unit: '' });
   // x ticks
-  for (let i = 0; i <= 4; i++) { const xv = xa + ((xb - xa) * i) / 4; const t = b.text(`xt${i}`, fmtNum(xv), x0 + (W * i) / 4, y0 + b.U * 0.03, b.U * 0.026, { weight: 500, color: '{color.muted}' }); b.fadeIn(t, 14 + i * 2); }
+  for (let i = 0; i <= 4; i++) { const xv = xa + ((xb - xa) * i) / 4; const t = b.text(`xt${i}`, fmtNum(xv), x0 + (W * i) / 4, y0 + b.U * 0.034, b.U * 0.031, { weight: 500, color: '{color.muted}' }); b.fadeIn(t, 14 + i * 2); }
   const X = (x: number) => x0 + ((x - xa) / (xb - xa)) * W, Y = (y: number) => y0 - ((y - Math.min(0, yminRaw)) / ymax) * H;
   const curve = b.line('cv', pts.map((p, i) => `${i ? 'L' : 'M'}${f1(X(p[0]))},${f1(Math.max(y0 - H * 1.02, Y(p[1])))}`).join(' '), { stroke: '{color.accent2}', width: Math.max(5, Math.round(b.U * 0.006)) });
   const tC = b.at(undefined, 0.22), dur = Math.round(b.c.fps * 1.8);
@@ -628,7 +666,7 @@ function flow(b: Builder, d: Diagram) {
     const shape: Layer = decision
       ? { id: `${gid}_s`, type: 'path', props: { d: `M0,${f1(-h / 2)} L${f1(w / 2)},0 L0,${f1(h / 2)} L${f1(-w / 2)},0 Z`, fill: '{color.card}', stroke: '{color.accent2}', strokeWidth: 4 } }
       : { id: `${gid}_s`, type: 'rect', props: { w: Math.round(w), h: Math.round(h), radius: terminal ? Math.round(h / 2) : Math.round(b.U * 0.014), fill: '{color.card}', stroke: terminal ? '{color.accent3}' : '{color.accent4}', strokeWidth: 4 } };
-    b.layers.push({ id: gid, type: 'group', anchor: 'center', name: text, props: { x: Math.round(x), y: Math.round(y) }, children: [shape, { id: `${gid}_t`, type: 'text', props: { text, size: Math.round(Math.min(b.U * 0.034, h * 0.3)), weight: 650, color: '{color.fg}', maxWidth: Math.round(w * (decision ? 0.62 : 0.86)) } }] } as Layer);
+    b.layers.push({ id: gid, type: 'group', anchor: 'center', name: text, props: { x: Math.round(x), y: Math.round(y) }, children: [shape, { id: `${gid}_t`, type: 'text', props: { text, size: Math.round(Math.max(b.U * 0.034, Math.min(b.U * 0.04, h * 0.32))), weight: 650, color: '{color.fg}', maxWidth: Math.round(w * (decision ? 0.62 : 0.86)) } }] } as Layer);
     b.motion('enter.popIn', gid, ts[i]);
   });
   edges.forEach((e, k) => {
@@ -645,7 +683,8 @@ function flow(b: Builder, d: Diagram) {
     } else if (vertical) {
       const sy = ay + nodeH / 2 + 4, ey = zy - nodeH / 2 - 14;
       dpath = Math.abs(ax - zx) < 2 ? `M${f1(ax)},${f1(sy)} L${f1(zx)},${f1(ey)}` : `M${f1(ax)},${f1(sy)} L${f1(ax)},${f1((sy + ey) / 2)} L${f1(zx)},${f1((sy + ey) / 2)} L${f1(zx)},${f1(ey)}`;
-      lx = (ax + zx) / 2 + b.U * 0.03; ly = (sy + ey) / 2 - b.U * 0.02;
+      // Beside the line in the gap between the two nodes, never on a node.
+      ly = (sy + ey) / 2; lx = zx + (e.label ? b.measure(e.label, b.U * 0.032, { weight: 700 }) / 2 : 0) + b.U * 0.025;
     } else {
       const sx = ax + nodeW / 2 + 4, ex = zx - nodeW / 2 - 14;
       dpath = Math.abs(ay - zy) < 2 ? `M${f1(sx)},${f1(ay)} L${f1(ex)},${f1(zy)}` : `M${f1(sx)},${f1(ay)} L${f1((sx + ex) / 2)},${f1(ay)} L${f1((sx + ex) / 2)},${f1(zy)} L${f1(ex)},${f1(zy)}`;
@@ -659,7 +698,7 @@ function flow(b: Builder, d: Diagram) {
     const hid = b.id(`eh${k}`);
     b.layers.push({ id: hid, type: 'path', anchor: 'center', props: { x: 0, y: 0, d: `M${f1(hx)},${f1(hy)} L${f1(hx - Math.cos(a - 0.45) * hs)},${f1(hy - Math.sin(a - 0.45) * hs)} L${f1(hx - Math.cos(a + 0.45) * hs)},${f1(hy - Math.sin(a + 0.45) * hs)} Z`, fill: back ? '{color.muted}' : '{color.fg}', opacity: 0 } });
     b.track(hid, 'opacity', [[t + 10, 0], [t + 13, 1]], 'linear');
-    if (e.label) { const l = b.text(`el${k}`, e.label, lx, ly, b.U * 0.028, { weight: 700, color: /^(no|false)/i.test(e.label) ? '{color.accent}' : '{color.accent5}' }); b.fadeIn(l, t + 10); }
+    if (e.label) { const l = b.text(`el${k}`, e.label, lx, ly, b.U * 0.032, { weight: 700, color: /^(no|false)/i.test(e.label) ? '{color.accent}' : '{color.accent5}' }); b.fadeIn(l, t + 10); }
   });
 }
 
@@ -722,8 +761,153 @@ function counter(b: Builder, d: Diagram) {
   if (lab) { const l = b.text('lab', lab, nx, (pct ? cy + Math.min((bot - top) * 0.3, b.cw * 0.2) * 1.35 : (b.portrait ? cy + size * 0.2 : cy - size * 0.1) + size * 0.85), b.U * 0.045, { weight: 600, color: '{color.muted}', maxWidth: b.cw * 0.7 }); b.motion('enter.perWord', l, t0 + 12); }
 }
 
+// ---- body map --------------------------------------------------------------------------------
+/** Region positions on a front-facing figure, as fractions of its height (y from the top) and half-width (x). */
+const REGIONS: Record<string, [number, number]> = {
+  head: [0, 0.07], brain: [0, 0.06], face: [0, 0.09], eyes: [0, 0.08], jaw: [0, 0.12], neck: [0, 0.165], throat: [0, 0.165],
+  shoulders: [0.62, 0.21], shoulder: [0.62, 0.21], chest: [0.25, 0.27], heart: [0.2, 0.28], lungs: [0.3, 0.28], 'upper back': [0.3, 0.25], back: [0.3, 0.33],
+  stomach: [0, 0.39], belly: [0, 0.39], gut: [0, 0.4], abdomen: [0, 0.4], 'lower back': [0.28, 0.44], spine: [0, 0.34], hips: [0.48, 0.49], hip: [0.48, 0.49],
+  arms: [0.82, 0.33], arm: [0.82, 0.33], elbows: [0.86, 0.36], elbow: [0.86, 0.36], wrists: [0.95, 0.48], hands: [1.0, 0.53], hand: [1.0, 0.53],
+  thighs: [0.3, 0.6], legs: [0.3, 0.7], leg: [0.3, 0.7], knees: [0.3, 0.73], knee: [0.3, 0.73], calves: [0.3, 0.83], ankles: [0.3, 0.93], feet: [0.32, 0.97], foot: [0.32, 0.97],
+  muscles: [0.75, 0.3], joints: [0.3, 0.73], skin: [0.85, 0.42], nerves: [0.8, 0.5],
+};
+function bodyFigure(id: string, Hh: number): Layer {
+  const s = Hh / 200; // drawn in a 200-tall box, centred
+  const sk = '{color.skin}', sh = '{color.accent3}', pa = '{color.accent4}';
+  const R = (k: string, x: number, y: number, w: number, h: number, r: number, fill: string, rot = 0): Layer => ({ id: `${id}_${k}`, type: 'rect', props: { x: x * s, y: y * s, w: w * s, h: h * s, radius: r * s, fill, rotation: rot } });
+  return { id, type: 'group', anchor: 'center', props: { x: 0, y: 0 }, children: [
+    R('la', -30, -38, 13, 52, 6.5, sh, 12), R('ra', 30, -38, 13, 52, 6.5, sh, -12),
+    R('lf', -36, -6, 10, 30, 5, sk, 6), R('rf', 36, -6, 10, 30, 5, sk, -6),
+    R('ll', -11, 52, 17, 82, 8, pa), R('rl', 11, 52, 17, 82, 8, pa),
+    R('to', 0, -38, 48, 64, 18, sh), R('ts', 10, -38, 22, 60, 11, 'rgba(0,0,0,0.12)'),
+    R('hp', 0, 4, 44, 22, 10, pa),
+    R('nk', 0, -70, 12, 12, 4, sk),
+    { id: `${id}_hd`, type: 'ellipse', props: { x: 0, y: -86 * s, w: 30 * s, h: 34 * s, fill: sk } },
+    { id: `${id}_hh`, type: 'ellipse', props: { x: -5 * s, y: -93 * s, w: 9 * s, h: 6 * s, fill: 'rgba(255,255,255,0.35)', rotation: -30 } },
+  ] as Layer[] };
+}
+function body(b: Builder, d: Diagram) {
+  b.headline();
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2;
+  const Hh = Math.min((bot - top) * 0.94, b.cw * (b.portrait ? 1.25 : 0.62));
+  const fig = bodyFigure(b.id('fig'), Hh);
+  b.layers.push(fig);
+  Object.assign(fig.props, { y: Math.round(cy) });
+  b.motion('enter.scaleSettle', fig.id, 3, { fromScale: 0.85 });
+  const raw = (d.notes?.length ? d.notes : d.labels ?? d.steps ?? ['neck', 'shoulders', 'lower back', 'knees']).slice(0, 8);
+  const marks = raw.map((s) => {
+    const m = /^\s*([^:]+?)\s*:\s*(.+)$/.exec(s);
+    const key = (m ? m[1] : s).toLowerCase().trim();
+    const reg = REGIONS[key] ?? REGIONS[key.replace(/s$/, '')] ?? Object.entries(REGIONS).find(([k]) => key.includes(k))?.[1] ?? [0.3, 0.5];
+    return { reg, label: m ? m[2] : s };
+  });
+  const w = Hh * 0.36; // half-width of the figure at the shoulders
+  const ts = beats(b, marks.length, marks.map((m) => m.label.split(/\s+/)[0]), 0.15, 0.72);
+  marks.forEach((m, i) => {
+    const side = i % 2 ? -1 : 1;
+    const px = m.reg[0] * w * 0.5 * side, py = cy - Hh / 2 + m.reg[1] * Hh;
+    const dot = b.id(`bd${i}`);
+    b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(px), y: Math.round(py), w: Math.round(b.U * 0.05), h: Math.round(b.U * 0.05), fill: '{color.accent}', opacity: 0.9 }, effects: { glow: { color: '{color.accent}', blur: 30, opacity: 0.9, passes: 2 } } });
+    b.motion('enter.popIn', dot, ts[i]);
+    b.motion('accent.pop', dot, ts[i] + 18);
+    const ex = side * (w * 0.62 + b.U * 0.05);
+    const ey = py;
+    const ln = b.line(`bl${i}`, `M${f1(px + side * b.U * 0.02)},${f1(py)} L${f1(ex)},${f1(ey)}`, { stroke: '{color.fg}', width: 3 });
+    b.drawOn(ln, ts[i] + 4, 10);
+    const lab = b.text(`bt${i}`, m.label, ex + side * b.U * 0.012, ey, b.U * (b.portrait ? 0.036 : 0.034), { weight: 700, align: side > 0 ? 'left' : 'right', maxWidth: Math.max(b.U * 0.16, b.cw / 2 - Math.abs(ex) - b.U * 0.02) });
+    b.motion('enter.perWord', lab, ts[i] + 8);
+  });
+}
+
+// ---- meter / gauge ----------------------------------------------------------------------------
+function meter(b: Builder, d: Diagram) {
+  b.headline();
+  const [top, bot] = b.band();
+  const lo = d.range?.[0] ?? 0, hi = d.range?.[1] ?? (Math.max(...(d.values ?? [10])) > 10 ? 100 : 10);
+  const vals = (d.values?.length ? d.values : [7]).slice(0, 2);
+  const R = Math.min(b.cw * 0.4, (bot - top) * 0.5);
+  const cy = (top + bot) / 2 + R * 0.35;
+  // Track: green -> yellow -> red bands.
+  const segs: [string, number, number][] = [['{color.accent5}', 0, 0.4], ['{color.accent2}', 0.4, 0.7], ['{color.accent}', 0.7, 1]];
+  segs.forEach(([col, a, z], k) => { const id = b.line(`mt${k}`, arcD(0, cy, R, 180 + a * 180 + 1, 180 + z * 180 - 1), { stroke: col, width: Math.round(R * 0.16), cap: 'butt' }); b.drawOn(id, 4 + k * 6, 14); });
+  for (let k = 0; k <= 10; k++) {
+    const a = 180 + k * 18;
+    const [x1, y1] = polar(0, cy, R * 0.86, a), [x2, y2] = polar(0, cy, R * 0.78, a);
+    const tk = b.line(`tk${k}`, `M${f1(x1)},${f1(y1)} L${f1(x2)},${f1(y2)}`, { stroke: '{color.muted}', width: 2 });
+    b.fadeIn(tk, 20 + k);
+    if (k % 5 === 0) { const [lx, ly] = polar(0, cy, R * 0.66, a); const t = b.text(`tl${k}`, String(Math.round(lo + ((hi - lo) * k) / 10)), lx, ly, b.U * 0.03, { weight: 600, color: '{color.muted}' }); b.fadeIn(t, 22 + k); }
+  }
+  const labs = d.labels ?? [];
+  const ts = beats(b, vals.length, labs.map((l) => l.split(/\s+/)[0]), 0.25, 0.6);
+  vals.forEach((v, i) => {
+    const frac = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    const col = vals.length > 1 ? (i === 0 ? '{color.accent3}' : '{color.accent}') : '{color.fg}';
+    const nid = b.id(`nd${i}`);
+    b.layers.push({ id: nid, type: 'group', anchor: 'center', props: { x: 0, y: Math.round(cy), rotation: -90 }, children: [
+      { id: `${nid}_l`, type: 'rect', props: { x: 0, y: Math.round(-R * 0.4), w: Math.max(6, Math.round(R * 0.04)), h: Math.round(R * 0.8), radius: 4, fill: col } },
+      { id: `${nid}_c`, type: 'ellipse', props: { w: Math.round(R * 0.12), h: Math.round(R * 0.12), fill: col } },
+    ] as Layer[] });
+    b.fadeIn(nid, ts[i] - 4, 6);
+    b.track(nid, 'rotation', [[ts[i], -90], [ts[i] + Math.round(b.c.fps * 1.1), -90 + frac * 180]], '{motion.ease.enter}');
+    const lx = vals.length > 1 ? (i === 0 ? -R * 0.55 : R * 0.55) : 0;
+    b.counter(`mv${i}`, lo, v, `[n]${d.unit ?? (hi === 10 ? '/10' : '')}`, lx, cy + R * 0.22, b.U * 0.06, ts[i], { color: col === '{color.fg}' ? '{color.accent2}' : col, decimals: Number.isInteger(v) ? 0 : 1 });
+    if (labs[i]) { const t = b.text(`ml${i}`, labs[i], lx, cy + R * 0.22 + b.U * 0.065, b.U * 0.034, { weight: 650, color: '{color.fg}', maxWidth: b.cw * 0.42 }); b.motion('enter.perWord', t, ts[i] + 6); }
+  });
+}
+
+// ---- signal pathway ---------------------------------------------------------------------------
+function signal(b: Builder, d: Diagram) {
+  b.headline();
+  const [top, bot] = b.band();
+  const stages = (d.steps?.length ? d.steps : ['Source', 'Relay', 'Receiver']).slice(0, 6);
+  const n = stages.length;
+  const vertical = b.portrait;
+  const span = vertical ? (bot - top) * 0.84 : b.cw * 0.86;
+  const mid = vertical ? -b.cw * 0.12 : (top + bot) / 2 - (bot - top) * 0.06;
+  const pos = (i: number): [number, number] => { const u = n === 1 ? 0.5 : i / (n - 1); return vertical ? [mid, (top + bot) / 2 - span / 2 + u * span] : [-span / 2 + u * span, mid]; };
+  const [ax, ay] = pos(0), [zx, zy] = pos(n - 1);
+  // The pathway (a gently wavy nerve line).
+  let pd = '';
+  const N = 60;
+  for (let k = 0; k <= N; k++) { const u = k / N; const along = vertical ? ay + (zy - ay) * u : ax + (zx - ax) * u; const off = Math.sin(u * Math.PI * (n - 1) * 1.5) * b.U * 0.02; pd += `${k ? 'L' : 'M'}${f1(vertical ? ax + off : along)},${f1(vertical ? along : ay + off)}`; }
+  const path = b.line('nv', pd, { stroke: '{color.muted}', width: Math.max(5, Math.round(b.U * 0.007)), opacity: 0.8 });
+  b.drawOn(path, 4, Math.round(b.c.fps * 1));
+  const ts = beats(b, n, stages.map((s) => s.split(/\s+/)[0]), 0.08, 0.5);
+  const amps = stages.map((_, i) => d.values?.[i] ?? 1);
+  stages.forEach((st, i) => {
+    const [x, y] = pos(i);
+    const node = b.id(`sn${i}`);
+    const r = b.U * 0.07;
+    b.layers.push({ id: node, type: 'group', anchor: 'center', props: { x: Math.round(x), y: Math.round(y) }, children: [
+      { id: `${node}_c`, type: 'ellipse', props: { w: Math.round(r * 2), h: Math.round(r * 2), fill: '{color.card}', stroke: COLORS[i % COLORS.length], strokeWidth: 5 } },
+      { id: `${node}_n`, type: 'text', props: { text: String(i + 1), size: Math.round(r * 0.8), weight: 800, color: '{color.fg}' } },
+    ] as Layer[] });
+    b.motion('enter.popIn', node, ts[i]);
+    const [lx, ly, align] = vertical ? [x + r * 1.5, y, 'left'] : [x, y + r * 1.7, 'center'];
+    const t = b.text(`sl${i}`, st, lx, ly, b.U * 0.034, { weight: 650, align, maxWidth: vertical ? b.cw * 0.5 : span / n * 0.95 });
+    b.motion('enter.perWord', t, ts[i] + 4);
+    if (amps[i] !== 1 && i > 0) { const a = b.text(`sa${i}`, `×${amps[i]}`, x + (vertical ? -r * 1.6 : 0), y + (vertical ? 0 : -r * 1.6), b.U * 0.04, { weight: 800, color: amps[i] > 1 ? '{color.accent}' : '{color.accent3}' }); b.motion('enter.popIn', a, ts[i] + 8); }
+  });
+  // Pulses travel the path, growing or shrinking with each stage's amplification.
+  const tStart = ts[n - 1] + 10, lap = Math.round(b.c.fps * 1.6);
+  const pulses = Math.max(1, Math.min(4, Math.floor((b.c.dur - tStart) / (lap * 0.55))));
+  for (let k = 0; k < pulses; k++) {
+    const id = b.id(`pu${k}`);
+    const t0 = tStart + Math.round(k * lap * 0.55);
+    const base = b.U * 0.035;
+    b.layers.push({ id, type: 'ellipse', anchor: 'center', props: { x: Math.round(ax), y: Math.round(ay), w: Math.round(base), h: Math.round(base), fill: '{color.accent2}', opacity: 0 }, effects: { glow: { color: '{color.accent2}', blur: 24, opacity: 0.9, passes: 1 } } });
+    b.track(id, 'opacity', [[t0, 0], [t0 + 3, 1], [t0 + lap - 3, 1], [t0 + lap, 0]], 'linear');
+    b.motion('move.along', id, t0, { path: pd, dur: lap, laps: 1, ease: 'linear' });
+    let acc = 1;
+    const keys: [number, number][] = [[t0, 1]];
+    amps.forEach((a, i) => { if (i === 0) return; acc *= a; keys.push([t0 + Math.round((lap * i) / (n - 1)), Math.max(0.3, Math.min(4, acc))]); });
+    b.track(id, 'scale', keys, '{motion.ease.move}');
+  }
+}
+
 export function buildDiagram(b: Builder, d: Diagram) {
-  ({ orbit, angle, rays, wave, forces, annotate, chart, graph, equation, code, flow, timeline, counter } as Record<DiagramType, (b: Builder, d: Diagram) => void>)[d.type](b, d);
+  ({ orbit, angle, rays, wave, forces, annotate, chart, graph, equation, code, flow, timeline, counter, body, meter, signal } as Record<DiagramType, (b: Builder, d: Diagram) => void>)[d.type](b, d);
 }
 
 /** A procedural graphic layer (for diagrams that need a named library drawing). */

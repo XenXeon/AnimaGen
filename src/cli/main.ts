@@ -141,13 +141,15 @@ async function main(argv: string[]): Promise<Out> {
       const { skeleton, buildScenes } = await import('../gen/build.js');
       const { resolvePlan } = await import('../gen/resolve.js');
       const brain = (str(a, 'brain', 'claude') as 'claude' | 'local' | 'noai');
-      const seconds = num(a, 'seconds', 60)!;
-      const o = { idea, brain, seconds, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart') };
+      const { parseLength } = await import('../gen/length.js');
+      const L = parseLength(str(a, 'length') ?? num(a, 'seconds') ?? 60);
+      const seconds = L.seconds;
+      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart') };
       const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
       const { stopLocal } = await import('../gen/brains.js');
-      const plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds }, (m) => say(m));
+      const plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note }, (m) => say(m));
       if (brain === 'local') stopLocal(); // free the ~5 GB model before the voice and render work
       if (a['plan-only']) return { ok: true, verb, plan };
       const slugged = plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';

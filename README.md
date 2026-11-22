@@ -7,7 +7,7 @@ Double-click **`AnimaGen Studio.cmd`**, or run `node bin/animagen.mjs studio --o
 
 ## Make a video from an idea
 1. On the home page, type what the video should explain, e.g. *How vaccines work*.
-2. Pick a length, a shape (landscape, vertical or square), a look, and whether you want narration and captions.
+2. Say how long it should be, in your own words: *3 min*, *1:30*, *as short as possible*, *as long as it needs*. There is no limit. Then pick a shape (landscape, vertical or square), a look, and whether you want narration and captions.
 3. Choose who writes it:
    - **Claude**: best quality. It uses your installed Claude Code subscription in the background, so no API key is needed. Takes about 1–2 minutes.
    - **Built-in AI**: a small open model that runs fully offline on your computer. Click *Download (2.5 GB)* once. A plan takes about 2–3 minutes.
@@ -24,6 +24,7 @@ Scenes that explain something are drawn as **animated diagrams**, not just icons
 - orbits, tilt angles with axis and degree arc, light rays, waves, force arrows, labelled parts
 - bar, line and pie charts; function graphs; equations
 - code with line-by-line highlights; flowcharts; timelines; counters
+- a body map with labelled regions, gauges (pain or risk levels), and signal pathways where pulses grow stage by stage
 
 You can change any diagram on the plan page before building.
 
@@ -43,6 +44,7 @@ Illustrations come from four sources:
   - Style (pixel, riso, ASCII, blueprint, ink…)
   - Sound (voice, your own recording, music, captions)
   - Claude (notes and checkpoints)
+- **Ask AI (under the preview):** type a change, e.g. *turn this into a bar chart* or *add more going on here*. Choose what it applies to (selected element, this scene, whole video) and which model does it (Claude Sonnet, Opus, Haiku, or the offline built-in AI). It applies in seconds; Undo reverts it.
 - **Undo / redo:** Ctrl+Z / Ctrl+Shift+Z. Everything saves automatically.
 
 ## With Claude Code

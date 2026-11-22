@@ -18,7 +18,7 @@ const ag = (args) => { const j = JSON.parse(execFileSync('node', [CLI, ...args, 
 let gen;
 test('setup: bundle the generator modules', async () => {
   const out = join(dir, 'gen.mjs');
-  writeFileSync(join(dir, 'entry.ts'), ['plan', 'svg', 'graphics', 'mathexpr', 'tex', 'code'].map((m) => `export * from ${JSON.stringify(resolve(`src/gen/${m}.ts`))};`).join('\n'));
+  writeFileSync(join(dir, 'entry.ts'), ['plan', 'svg', 'graphics', 'mathexpr', 'tex', 'code', 'length'].map((m) => `export * from ${JSON.stringify(resolve(`src/gen/${m}.ts`))};`).join('\n'));
   await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
   gen = await import(pathToFileURL(out).href);
 });
@@ -131,6 +131,23 @@ test('maths, TeX and code helpers', () => {
   assert.equal(gen.tokenizeCode('print("hi")', 'python').find((t) => t.text === 'print').kind, 'func');
 });
 
+test('free-form length: numbers, units, clock times and plain words', () => {
+  const L = gen.parseLength;
+  assert.equal(L('3 min').seconds, 180);
+  assert.equal(L('1:30').seconds, 90);
+  assert.equal(L('2 minutes 30 seconds').seconds, 150);
+  assert.equal(L('45 seconds').seconds, 45);
+  assert.equal(L('1 hour').seconds, 3600, 'no upper limit');
+  assert.equal(L('5').seconds, 300, 'a small bare number means minutes');
+  assert.equal(L('90').seconds, 90, 'a larger bare number means seconds');
+  assert.equal(L(120).seconds, 120);
+  assert.equal(L('as short as possible').seconds, 25);
+  const open = L('as long as it needs to be');
+  assert.equal(open.seconds, undefined, 'open length lets the brain decide');
+  assert.match(open.note, /as long as/);
+  assert.equal(L('').seconds, 60);
+});
+
 test('diagram specs are repaired or dropped', () => {
   assert.equal(gen.normalizeDiagram({ type: 'chart' }), undefined, 'a chart without values is dropped');
   assert.equal(gen.normalizeDiagram({ type: 'teleport' }), undefined);
@@ -161,6 +178,10 @@ test('every diagram type builds into a valid, lint-clean project (landscape + ve
     d('timeline', { steps: ['1796: First vaccine', '1885: Rabies', '1955: Polio', '2020: mRNA'] }),
     d('counter', { values: [37], unit: ' trillion', labels: ['cells'] }, ['cell']),
     d('counter', { values: [71], unit: '%', labels: ['ocean'] }),
+    d('body', { notes: ['neck: Stiffness', 'shoulders: Tender points', 'lower back: Aching', 'knees: Sore joints'] }),
+    d('meter', { values: [3, 7], labels: ['Typical pain', 'With fibromyalgia'], range: [0, 10] }),
+    d('meter', { values: [8], labels: ['Energy needed'] }),
+    d('signal', { steps: ['Skin', 'Nerves', 'Spinal cord', 'Brain'], values: [1, 1.5, 2, 2.5] }),
     { narration: 'That is all.', caption: 'Done', layout: 'ending', items: [{ visual: 'star', label: 'Star' }], action: 'none' },
   ] };
   const pf = join(dir, 'diagrams.json');

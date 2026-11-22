@@ -30,7 +30,7 @@ export const LAYOUT_INFO: Record<LayoutId, { name: string; use: string; items: [
 };
 
 /** JSON Schema for the plan (used for constrained decoding by the local model and Claude). */
-export function planSchema(o: { scenes: number; svg: boolean }) {
+export function planSchema(o: { scenes?: number; svg: boolean }) {
   const item: Record<string, unknown> = {
     type: 'object',
     properties: {
@@ -47,7 +47,7 @@ export function planSchema(o: { scenes: number; svg: boolean }) {
       title: { type: 'string' },
       summary: { type: 'string' },
       scenes: {
-        type: 'array', minItems: Math.max(3, o.scenes - 2), maxItems: o.scenes + 2,
+        type: 'array', minItems: o.scenes ? Math.max(3, o.scenes - 2) : 4, maxItems: o.scenes ? o.scenes + 2 : 150,
         items: {
           type: 'object',
           properties: {
@@ -78,17 +78,17 @@ export function planSchema(o: { scenes: number; svg: boolean }) {
   };
 }
 
-export function scenesFor(seconds: number) { return Math.max(4, Math.min(24, Math.round(seconds / 6.5))); }
+export function scenesFor(seconds: number) { return Math.max(4, Math.round(seconds / 6.5)); }
 
 /** The instructions every AI brain gets. */
-export function planPrompt(idea: string, o: { seconds: number; audience?: string; svg: boolean }): string {
-  const n = scenesFor(o.seconds);
-  const words = Math.round(o.seconds * 2.4);
+export function planPrompt(idea: string, o: { seconds?: number; lengthNote?: string; audience?: string; svg: boolean }): string {
+  const n = o.seconds ? scenesFor(o.seconds) : 0;
+  const words = o.seconds ? Math.round(o.seconds * 2.4) : 0;
   const lib = Object.keys(GRAPHICS).join(', ');
   return `You are the writer and director of a short animated explainer video, in the style of Kurzgesagt: clear, friendly, vivid and accurate.
 
 VIDEO IDEA: ${idea}
-LENGTH: about ${o.seconds} seconds of narration (~${words} words in total), ${n} scenes.
+LENGTH: ${o.seconds ? `about ${o.seconds} seconds of narration (~${words} words in total), ${n} scenes${o.lengthNote && !/^[\d.:\s]+(s|sec|seconds?|m|min|minutes?|h|hours?)?$/i.test(o.lengthNote) ? ` (the user asked for: ${o.lengthNote})` : ''}.` : `${o.lengthNote ?? 'as long as the topic needs'}. You choose the number of scenes (about 6.5 seconds of narration each, ~16 spoken words per scene).`}
 AUDIENCE: ${o.audience ?? 'curious general audience, no prior knowledge'}
 
 Write a plan as JSON. Each scene is one idea, narrated in 1-2 short spoken sentences (10-30 words), and shown with simple illustrations.
@@ -98,7 +98,7 @@ Rules:
 - Scene 1 uses layout "title" (hook / big question). The last scene uses layout "ending" (takeaway).
 - Vary layouts. Pick the layout that best SHOWS the narration:
 ${Object.entries(LAYOUT_INFO).map(([k, v]) => `  - ${k}: ${v.use} (${v.items[0]}-${v.items[1]} items)`).join('\n')}
-- EXPLAIN WITH DIAGRAMS. Whenever a scene explains a mechanism, geometry, quantity, process, formula, data or code, use layout "diagram" and fill "diagram". At least half of the middle scenes should be diagrams. Icons alone are not an explanation. Diagram types (with an example each):
+- EXPLAIN WITH DIAGRAMS. Whenever a scene explains a mechanism, geometry, quantity, process, formula, data or code, use layout "diagram" and fill "diagram". About two in three middle scenes should be diagrams, and every scene must have plenty on screen. Icons alone are not an explanation. Never make a scene that is just one icon: icon layouts need 2-4 items. Diagram types (with an example each):
 ${Object.entries(DIAGRAM_INFO).map(([k, v]) => `  - ${k}: ${v.use}. e.g. ${v.example}`).join('\n')}
   For diagrams, "items" are the drawings the diagram uses (e.g. orbit: [earth, sun]; angle/annotate/forces: [the object]); data diagrams (chart, graph, equation, code, flow, timeline) can have 0-1 items. Keep the numbers and facts accurate. Diagram labels are short (1-4 words).
 - "items" are the concrete things to draw, in order. For interaction: item 1 acts on item 2, and set "action" (${ACTIONS.filter((a) => a !== 'none').join(', ')}). Other layouts use action "none".
@@ -131,7 +131,7 @@ export function normalizeDiagram(raw: unknown): Diagram | undefined {
   // Small models often put labels in notes: move them where the diagram reads them.
   if (!d.labels && d.notes && ['rays', 'wave', 'orbit', 'angle', 'chart', 'counter'].includes(type)) { d.labels = d.notes; delete d.notes; }
   // Minimum content per type, else drop the diagram.
-  const ok: Record<string, boolean> = { chart: !!d.values?.length, graph: !!d.expr, equation: !!d.tex, code: !!d.code, flow: (d.steps?.length ?? 0) >= 2, timeline: (d.steps?.length ?? 0) >= 2, counter: !!d.values?.length, annotate: !!d.notes?.length, forces: !!d.steps?.length };
+  const ok: Record<string, boolean> = { meter: !!d.values?.length, signal: (d.steps?.length ?? 0) >= 2, chart: !!d.values?.length, graph: !!d.expr, equation: !!d.tex, code: !!d.code, flow: (d.steps?.length ?? 0) >= 2, timeline: (d.steps?.length ?? 0) >= 2, counter: !!d.values?.length, annotate: !!d.notes?.length, forces: !!d.steps?.length };
   return ok[type] === false ? undefined : d;
 }
 

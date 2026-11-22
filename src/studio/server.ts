@@ -17,13 +17,13 @@ import { prepare } from '../core/evaluate.js';
 import type { PatchOp } from '../project/idpath.js';
 import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
 import { newProject } from '../project/template.js';
-import { lint } from '../lint/lint.js';
-import { nodeMeasurer, loadAssets, imageSizer, makeRenderer } from '../render/node.js';
-import { facesFor, faceByKey, registerProjectFonts, nodeGlyphText, systemFaces } from '../render/fonts-node.js';
+import { makeRenderer } from '../render/node.js';
+import { facesFor, faceByKey, registerProjectFonts, systemFaces } from '../render/fonts-node.js';
 import { exportVideo } from '../render/export.js';
 import { captions } from '../cli/audio.js';
 import type { Project, Scene } from '../schema/types.js';
 import { generateRoutes, GENERATOR } from './generate.js';
+import { runAiEdit, type EditRequest } from './aiedit.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TYPES: Record<string, string> = {
@@ -116,14 +116,29 @@ export async function startStudio(o: StudioOptions): Promise<string> {
     }).sort((a, b) => String((b as { updatedAt?: string }).updatedAt ?? '').localeCompare(String((a as { updatedAt?: string }).updatedAt ?? '')));
   };
 
-  const runLint = async (id: string) => {
-    const l = load(dirOf(id));
+  // Lint runs in a child process: on a long video it takes a minute or more of CPU,
+  // and in-process it would freeze every other request (playback, AI edits, saves).
+  // One run per project at a time; a request for a newer revision waits its turn.
+  const lintJobs = new Map<string, { rev: number; p: Promise<unknown> }>();
+  const runLint = async (id: string): Promise<unknown> => {
+    const dir = dirOf(id);
+    const rev = load(dir).project.meta.rev;
     const c = lintCache.get(id);
-    if (c && c.rev === l.project.meta.rev) return c.findings;
-    const images = await loadAssets(l.project, l.dir).catch(() => new Map());
-    const findings = lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images) });
-    lintCache.set(id, { rev: l.project.meta.rev, findings });
-    return findings;
+    if (c && c.rev === rev) return c.findings;
+    const cur = lintJobs.get(id);
+    if (cur && cur.rev === rev) return cur.p;
+    const p = (cur ? cur.p.catch(() => undefined) : Promise.resolve()).then(async () => {
+      const c2 = lintCache.get(id);
+      if (c2 && c2.rev === rev) return c2.findings;
+      // Edited again while waiting: a newer request will lint that revision.
+      if (load(dir).project.meta.rev !== rev) return c2?.findings ?? [];
+      const r = await runCli(dir, ['lint']);
+      const findings = (r.findings as unknown[] | undefined) ?? [];
+      if (r.ok) lintCache.set(id, { rev, findings });
+      return findings;
+    }).finally(() => { if (lintJobs.get(id)?.p === p) lintJobs.delete(id); });
+    lintJobs.set(id, { rev, p });
+    return p;
   };
 
   const thumb = async (id: string, f: number | undefined, w: number) => {
@@ -281,6 +296,20 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         exportVideo({ project: l.project, dir, out, quality, width, fps, audio: b.audio !== false, motionBlur: b.motionBlur ?? quality === 'final',
           onProgress: (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } } })
           .then((r) => finish(j, 'done', `Saved ${basename(r.file)} (${r.width}×${r.height}, ${r.fps} fps).`, { ...r, url: `/api/p/${id}/files/renders/${basename(r.file)}`, name: basename(r.file) }))
+          .catch((e: Error) => finish(j, 'error', e.message));
+        return { ok: true, job: j };
+      }
+      case 'ai-edit': {
+        // Prompt-to-edit from the editor. Runs as a job; the editor reloads via the change event.
+        if (gen.isBusy(id)) throw new HttpError(409, 'This video is still being built; try again when it finishes.');
+        const req: EditRequest = { prompt: String(b.prompt ?? '').slice(0, 2000), model: (['sonnet', 'opus', 'haiku', 'local'].includes(String(b.model)) ? b.model : 'sonnet') as EditRequest['model'], scope: (['element', 'scene', 'video'].includes(String(b.scope)) ? b.scope : 'scene') as EditRequest['scope'], sceneId: b.sceneId as string | undefined, layerId: b.layerId as string | undefined, frame: b.frame as number | undefined };
+        if (req.prompt.trim().length < 2) throw new HttpError(400, 'Describe the change first.');
+        const j = newJob(id, 'ai-edit', 'Thinking…');
+        runAiEdit(dir, req, human, (m, f) => progressJob(j, m, f))
+          .then((r) => {
+            if (r.rebuild === 'full') { finish(j, 'done', `${r.summary} Re-recording the voice and rebuilding…`, r); void gen.rebuild(id); }
+            else finish(j, 'done', r.summary, r);
+          })
           .catch((e: Error) => finish(j, 'error', e.message));
         return { ok: true, job: j };
       }

@@ -10,7 +10,7 @@ import { planPrompt, planSchema, scenesFor, normalizePlan, type VideoPlan } from
 import { planNoAI } from './noai.js';
 
 export type BrainId = 'claude' | 'local' | 'noai';
-export interface PlanRequest { idea: string; seconds: number; audience?: string }
+export interface PlanRequest { idea: string; seconds?: number; lengthNote?: string; audience?: string }
 export type Progress = (msg: string, frac?: number) => void;
 
 // ---- availability ---------------------------------------------------------------------
@@ -50,8 +50,8 @@ export async function brainStatus() {
 
 // ---- Claude (headless Claude Code) -----------------------------------------------------
 async function planClaude(req: PlanRequest, progress: Progress): Promise<unknown> {
-  const prompt = planPrompt(req.idea, { seconds: req.seconds, audience: req.audience, svg: true });
-  const schema = JSON.stringify(planSchema({ scenes: scenesFor(req.seconds), svg: true }));
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true });
+  const schema = JSON.stringify(planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true }));
   const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-')); // empty dir: no project files or instructions leak in
   progress('Claude is writing the script and planning the scenes…', 0.05);
   try {
@@ -97,15 +97,15 @@ async function ensureServer(progress: Progress): Promise<number> {
 
 async function planLocal(req: PlanRequest, progress: Progress): Promise<unknown> {
   const port = await ensureServer(progress);
-  const prompt = planPrompt(req.idea, { seconds: req.seconds, audience: req.audience, svg: false });
-  const schema = planSchema({ scenes: scenesFor(req.seconds), svg: false });
-  const expect = 140 * scenesFor(req.seconds) + 100; // rough output tokens, for the progress bar
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: false });
+  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: false });
+  const expect = 140 * scenesFor(req.seconds ?? 180) + 100; // rough output tokens, for the progress bar
   const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       messages: [{ role: 'system', content: 'You write accurate, vivid explainer video plans as JSON.' }, { role: 'user', content: prompt }],
       response_format: { type: 'json_schema', json_schema: { name: 'plan', schema } },
-      temperature: 0.6, top_p: 0.9, max_tokens: 6000, stream: true,
+      temperature: 0.6, top_p: 0.9, max_tokens: Math.max(6000, 220 * scenesFor(req.seconds ?? 300)), stream: true,
     }),
   });
   if (!r.ok || !r.body) throw new Error(`built-in model error ${r.status}`);
@@ -165,6 +165,41 @@ export async function installLocal(progress: Progress) {
     const out = join(dir, 'llm', LOCAL_FILES.model.name);
     await download(LOCAL_FILES.model.url, out, (n) => progress(`Downloading the model… ${(n / 1e9).toFixed(2)} of 2.5 GB`, (base + n) / total));
   }
+}
+
+// ---- generic structured asks (used by AI edits) ---------------------------------------------
+/** Ask Claude Code (headless, no tools) for JSON matching `schema`. model: sonnet | opus | haiku. */
+export async function askClaude(prompt: string, schema: object, model: string, progress: Progress): Promise<unknown> {
+  const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-'));
+  try {
+    const out = await new Promise<string>((res, rej) => {
+      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', model], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      let o = '', e = '';
+      p.stdout.on('data', (d) => (o += d));
+      p.stderr.on('data', (d) => (e += d));
+      const started = Date.now();
+      const tick = setInterval(() => progress(`Claude (${model}) is working on it…`, Math.min(0.9, 0.05 + (Date.now() - started) / 60000)), 1000);
+      p.on('error', (err) => { clearInterval(tick); rej(err); });
+      p.on('close', (c) => { clearInterval(tick); c === 0 ? res(o) : rej(new Error(`Claude Code failed: ${(e || o).trim().slice(0, 300)}`)); });
+      p.stdin.end(prompt);
+    });
+    const j = JSON.parse(out);
+    if (j.is_error) throw new Error(String(j.result ?? 'Claude returned an error'));
+    return j.structured_output ?? JSON.parse(String(j.result).replace(/^```(json)?|```$/g, ''));
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+}
+
+/** Ask the built-in model for JSON matching `schema` (constrained decoding). */
+export async function askLocal(prompt: string, schema: object, progress: Progress): Promise<unknown> {
+  const port = await ensureServer(progress);
+  progress('The built-in model is working on it…', 0.1);
+  const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'system', content: 'You edit explainer video plans. Reply with JSON only.' }, { role: 'user', content: prompt }], response_format: { type: 'json_schema', json_schema: { name: 'edit', schema } }, temperature: 0.4, max_tokens: 4000 }),
+  });
+  if (!r.ok) throw new Error(`built-in model error ${r.status}`);
+  const j = await r.json() as { choices?: { message?: { content?: string } }[] };
+  return JSON.parse(j.choices?.[0]?.message?.content ?? '{}');
 }
 
 export function stopLocal() { try { server?.proc.kill(); } catch { /* ignore */ } server = null; }

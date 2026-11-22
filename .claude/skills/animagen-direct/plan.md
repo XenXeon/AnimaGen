@@ -54,6 +54,9 @@ Never hand-write layers for a new video. Patch afterwards only for specific fixe
 | `flow` | `steps` (nodes; "?" prefix = decision), `links` ["1>2", "2>3 yes", "2>4 no"] | – |
 | `timeline` | `steps` ["1796: First vaccine", …] | – |
 | `counter` | `values` [37], `unit` " trillion", `labels` [what it counts] | [optional icon] |
+| `body` | `notes` ["neck: Stiffness", "lower back: Aching"] (regions: head, neck, shoulders, chest, stomach, lower back, hips, arms, hands, knees, legs, feet, muscles, joints, nerves) | – |
+| `meter` | `values` [v] or [a, b], `labels`, `range` [min, max] (default 0–10), `unit` | – |
+| `signal` | `steps` (stages in order), `values` (amplification per stage: 1 same, 2 doubled) | – |
 
 Rules of thumb:
 - **Diagram share:** at least half the middle scenes are diagrams.

@@ -283,7 +283,7 @@ function claudePanel(el: HTMLElement) {
       h('p', null, 'To have Claude act on them, ask it in Claude Code, for example:'),
       h('code', { class: 'copy', title: 'Click to copy', onclick: (e: Event) => { void navigator.clipboard.writeText((e.target as HTMLElement).textContent ?? ''); toast('Copied', 'ok', 1200); } }, `Address my notes in projects/${S.id}`),
       h('p', { class: 'muted small' }, 'Claude reads the notes, makes the changes, and marks each one done with what it changed.')),
-    h('div', { class: 'p-sub-row' }, h('h4', { class: 'p-sub' }, `Notes (${open.length} open)`), h('button', { class: 'mini', onclick: () => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' })) }, icon('plus', 12), 'Add note')),
+    h('div', { class: 'p-sub-row' }, h('h4', { class: 'p-sub' }, `Notes (${open.length} open)`), h('button', { class: 'mini', onclick: () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' })) }, icon('plus', 12), 'Add note')),
     notes.length ? '' : h('p', { class: 'hint' }, 'No notes yet. Press N (or the note button under the canvas), then drag a box around what should change.'),
     ...notes.reverse().map((n) => h('div', { class: `note-item ${n.status}` },
       h('div', { class: 'muted tiny' }, `${whoName(n.author) === 'you' ? 'You' : whoName(n.author)} · ${n.scene.name ?? n.scene.id}${n.frame !== undefined ? ` · ${fmtTime(n.frame / S.prep.fps)}` : ''}${n.at ? ` · ${fmtAgo(n.at)}` : ''}`),

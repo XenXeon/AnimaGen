@@ -13,7 +13,7 @@ import { glyphMeasurer, approxMeasurer } from '../core/text.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { parseFamily } from '../core/fonts.js';
 
-export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds: number }
+export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string }
 
 const wps = 2.5;
 export function estimateFrames(narration: string, fps: number, layout: string): number {
@@ -50,7 +50,7 @@ export function skeleton(p: Project, plan: VideoPlan, o: GenOptions): Project {
 }
 
 /** Composes every scene from its recipe. Durations and word timings come from the (fitted) project. */
-export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, Resolved>, o: GenOptions): Project {
+export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, Resolved>, o: GenOptions, only?: Set<number>): Project {
   const next: Project = JSON.parse(JSON.stringify(p));
   const fps = next.timebase.fps;
   const fmt = next.formats[0];
@@ -76,7 +76,7 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
   const credits: { item: string; source: string; license: string; url?: string }[] = [];
   next.scenes = next.scenes.map((sc, i) => {
     const ps = plan.scenes[i];
-    if (!ps) return sc;
+    if (!ps || (only && !only.has(i))) return sc;
     const local: WordT[] = words.filter((w) => w.f0 >= starts[i] - 2 && w.f0 < starts[i] + sc.durationFrames).map((w) => ({ text: w.text, f0: w.f0 - starts[i], f1: w.f1 - starts[i] }));
     const graphics = ps.items.map((_, k) => resolved.get(`${i}:${k}`)!.layer);
     for (let k = 0; k < ps.items.length; k++) { const c = resolved.get(`${i}:${k}`)?.credit; if (c && !credits.some((x) => x.source === c.source)) credits.push(c); }

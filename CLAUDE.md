@@ -8,15 +8,18 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - Design notes: `reports/studio-ui-design.md`.
   - Plain-language names for presets and tokens live in `src/studio/app/names.ts`. Keep them in sync when you add presets.
 - The browser preview uses CPU-backed canvases (`willReadFrequently`), because Chrome's GPU canvas steps glyph outlines. Don't switch them back.
-- Idea → video: `node bin/animagen.mjs generate "<idea>" --brain claude|local|noai [--seconds 60] [--aspect 9x16] [--plan plan.json]`, or the Generate panel on Studio's home page. Code: `src/gen`.
+- Idea → video: `node bin/animagen.mjs generate "<idea>" --brain claude|local|noai [--length "3 min" | "as short as possible" | "as long as it needs"] [--aspect 9x16] [--plan plan.json]`, or the Generate panel on Studio's home page. Code: `src/gen`. Length is free text (`length.ts`), with no upper limit.
   - A brain writes only a small plan: narration, caption, layout and items per scene (`plan.ts`).
   - Code does the rest: procedural graphics (`graphics.ts`), SVG import (`svg.ts`), online open-source icons (`resolve.ts`) and choreographed layouts (`recipes.ts`). The voiceover is the clock.
   - Diagrams (`diagrams.ts`, plus `tex.ts`, `mathexpr.ts`, `code.ts`) are the explanation, not decoration:
-    - science: orbit, angle, rays, wave, forces, annotate
+    - science and health: orbit, angle, rays, wave, forces, annotate, body, meter, signal
     - data and maths: chart, graph, equation, counter
     - code and process: code, flow, timeline
   - Any brain asks for a diagram with one small JSON object. That is also how Claude saves tokens: write the plan (`.claude/skills/animagen-direct/plan.md`), not layers.
   - Engine primitives that diagrams rely on: stroke `trim` (draw-on), `dash`, counters (`count` + `format` with `[n]`), the `move.along` path motion, and screen-space captions.
+  - Vertical layouts size from the band between headline and captions (`Builder.G`, `band()`); caption zones are shared with `src/core/layoutzones.ts`. Steps and annotate have tall variants (rows; labels above/below).
+  - Editor ask bar (`src/studio/aiedit.ts`, `app/askbar.ts`): prompt + scope + model (Sonnet/Opus/Haiku/built-in). The model returns patch ops or replacement plan scenes; only those scenes are rebuilt, in one undoable save.
+  - Studio lints in a child process; never run lint (or other long CPU work) inside the server process.
   - The built-in model lives in `models/` (gitignored). Wikipedia and icon fetches are cached in `~/.animagen`.
 - Background: `reports/` (research) and `spikes/RESULTS.md` (measured decisions).
 - Audio helper: `audio/animagen_audio.py`. It uses the venv and models in `spikes/audio/` (or `ANIMAGEN_PY` / `ANIMAGEN_MODELS`).

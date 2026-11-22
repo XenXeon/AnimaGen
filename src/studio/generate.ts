@@ -10,6 +10,7 @@ import { validateSchema } from '../project/validate.js';
 import { captions } from '../cli/audio.js';
 import { makePlan, brainStatus, installLocal, LOCAL_FILES, type BrainId } from '../gen/brains.js';
 import { normalizePlan, scenesFor, LAYOUT_INFO, type VideoPlan } from '../gen/plan.js';
+import { parseLength } from '../gen/length.js';
 import { skeleton, buildScenes, type GenOptions } from '../gen/build.js';
 import { resolvePlan, resolveItem } from '../gen/resolve.js';
 import { PALETTES } from '../gen/palettes.js';
@@ -49,7 +50,7 @@ export function generateRoutes(d: GenDeps) {
     const j = d.newJob(id, 'plan', 'Writing the plan…');
     running.add(id);
     try {
-      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds }, (m, f) => d.progress(j, m, f));
+      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds, lengthNote: g.options.length }, (m, f) => d.progress(j, m, f));
       writeGen(load(dir), { plan, status: 'plan', options: { ...g.options, brain } }, GENERATOR, `plan written (${brain})`);
       const l = load(dir);
       if (l.project.meta.title !== plan.title) { const p = { ...l.project, meta: { ...l.project.meta, title: plan.title } }; save(l, p, GENERATOR, 'patch', 'title from plan'); }
@@ -82,7 +83,7 @@ export function generateRoutes(d: GenDeps) {
       if (o.voice) {
         d.progress(j, 'Recording the narration (offline voice)… this takes about a minute', 0.15);
         const t0 = Date.now();
-        const tick = setInterval(() => d.progress(j, 'Recording the narration (offline voice)…', Math.min(0.68, 0.15 + (Date.now() - t0) / 1000 / (o.seconds * 2.2) * 0.5)), 1500);
+        const tick = setInterval(() => d.progress(j, 'Recording the narration (offline voice)…', Math.min(0.68, 0.15 + (Date.now() - t0) / 1000 / ((o.seconds ?? plan.scenes.length * 6.5) * 2.2) * 0.5)), 1500);
         const r = await d.runCli(dir, ['audio', 'voiceover', '--voice', o.voiceName ?? 'af_heart', '--fit']).finally(() => clearInterval(tick));
         if (!r.ok) throw new Error(`voiceover failed: ${String((r.error as { message?: string })?.message ?? 'unknown error')}`);
       }
@@ -110,6 +111,9 @@ export function generateRoutes(d: GenDeps) {
   }
 
   return {
+    /** Full rebuild (e.g. after an AI edit changed the narration). */
+    rebuild: (id: string) => runBuild(id),
+    isBusy: (id: string) => running.has(id),
     async get(path: string, url: URL): Promise<unknown | undefined> {
       if (path === '/api/brains') return { ...(await brainStatus()), palettes: Object.values(PALETTES).map((p) => ({ id: p.id, name: p.name, dark: p.dark, colors: p.colors, bg: p.bgGradient })), layouts: LAYOUT_INFO };
       if (path === '/api/graphic') {
@@ -134,7 +138,7 @@ export function generateRoutes(d: GenDeps) {
         if (idea.length < 3) throw Object.assign(new Error('Describe the video idea first.'), { status: 400 });
         const brain = (['claude', 'local', 'noai'].includes(String(b.brain)) ? b.brain : 'claude') as BrainId;
         const options = {
-          idea, brain, seconds: Math.max(20, Math.min(300, Number(b.seconds ?? 60))), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
+          idea, brain, ...(() => { const L = parseLength((b.length as string | undefined) ?? (b.seconds as number | undefined)); return { seconds: L.seconds, length: L.note }; })(), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
           palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, voiceName: String(b.voiceName ?? 'af_heart'),
         };
         const title = idea.replace(/^(make|create|generate)\s+(a\s+)?(video|explainer)\s+(about|on|that explains|explaining)\s+/i, '').slice(0, 60);
@@ -146,7 +150,7 @@ export function generateRoutes(d: GenDeps) {
         create(dir, p);
         for (const s of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, s), { recursive: true });
         void runPlan(id, brain);
-        return { ok: true, id, scenes: scenesFor(options.seconds) };
+        return { ok: true, id, scenes: options.seconds ? scenesFor(options.seconds) : undefined };
       }
       const m = /^\/api\/p\/([^/]+)\/(plan|replan|build)$/.exec(path);
       if (!m) return undefined;
@@ -165,7 +169,7 @@ export function generateRoutes(d: GenDeps) {
       }
       if (m[2] === 'replan') {
         if (b.idea) writeGen(l, { idea: String(b.idea) }, d.human, 'changed the idea');
-        if (b.seconds || b.brain) { const l2 = load(dir); writeGen(l2, { options: { ...genOf(l2.project)!.options, ...(b.seconds ? { seconds: Number(b.seconds) } : {}), ...(b.brain ? { brain: String(b.brain) } : {}) } }, d.human, 'changed options'); }
+        if (b.seconds || b.brain) { const l2 = load(dir); writeGen(l2, { options: { ...genOf(l2.project)!.options, ...(b.length || b.seconds ? (() => { const L = parseLength((b.length as string | undefined) ?? Number(b.seconds)); return { seconds: L.seconds, length: L.note }; })() : {}), ...(b.brain ? { brain: String(b.brain) } : {}) } }, d.human, 'changed options'); }
         void runPlan(id, (b.brain as BrainId) ?? g.options.brain as BrainId);
         return { ok: true };
       }

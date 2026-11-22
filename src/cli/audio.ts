@@ -8,6 +8,7 @@ import type { Layer, MotionInstance, Project, Scene, Word } from '../schema/type
 import { patchProject, type Loaded } from '../project/store.js';
 import type { PatchOp } from '../project/idpath.js';
 import { Tokens, toFrames } from '../core/tokens.js';
+import { zones } from '../core/layoutzones.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
@@ -160,8 +161,12 @@ export function captions(l: Loaded, a: { maxWords?: number; position?: 'bottom' 
   if (!words.length && !a.remove) throw Object.assign(new Error('no cues.words; run audio voiceover or audio align first'), { code: 'E_NO_WORDS' });
   const fmt = p.formats[0];
   const maxWords = a.maxWords ?? 4;
-  const size = a.size ?? Math.round(Math.min(fmt.w, fmt.h) * 0.044);
-  const y = a.position === 'top' ? -fmt.h * 0.34 : a.position === 'center' ? 0 : fmt.h * (fmt.h > fmt.w ? 0.22 : 0.36);
+  // Same zones the scene layouts use, so captions never sit on top of content or leave the safe area.
+  const tk = Tokens.from(p.tokens as Record<string, unknown>);
+  const sv = fmt.safe ? (tk.resolve(fmt.safe) as { inset?: number[] } | undefined)?.inset : undefined;
+  const z = zones(fmt.w, fmt.h, (sv && sv.length === 4 ? sv : [0.05, 0.05, 0.05, 0.05]) as [number, number, number, number]);
+  const size = a.size ?? z.caption.size;
+  const y = a.position === 'top' ? -fmt.h * 0.34 : a.position === 'center' ? 0 : z.caption.y;
   const starts: number[] = [];
   let acc = 0;
   for (const s of p.scenes) { starts.push(acc); acc += s.durationFrames; }
@@ -198,7 +203,7 @@ export function captions(l: Loaded, a: { maxWords?: number; position?: 'bottom' 
     const text = words.slice(g.i0, g.i1 + 1).map((w) => w.text).join(' ');
     const layer: Layer = {
       id, type: 'text', anchor: 'center', role: 'caption',
-      props: { y: Math.round(y), text, size, weight: 650, color: '{color.fg}', font: '{type.family.body}', maxWidth: Math.round(fmt.w * 0.8) },
+      props: { x: Math.round(z.cx), y: Math.round(y), text, size, weight: 650, color: '{color.fg}', font: '{type.family.body}', maxWidth: z.caption.maxWidth },
       effects: { shadow: { color: 'rgba(0,0,0,0.65)', blur: 14, y: 2 } },
     };
     s.layers.push(layer);
