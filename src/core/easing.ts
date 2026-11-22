@@ -85,22 +85,66 @@ export const NAMED: Record<string, [number, number, number, number]> = {
   easeInBack: [0.36, 0, 0.66, -0.56],
 };
 
-export interface ResolvedEase { fn: EaseFn; kind: 'hold' | 'linear' | 'bezier' | 'spring'; bezier?: number[]; spring?: SpringSpec; label: string }
+export interface ResolvedEase {
+  fn: EaseFn;
+  kind: 'hold' | 'linear' | 'bezier' | 'spring' | 'impulse';
+  bezier?: number[];
+  spring?: SpringSpec;
+  /** impulse only: peak offset added on top of the a→b interpolation */
+  amp?: number;
+  label: string;
+}
+
+/**
+ * Damped impulse response (a "kick" that rings and settles back to 0),
+ * normalised so its first peak is 1, stretched so it settles at u = 1.
+ * Used for springy accents: one continuous curve instead of joined segments.
+ */
+/**
+ * "Kick" shape used for pops/wiggles, continuous in value AND velocity:
+ *  1. rise: eases from rest to the peak (sine in-out, zero velocity at both ends),
+ *  2. ring: released from the peak with zero velocity, a damped oscillation back to rest.
+ * A raw physical impulse would start at maximum velocity (a visible jolt on frame 1).
+ */
+function impulseParts(spec: SpringSpec) {
+  const w0 = Math.sqrt(spec.stiffness);
+  const z = Math.min(0.95, Math.max(0.05, spec.ratio));
+  const wd = w0 * Math.sqrt(1 - z * z);
+  const tRise = (1.5 * Math.PI) / (2 * wd); // 1.5x a quarter of the ring period
+  const ring = (t: number) => Math.exp(-z * w0 * t) * (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t));
+  const tSettle = Math.log(200) / (z * w0); // envelope below 0.5% of the peak
+  const T = tRise + tSettle;
+  const shape = (t: number) => (t < tRise ? 0.5 - 0.5 * Math.cos((Math.PI * t) / tRise) : ring(t - tRise));
+  return { shape, T };
+}
+
+export function impulseEase(spec: SpringSpec): EaseFn {
+  const { shape, T } = impulseParts(spec);
+  return (u) => (u <= 0 || u >= 1 ? 0 : shape(u * T));
+}
+
+/** Natural duration (s) of an impulse ring, for presets that default to physical timing. */
+export function impulseDuration(spec: SpringSpec): number { return impulseParts(spec).T; }
 
 const fnCache = new Map<string, ResolvedEase>();
 
-/** Resolves an EaseSpec (token alias, name, bezier array or spring) to a function. */
+/** Resolves an EaseSpec (token alias, name, bezier array, spring or impulse) to a function. */
 export function resolveEase(spec: EaseSpec | undefined, tokens: Tokens, fallback: EaseSpec = '{motion.ease.enter}'): ResolvedEase {
   const s = spec ?? fallback;
   const label = typeof s === 'string' ? s : JSON.stringify(s);
-  const cached = fnCache.get(label);
-  if (cached) return cached;
+  if (s === 'hold') return { fn: () => 0, kind: 'hold', label };
+  let v: unknown = s;
+  if (typeof s === 'string') v = s.startsWith('{') ? tokens.resolve(s) : NAMED[s];
+  if (v === undefined) throw new Error(`unknown ease "${label}"`);
+  // Cache on the resolved value, so token edits take effect in long-running processes.
+  const key = JSON.stringify(v);
+  const cached = fnCache.get(key);
+  if (cached) return { ...cached, label };
   let out: ResolvedEase;
-  if (s === 'hold') out = { fn: () => 0, kind: 'hold', label };
-  else {
-    let v: unknown = s;
-    if (typeof s === 'string') v = s.startsWith('{') ? tokens.resolve(s) : NAMED[s];
-    if (v === undefined) throw new Error(`unknown ease "${label}"`);
+  if (typeof v === 'object' && v !== null && 'impulse' in v) {
+    const sp = (v as { impulse: SpringSpec & { amp?: number } }).impulse;
+    out = { fn: impulseEase(sp), kind: 'impulse', spring: sp, amp: sp.amp ?? 0, label };
+  } else {
     if (typeof v === 'object' && v !== null && 'spring' in v) v = (v as { spring: unknown }).spring;
     if (Array.isArray(v)) {
       const [a, b, c, d] = v as number[];
@@ -111,7 +155,7 @@ export function resolveEase(spec: EaseSpec | undefined, tokens: Tokens, fallback
       out = { fn: springEase(sp), kind: 'spring', spring: sp, label };
     } else throw new Error(`bad ease "${label}"`);
   }
-  fnCache.set(label, out);
+  fnCache.set(key, out);
   return out;
 }
 

@@ -2,9 +2,10 @@
 // a target, a start cue and typed params; at evaluation time it expands into
 // keyframe "channels" (and, for text, a per-unit reveal). Instances stay live;
 // `bake` writes the expansion into raw tracks.
-import type { EaseSpec, Keyframe, MotionInstance } from '../schema/types.js';
+import type { EaseSpec, Keyframe, MotionInstance, SpringSpec } from '../schema/types.js';
 import type { Tokens } from './tokens.js';
 import { toFrames } from './tokens.js';
+import { springSettle, impulseDuration } from './easing.js';
 
 export type ParamType = 'number' | 'duration' | 'ease' | 'spring' | 'enum' | 'color' | 'boolean';
 export interface ParamDef { type: ParamType; default: unknown; min?: number; max?: number; options?: string[]; description?: string }
@@ -41,6 +42,8 @@ export interface ExpandCtx {
   base: Record<string, number | string | boolean>;
   targetType: string;
   params: Record<string, unknown>;
+  /** Length of the scene the motion lives in (frames). */
+  sceneFrames: number;
   /** Units count for text targets (letters/words/lines), filled by the evaluator when available. */
   units?: { letter: number; word: number; line: number };
 }
@@ -259,22 +262,168 @@ def({
   },
 });
 
+/** Resolves a spring param (token alias or object) to {ratio, stiffness}. */
+function springParam(c: ExpandCtx, key: string): SpringSpec {
+  const v = c.tokens.resolve(c.params[key]) as SpringSpec | { spring: SpringSpec };
+  return 'spring' in v ? v.spring : v;
+}
+
+/** Duration param that defaults to the spring's natural settle time when null. */
+function springFrames(c: ExpandCtx, key: string, spring: SpringSpec, kind: 'spring' | 'impulse'): number {
+  const v = c.params[key];
+  if (v !== null && v !== undefined && v !== 'natural') return frames(c, key);
+  const secs = kind === 'spring' ? springSettle(spring, 0.002) : impulseDuration(spring);
+  return Math.max(4, Math.min(90, Math.round(secs * c.fps)));
+}
+
 def({
   id: 'accent.pop',
   kind: 'accent',
-  description: 'A quick overshoot pulse to draw the eye. Icons and accents only, never body text.',
+  description: 'A springy scale kick that rings and settles (one continuous damped spring). Icons and accents, never body text.',
   targets: 'any',
   params: {
-    peak: { type: 'number', default: 1.12, min: 1, max: 2 },
-    dur: { type: 'duration', default: '{motion.duration.fastMove}' },
+    peak: { type: 'number', default: 1.15, min: 1, max: 2, description: 'scale multiplier at the first peak' },
+    spring: { type: 'spring', default: '{motion.spring.pop}' },
+    dur: { type: 'duration', default: null, description: 'null = natural spring timing' },
   },
   expand(c) {
-    const s = c.start, dur = frames(c, 'dur'), scale = num(c.base.scale, 1), up = Math.max(1, Math.round(dur * 0.4));
+    const s = c.start, sp = springParam(c, 'spring'), dur = springFrames(c, 'dur', sp, 'impulse');
+    const scale = num(c.base.scale, 1);
+    const ease: EaseSpec = { impulse: { ...sp, amp: scale * (num(c.params.peak, 1.15) - 1) } };
     return {
       span: [s, s + dur],
-      channels: [{ prop: 'scale', keys: [{ f: s, v: scale, ease: '{motion.ease.pop}' }, { f: s + up, v: scale * num(c.params.peak, 1.12), ease: '{motion.ease.move}' }, { f: s + dur, v: scale }] }],
-      eases: [{ prop: 'scale', ease: '{motion.ease.pop}', dir: 'accent' }],
+      channels: [{ prop: 'scale', keys: [{ f: s, v: scale, ease }, { f: s + dur, v: scale }] }],
+      eases: [{ prop: 'scale', ease, dir: 'accent' }],
     };
+  },
+});
+
+def({
+  id: 'accent.wiggle',
+  kind: 'accent',
+  description: 'A rotational spring kick (a "nudge"). Icons, mascots, notifications.',
+  targets: 'any',
+  params: {
+    degrees: { type: 'number', default: 10, min: -90, max: 90 },
+    spring: { type: 'spring', default: '{motion.spring.pop}' },
+    dur: { type: 'duration', default: null },
+  },
+  expand(c) {
+    const s = c.start, sp = springParam(c, 'spring'), dur = springFrames(c, 'dur', sp, 'impulse');
+    const rot = num(c.base.rotation, 0);
+    const ease: EaseSpec = { impulse: { ...sp, amp: num(c.params.degrees, 10) } };
+    return { span: [s, s + dur], channels: [{ prop: 'rotation', keys: [{ f: s, v: rot, ease }, { f: s + dur, v: rot }] }], eases: [{ prop: 'rotation', ease, dir: 'accent' }] };
+  },
+});
+
+def({
+  id: 'enter.popIn',
+  kind: 'enter',
+  description: 'Springs up from nothing with a lively overshoot. Icons, badges, shapes, stickers.',
+  targets: 'any',
+  params: {
+    spring: { type: 'spring', default: '{motion.spring.snappy}' },
+    fromScale: { type: 'number', default: 0, min: 0, max: 1 },
+    dur: { type: 'duration', default: null, description: 'null = natural spring timing' },
+    fade: { type: 'duration', default: 4 },
+  },
+  expand(c) {
+    const s = c.start, sp = springParam(c, 'spring'), dur = springFrames(c, 'dur', sp, 'spring');
+    const scale = num(c.base.scale, 1), op = num(c.base.opacity, 1);
+    const ease: EaseSpec = { spring: sp };
+    return {
+      span: [s, s + dur],
+      channels: [
+        { prop: 'scale', keys: [{ f: s, v: scale * num(c.params.fromScale, 0), ease }, { f: s + dur, v: scale }] },
+        { prop: 'opacity', keys: [{ f: s, v: 0, ease: '{motion.ease.fade}' }, { f: s + Math.min(dur, frames(c, 'fade')), v: op }] },
+      ],
+      eases: [{ prop: 'scale', ease, dir: 'in' }],
+    };
+  },
+});
+
+def({
+  id: 'enter.drop',
+  kind: 'enter',
+  description: 'Falls in from above and lands with a springy bounce.',
+  targets: 'any',
+  params: {
+    distance: { type: 'number', default: 220, min: 0, max: 2000 },
+    spring: { type: 'spring', default: { ratio: 0.5, stiffness: 240 } },
+    dur: { type: 'duration', default: null },
+    fade: { type: 'duration', default: 4 },
+  },
+  expand(c) {
+    const s = c.start, sp = springParam(c, 'spring'), dur = springFrames(c, 'dur', sp, 'spring');
+    const y = num(c.base.y, 0), ease: EaseSpec = { spring: sp };
+    return {
+      span: [s, s + dur],
+      channels: [
+        { prop: 'y', keys: [{ f: s, v: y - num(c.params.distance, 220), ease }, { f: s + dur, v: y }] },
+        { prop: 'opacity', keys: [{ f: s, v: 0, ease: '{motion.ease.fade}' }, { f: s + Math.min(dur, frames(c, 'fade')), v: num(c.base.opacity, 1) }] },
+      ],
+      eases: [{ prop: 'y', ease, dir: 'in' }],
+    };
+  },
+});
+
+def({
+  id: 'enter.snap',
+  kind: 'enter',
+  description: 'A sudden, fast arrival with squash-and-stretch along the travel direction, settling crisply. Pair with motion blur.',
+  targets: 'any',
+  params: {
+    from: { type: 'enum', default: 'left', options: ['left', 'right', 'up', 'down'] },
+    distance: { type: 'number', default: 260, min: 0, max: 3000 },
+    dur: { type: 'duration', default: 8 },
+    stretch: { type: 'number', default: 0.25, min: 0, max: 1, description: 'extra length along the motion at launch' },
+    settle: { type: 'spring', default: '{motion.spring.snappy}' },
+  },
+  expand(c) {
+    const s = c.start, dur = frames(c, 'dur'), d = num(c.params.distance, 260), st = num(c.params.stretch, 0.25);
+    const dir = String(c.params.from);
+    const horiz = dir === 'left' || dir === 'right';
+    const axis = horiz ? 'x' : 'y', sign = dir === 'left' || dir === 'up' ? -1 : 1;
+    const base = num(c.base[axis], 0);
+    const along = horiz ? 'scaleX' : 'scaleY', across = horiz ? 'scaleY' : 'scaleX';
+    const a0 = num(c.base[along], 1), b0 = num(c.base[across], 1);
+    const settle: EaseSpec = { spring: springParam(c, 'settle') };
+    const settleDur = Math.max(6, Math.round(dur * 1.5));
+    return {
+      span: [s, s + dur + settleDur],
+      channels: [
+        { prop: axis, keys: [{ f: s, v: base + sign * d, ease: '{motion.ease.enter}' }, { f: s + dur, v: base }] },
+        // Stretch while travelling fast, then a slight squash on impact that springs back.
+        { prop: along, keys: [{ f: s, v: a0 * (1 + st), ease: '{motion.ease.enter}' }, { f: s + dur, v: a0 * (1 - st * 0.3), ease: settle }, { f: s + dur + settleDur, v: a0 }] },
+        { prop: across, keys: [{ f: s, v: b0 * (1 - st * 0.4), ease: '{motion.ease.enter}' }, { f: s + dur, v: b0 * (1 + st * 0.15), ease: settle }, { f: s + dur + settleDur, v: b0 }] },
+        { prop: 'opacity', keys: [{ f: s, v: 0, ease: '{motion.ease.fade}' }, { f: s + 2, v: num(c.base.opacity, 1) }] },
+      ],
+      eases: [{ prop: axis, ease: '{motion.ease.enter}', dir: 'in' }],
+    };
+  },
+});
+
+def({
+  id: 'move.spring',
+  kind: 'move',
+  description: 'Moves to new values on a spring (natural timing, optional overshoot).',
+  targets: 'any',
+  params: {
+    x: { type: 'number', default: null }, y: { type: 'number', default: null },
+    scale: { type: 'number', default: null }, rotation: { type: 'number', default: null },
+    spring: { type: 'spring', default: '{motion.spring.premium}' },
+    dur: { type: 'duration', default: null },
+  },
+  expand(c) {
+    const s = c.start, sp = springParam(c, 'spring'), dur = springFrames(c, 'dur', sp, 'spring');
+    const ease: EaseSpec = { spring: sp };
+    const ch: Channel[] = [];
+    for (const p of ['x', 'y', 'scale', 'rotation']) {
+      const to = c.params[p];
+      if (to === null || to === undefined) continue;
+      ch.push({ prop: p, keys: [{ f: s, v: num(c.base[p], p === 'scale' ? 1 : 0), ease }, { f: s + dur, v: num(to) }] });
+    }
+    return { span: [s, s + dur], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease, dir: 'move' as const })) };
   },
 });
 
@@ -328,23 +477,28 @@ def({
 def({
   id: 'ambient.push',
   kind: 'ambient',
-  description: 'Slow continuous camera push-in (or any layer drift) across a span. Linear is allowed here.',
+  description: 'Slow continuous camera push-in (or any layer drift). Constant speed; by default it runs to the scene end and keeps going through the outgoing transition, so it never freezes mid-cut. zoomTo is the value at the scene end.',
   targets: 'any',
   params: {
     zoomTo: { type: 'number', default: 1.05, min: 0.5, max: 2 },
     dx: { type: 'number', default: 0 }, dy: { type: 'number', default: 0 },
-    dur: { type: 'duration', default: 90 },
+    dur: { type: 'duration', default: null, description: 'null = until the scene end (continues through the next transition)' },
   },
   expand(c) {
-    const s = c.start, dur = frames(c, 'dur');
+    const s = c.start;
+    const toEnd = c.params.dur === null || c.params.dur === undefined;
+    const reach = toEnd ? Math.max(1, c.sceneFrames - s) : frames(c, 'dur');
+    // Extend past the scene end at the same speed (covers the next scene's transition-in).
+    const dur = toEnd ? reach + 30 : reach;
+    const k = dur / reach;
     const isCam = c.targetType === 'camera';
     const zProp = isCam ? 'zoom' : 'scale';
     const z0 = num(c.base[zProp], 1);
-    const ch: Channel[] = [{ prop: zProp, keys: [{ f: s, v: z0, ease: 'linear' }, { f: s + dur, v: z0 * num(c.params.zoomTo, 1.05) }] }];
-    const dx = num(c.params.dx, 0), dy = num(c.params.dy, 0);
+    const ch: Channel[] = [{ prop: zProp, keys: [{ f: s, v: z0, ease: 'linear' }, { f: s + dur, v: z0 * (1 + (num(c.params.zoomTo, 1.05) - 1) * k) }] }];
+    const dx = num(c.params.dx, 0) * k, dy = num(c.params.dy, 0) * k;
     if (dx) ch.push({ prop: 'x', keys: [{ f: s, v: num(c.base.x, 0), ease: 'linear' }, { f: s + dur, v: num(c.base.x, 0) + dx }] });
     if (dy) ch.push({ prop: 'y', keys: [{ f: s, v: num(c.base.y, 0), ease: 'linear' }, { f: s + dur, v: num(c.base.y, 0) + dy }] });
-    return { span: [s, s + dur], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease: 'linear' as EaseSpec, dir: 'ambient' as const })) };
+    return { span: [s, s + reach], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease: 'linear' as EaseSpec, dir: 'ambient' as const })) };
   },
 });
 

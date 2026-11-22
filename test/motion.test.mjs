@@ -1,0 +1,82 @@
+// Motion-quality regression tests: smooth sub-pixel text, continuous springs,
+// ambient pushes that keep moving through cuts, motion blur, 60 fps export,
+// and graceful fallback for characters a font lacks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const CLI = resolve('bin/animagen.mjs');
+const dir = mkdtempSync(join(tmpdir(), 'animagen-motion-'));
+const proj = join(dir, 'm');
+
+function ag(args, env = {}) {
+  const out = execFileSync('node', [CLI, ...args, '--project', proj, '--json'], { encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const j = JSON.parse(out.trim().split('\n').pop());
+  if (!j.ok) throw new Error(JSON.stringify(j.error));
+  return j;
+}
+const rev = () => JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).meta.rev;
+const patch = (ops) => execFileSync('node', [CLI, 'patch', 'apply', '-', '--expect-rev', String(rev()), '--project', proj, '--json'], { input: JSON.stringify(ops), encoding: 'utf8' });
+
+test('setup: two scenes, slow push on text, springy accents, a whip cut', () => {
+  execFileSync('node', [CLI, 'init', proj, '--title', 'Motion', '--json']);
+  patch([{ op: 'replace', path: '/scenes', value: [
+    { id: 's01', durationFrames: 60, background: '#000000', layers: [
+      { id: 'txt', type: 'text', anchor: 'center', props: { text: 'Every idea starts small.', size: 46, weight: 500, color: '#ffffff' } },
+      { id: 'icon', type: 'rect', anchor: 'B2', props: { w: 80, h: 80, radius: 12, fill: '#ff4d2e' } },
+    ], motions: [
+      { id: 'push', preset: 'ambient.push', target: 'camera', at: 0, params: { zoomTo: 1.06 } },
+      { id: 'pop', preset: 'accent.pop', target: 'icon', at: 10 },
+    ] },
+    { id: 's02', durationFrames: 40, background: '#111111', transitionIn: { preset: 'cut.whip' }, layers: [
+      { id: 'card', type: 'rect', anchor: 'center', props: { w: 400, h: 240, radius: 24, fill: '#eeeeee' } },
+    ], motions: [{ id: 'snap', preset: 'enter.snap', target: 'card', at: 8 }] },
+  ] }]);
+  assert.equal(ag(['validate']).valid, true);
+});
+
+test('text under a slow push moves smoothly (vector glyphs, not snapped bitmaps)', () => {
+  // After the icon's pop has settled: only the camera push moves.
+  const now = ag(['smooth', '--range', '42:60', '--scale', '0.5']).reports[0];
+  const old = ag(['smooth', '--range', '42:60', '--scale', '0.5'], { ANIMAGEN_CANVAS_TEXT: '1' }).reports[0];
+  assert.ok(now.R < 1.0, `glyph text should be smooth (R=${now.R})`);
+  assert.ok(old.R > now.R * 1.6, `canvas text steps much more (old R=${old.R}, new R=${now.R})`);
+});
+
+test('accent.pop is one continuous spring: no jumps, returns exactly to rest', () => {
+  const scales = [];
+  for (let f = 9; f <= 40; f++) scales.push(ag(['inspect', '--frame', String(f)]).layers.find((l) => l.id === 'icon').props.scale);
+  const steps = scales.slice(1).map((v, i) => Math.abs(v - scales[i]));
+  assert.ok(Math.max(...scales) > 1.08, 'it actually pops');
+  assert.ok(Math.max(...steps) < 0.09, `no single-frame jump (max step ${Math.max(...steps)})`);
+  assert.equal(scales.at(-1), 1, 'settles back to rest');
+});
+
+test('ambient push keeps moving through the outgoing side of a transition', () => {
+  const end = ag(['inspect', '--frame', '59']).camera.zoom;
+  const tr = ag(['inspect', '--frame', '63']).transition;
+  assert.equal(tr.outgoingScene, 's01');
+  assert.ok(tr.outgoingCamera.zoom > end, `outgoing camera still pushing (${tr.outgoingCamera.zoom} > ${end})`);
+});
+
+test('60 fps export renders real in-between frames; motion blur engages only on fast motion', () => {
+  const r = ag(['render', '--quality', 'draft', '--fps', '60', '--motion-blur', 'on', '--width', '640', '--out', join(dir, 'v.mp4')]);
+  assert.equal(r.fps, 60);
+  assert.equal(r.probe.frames, 200);
+  assert.ok(Math.abs(r.probe.duration - 100 / 30) < 0.05);
+  assert.ok(r.blurStats.blurredFrames > 0, 'whip/snap frames are blurred');
+  assert.ok(r.blurStats.blurredFrames < 60, `static/slow frames are not blurred (${r.blurStats.blurredFrames})`);
+});
+
+test('characters missing from the font fall back to canvas text and are reported', () => {
+  patch([{ op: 'replace', path: '/scenes/s01/layers/txt/props/text', value: 'Launch day 🎉' }]);
+  const l = ag(['lint', '--rule', 'text-fallback']);
+  assert.equal(l.counts.info, 1);
+  const s = ag(['still', '--at', '30', '--out', join(dir, 'st')]);
+  assert.equal(s.files.length, 1);
+});
+
+test('cleanup', () => rmSync(dir, { recursive: true, force: true }));

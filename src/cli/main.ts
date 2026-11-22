@@ -18,6 +18,9 @@ import { Tokens } from '../core/tokens.js';
 import { makeRenderer, drawOverlays, contactSheet, nodeMeasurer, imageSizer, loadAssets, type Panel } from '../render/node.js';
 import { exportVideo } from '../render/export.js';
 import { probe } from '../render/ffmpeg.js';
+import { measureSmoothness } from '../render/smooth.js';
+import { mbFromTokens } from '../render/motionblur.js';
+import { nodeGlyphText } from '../render/fonts-node.js';
 
 class CliError extends Error { constructor(msg: string, public code = 'E_CLI') { super(msg); } }
 
@@ -31,11 +34,12 @@ Project
   inspect --frame N                resolved layers with screen boxes at a global frame
   estimate                         VO words -> seconds per beat/scene
 Pictures
-  still --at 12,96,300 [--scale 0.5] [--overlay ids,grid,safe,bboxes]
+  still --at 12,96,300 [--scale 0.5] [--overlay ids,grid,safe,bboxes] [--motion-blur on]
   board [--stage storyboard|look]  numbered contact sheet with titles/reads
   sheet --review                   scene start/mid + cut strips (±0.2s)
   animatic [--width 960]           storyboard stills held for their durations (+ audio)
-  render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--format id] [--force] [--out file]
+  render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--fps 60] [--motion-blur on|off] [--format id] [--force] [--out file]
+  smooth [--range a:b]             motion smoothness report (stepping ratio, pops, frozen frames)
   probe <video>
 Editing (shared with the review GUI)
   patch apply <file|-> --expect-rev N [--change-request "why"] [--who claude] [--dry-run]
@@ -65,7 +69,7 @@ function counts(fs: Finding[]) {
 async function runLint(l: Loaded, a: Args) {
   const images = await loadAssets(l.project, l.dir).catch(() => new Map());
   const rules = str(a, 'rule')?.split(',');
-  return lint(l.project, { measurer: nodeMeasurer(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format') });
+  return lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format') });
 }
 
 const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840, '2160p': 3840 };
@@ -129,7 +133,7 @@ async function main(argv: string[]): Promise<Out> {
         opacity: +b.opacity.toFixed(3), props: Object.fromEntries(Object.entries(b.props).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(3) : v])),
       }));
       const active = [...ps.expansions.values()].filter(({ exp }) => exp.span[0] <= fs.current.local && fs.current.local < exp.span[1]).map(({ motion, exp }) => ({ id: motion.id, preset: motion.preset, target: motion.target, span: exp.span }));
-      return ok(verb, l, { frame: fs.frame, time: +(fs.frame / fps).toFixed(3), scene: ps.scene.id, local: fs.current.local, camera: fs.current.camera, transition: fs.transition ? { preset: fs.transition.preset, progress: +fs.transition.progress.toFixed(3) } : undefined, activeMotions: active, layers: boxes });
+      return ok(verb, l, { frame: fs.frame, time: +(fs.frame / fps).toFixed(3), scene: ps.scene.id, local: fs.current.local, camera: fs.current.camera, transition: fs.transition ? { preset: fs.transition.preset, progress: +fs.transition.progress.toFixed(3), outgoingScene: fs.transition.outgoing.sceneId, outgoingCamera: fs.transition.outgoing.camera } : undefined, activeMotions: active, layers: boxes });
     }
     case 'estimate': {
       const tokens = Tokens.from(l.project.tokens as Record<string, unknown>);
@@ -155,8 +159,14 @@ async function main(argv: string[]): Promise<Out> {
       const dir = str(a, 'out') ? resolve(str(a, 'out')!) : renderDir(l, 'stills');
       mkdirSync(dir, { recursive: true });
       const files: string[] = [];
+      const mb = str(a, 'motion-blur') === 'on' ? mbFromTokens(r.prep) : null;
       for (const f of frames) {
-        r.render(f);
+        if (mb) {
+          const { data } = r.renderBuffer(f, mb);
+          const img = r.ctx.createImageData(r.outW, r.outH);
+          img.data.set(data);
+          r.ctx.putImageData(img, 0, 0);
+        } else r.render(f);
         if (overlay.size) drawOverlays(r, f, overlay);
         const file = join(dir, `f${String(f).padStart(5, '0')}${overlay.size ? '-' + [...overlay].join('-') : ''}.png`);
         writeFileSync(file, r.canvas.toBuffer('image/png'));
@@ -227,13 +237,28 @@ async function main(argv: string[]): Promise<Out> {
       const out = str(a, 'out') ?? join(renderDir(l), `${quality}${range ? `-${range[0]}-${range[1]}` : ''}.mp4`);
       const t0 = Date.now();
       let last = 0;
+      const mbFlag = str(a, 'motion-blur');
+      const motionBlur = mbFlag ? mbFlag !== 'off' : quality === 'final';
       const res = await exportVideo({
         project: l.project, dir: l.dir, out, quality, formatId: str(a, 'format'), width: widthFor(l, a), range,
-        audio: !a['no-audio'], workers: num(a, 'workers'),
+        audio: !a['no-audio'], workers: num(a, 'workers'), fps: num(a, 'fps'), motionBlur,
         onProgress: a.json ? undefined : (d, n) => { if (Date.now() - last > 500) { last = Date.now(); process.stderr.write(`\r  rendering ${d}/${n}`); } },
       });
       if (!a.json) process.stderr.write('\n');
-      return ok(verb, l, { ...res, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / fps) / res.seconds).toFixed(2) });
+      return ok(verb, l, { ...res, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+    }
+    case 'smooth': {
+      const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: num(a, 'scale', 0.5) });
+      const cuts = new Set(r.prep.scenes.map((s) => s.start));
+      const step = fps / num(a, 'fps', fps)!;
+      const mb = str(a, 'motion-blur') === 'on' ? { ...mbFromTokens(r.prep), frameStep: step } : null;
+      const reports = [];
+      const range = str(a, 'range');
+      if (range) {
+        const [x, y] = range.split(':').map(Number);
+        reports.push({ scene: 'range', ...measureSmoothness(r, x, y, cuts, { step, mb }) });
+      } else for (const ps of r.prep.scenes) reports.push({ scene: ps.scene.id, ...measureSmoothness(r, ps.start, ps.start + ps.scene.durationFrames, cuts, { step, mb }) });
+      return ok(verb, l, { reports, note: 'R: <1 smooth, 1-1.5 ok, >1.5 stepping. jumps = sudden pops; holds = frozen frames inside motion.' });
     }
     case 'probe': {
       if (!sub) throw new CliError('probe <video>');

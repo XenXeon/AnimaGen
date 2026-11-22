@@ -3,7 +3,8 @@
 // measured these as pixel-identical for everything except text anti-aliasing.
 import type { FrameState, Node, SceneFrame } from './evaluate.js';
 import { anchorPoint } from './geometry.js';
-import { layoutText, type Measurer, type TextUnit } from './text.js';
+import { layoutText, glyphMeasurer, type Measurer, type TextUnit } from './text.js';
+import type { GlyphText } from './fonts.js';
 import { resolveEase } from './easing.js';
 import { withAlpha } from './color.js';
 import type { Tokens } from './tokens.js';
@@ -22,12 +23,14 @@ export interface DrawOpts {
   makeCanvas: MakeCanvas;
   Path2D: Path2DCtor;
   images?: Map<string, ImageLike>;
+  /** Vector glyph text. Without it (or for unknown fonts) text falls back to fillText, which steps under slow motion. */
+  glyphs?: GlyphText;
 }
 
 export function ctxMeasurer(ctx: Ctx): Measurer {
   return {
-    measure(text, font) {
-      ctx.font = font;
+    measure(text, spec) {
+      ctx.font = `${spec.italic ? 'italic ' : ''}${spec.weight} ${spec.size}px "${spec.family}"`;
       (ctx as unknown as { letterSpacing: string }).letterSpacing = '0px';
       return ctx.measureText(text).width;
     },
@@ -80,15 +83,20 @@ function fillStroke(ctx: Ctx, path: Path2D, p: Node['props']) {
 
 function drawText(ctx: Ctx, n: Node, o: DrawOpts) {
   const p = n.props;
-  const lay = layoutText(ctxMeasurer(ctx), p);
-  ctx.font = lay.font;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = String(p.color ?? '#ffffff');
-  const setLS = (v: number) => { (ctx as unknown as { letterSpacing: string }).letterSpacing = `${v}px`; };
-  const stroke = p.stroke && Number(p.strokeWidth ?? 0) > 0;
+  const lay = layoutText(o.glyphs ? glyphMeasurer(o.glyphs, ctxMeasurer(ctx)) : ctxMeasurer(ctx), p);
+  const fill = String(p.color ?? '#ffffff');
+  const stroke = p.stroke && Number(p.strokeWidth ?? 0) > 0 ? { stroke: String(p.stroke), strokeWidth: Number(p.strokeWidth) } : {};
+  let ls = lay.letterSpacing;
+  const setLS = (v: number) => { ls = v; };
   const paint = (text: string, x: number, y: number) => {
-    if (stroke) { ctx.strokeStyle = String(p.stroke); ctx.lineWidth = Number(p.strokeWidth); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); }
+    if (o.glyphs?.draw(ctx, text, x, y, lay.spec, ls, { fill, ...stroke })) return;
+    // Fallback: canvas text (font file not found).
+    ctx.font = lay.font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    (ctx as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`;
+    if (stroke.stroke) { ctx.strokeStyle = stroke.stroke; ctx.lineWidth = stroke.strokeWidth!; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); }
+    ctx.fillStyle = fill;
     ctx.fillText(text, x, y);
   };
 
@@ -150,6 +158,9 @@ function drawNode(ctx: Ctx, n: Node, o: DrawOpts, W: number, H: number, top: boo
       const img = n.layer.asset ? o.images?.get(n.layer.asset) : undefined;
       if (img) {
         const w = Number(p.w ?? img.width), h = Number(p.h ?? img.height);
+        // High-quality resampling: bilinear 'low' shimmers under slow zooms.
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, -w / 2, -h / 2, w, h);
       }
     } else if (n.type === 'group') {

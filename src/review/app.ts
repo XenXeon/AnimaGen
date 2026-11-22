@@ -6,11 +6,45 @@ import { evaluate, prepare, type Prepared } from '../core/evaluate.js';
 import { drawFrame, ctxMeasurer, type DrawOpts, type ImageLike, type Ctx } from '../core/draw.js';
 import { screenBoxes } from '../core/geometry.js';
 import { clearEaseCache } from '../core/easing.js';
+import { GlyphText, specOf, type FaceInfo, type LoadedFace } from '../core/fonts.js';
+import { glyphMeasurer } from '../core/text.js';
+import opentype from 'opentype.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $<HTMLCanvasElement>('view');
 const ctx = view.getContext('2d')!;
-const measurer = ctxMeasurer(document.createElement('canvas').getContext('2d') as unknown as Ctx);
+
+// Vector glyph text with the same font files the exporter uses.
+const familyFaces = new Map<string, LoadedFace[]>();
+const glyphs = new GlyphText({ faces: (f) => familyFaces.get(f.toLowerCase()) ?? [] }, Path2D);
+const measurer = glyphMeasurer(glyphs, ctxMeasurer(document.createElement('canvas').getContext('2d') as unknown as Ctx));
+
+const familyLoads = new Map<string, Promise<void>>();
+function loadFamily(fam: string): Promise<void> {
+  const key = fam.toLowerCase();
+  let p = familyLoads.get(key);
+  if (!p) {
+    p = (async () => {
+      const infos: FaceInfo[] = await (await fetch(`/fonts/family?name=${encodeURIComponent(fam)}`)).json();
+      const faces = (await Promise.all(infos.map(async (info) => {
+        try {
+          const buf = await (await fetch(`/fonts/file?key=${encodeURIComponent(info.key)}`)).arrayBuffer();
+          return { ...info, font: opentype.parse(buf) } as LoadedFace;
+        } catch { return null; }
+      }))).filter((x): x is LoadedFace => !!x);
+      familyFaces.set(key, faces);
+      if (!faces.length) toast(`font "${fam}" not found; using canvas text`);
+    })();
+    familyLoads.set(key, p);
+  }
+  return p;
+}
+
+async function loadFonts(p: Prepared) {
+  const families = new Set<string>(['Segoe UI']);
+  for (const ps of p.scenes) for (const [id, props] of ps.base) if (ps.layers.get(id)?.layer.type === 'text') families.add(specOf(props).family);
+  await Promise.all([...families].map(loadFamily));
+}
 
 let project: Project;
 let prep: Prepared;
@@ -59,10 +93,12 @@ async function reload() {
   human = j.human;
   clearEaseCache();
   try {
+    // Fonts first (layout depends on their metrics), then prepare for real.
+    await loadFonts(prepare(project, { measurer }));
     prep = prepare(project, { measurer });
   } catch (e) { toast(`project error: ${(e as Error).message}`); return; }
   await loadImages();
-  opts = { scale: 1, tokens: prep.tokens, images, Path2D, makeCanvas: (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) as never };
+  opts = { scale: 1, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas: (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) as never };
   const W = prep.format.w, H = prep.format.h;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cssW = Math.min(W, $('wrap').parentElement!.clientWidth - 28);
@@ -84,10 +120,14 @@ async function reload() {
   draw();
 }
 
-function draw() {
+/** Exact time being shown (fractional during smooth playback). */
+let showTime = 0;
+
+function draw(time: number = frame) {
   if (!prep) return;
+  showTime = time;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawFrame(ctx as unknown as Ctx, evaluate(prep, frame), opts);
+  drawFrame(ctx as unknown as Ctx, evaluate(prep, time), opts);
   const W = prep.format.w, H = prep.format.h;
   ctx.save();
   ctx.setTransform(opts.scale, 0, 0, opts.scale, 0, 0);
@@ -103,7 +143,7 @@ function draw() {
     ctx.strokeRect(l * W, t * H, W * (1 - l - r), H * (1 - t - b)); ctx.setLineDash([]);
   }
   if ($<HTMLInputElement>('ovIds').checked) {
-    const fs = evaluate(prep, frame);
+    const fs = evaluate(prep, showTime);
     ctx.font = '600 15px Segoe UI';
     for (const b of screenBoxes(fs.current, W, H, measurer, (id) => { const i = images.get(id); return i ? [i.width, i.height] : undefined; })) {
       if (b.opacity < 0.05) continue;
@@ -128,9 +168,11 @@ function draw() {
 
 function tick(now: number) {
   if (!playing) return;
-  frame = playFrom + Math.floor(((now - playStart) / 1000) * prep.fps);
-  if (frame >= prep.total) { frame = prep.total - 1; setPlaying(false); }
-  draw();
+  const t = playFrom + ((now - playStart) / 1000) * prep.fps;
+  frame = Math.floor(t);
+  if (frame >= prep.total - 1) { frame = prep.total - 1; setPlaying(false); draw(); return; }
+  // Smooth: evaluate the exact display time (fluid like a 60 fps export). Off: the project's own frame cadence.
+  draw($<HTMLInputElement>('smoothPlay').checked ? t : frame);
   if (playing) requestAnimationFrame(tick);
 }
 
@@ -323,7 +365,7 @@ window.addEventListener('mouseup', async (e) => {
 // ---- wiring ------------------------------------------------------------------
 $('play').onclick = () => setPlaying(!playing);
 $<HTMLInputElement>('scrub').oninput = (e) => seek(Number((e.target as HTMLInputElement).value));
-for (const id of ['ovGrid', 'ovSafe', 'ovIds']) $(id).onchange = draw;
+for (const id of ['ovGrid', 'ovSafe', 'ovIds']) $(id).onchange = () => draw(showTime);
 document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${b.dataset.tab}`));

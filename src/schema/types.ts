@@ -9,7 +9,9 @@ export type TokenRef = string;
 export type EaseSpec =
   | TokenRef // "{motion.ease.enter}" or a named ease: "linear", "easeOutExpo", "hold"...
   | [number, number, number, number] // cubic-bezier
-  | { spring: SpringSpec };
+  | { spring: SpringSpec }
+  /** A springy kick: value = lerp(a, b) + amp × damped ring (0 at both ends). */
+  | { impulse: SpringSpec & { amp: number } };
 
 export interface SpringSpec { ratio: number; stiffness: number }
 

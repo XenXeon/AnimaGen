@@ -84,8 +84,13 @@ function evalKeys(keys: Keyframe[], t: number, tokens: Tokens): PropValue {
   const u = span <= 0 ? 1 : (t - a.f) / span;
   const ease = resolveEase(a.ease, tokens);
   if (ease.kind === 'hold') return val(a.v);
-  const e = ease.fn(u);
   const va = val(a.v), vb = val(b.v);
+  if (ease.kind === 'impulse') {
+    // Linear carrier (usually a == b) plus a ringing kick that returns to 0.
+    if (typeof va === 'number' && typeof vb === 'number') return va + (vb - va) * u + (ease.amp ?? 0) * ease.fn(u);
+    return u < 1 ? va : vb;
+  }
+  const e = ease.fn(u);
   if (typeof va === 'number' && typeof vb === 'number') return va + (vb - va) * e;
   if (isColorString(va) && isColorString(vb)) return lerpColor(va, vb, Math.max(0, Math.min(1, e)));
   return u < 1 ? va : vb;
@@ -166,7 +171,7 @@ export function expandMotion(prep: Prepared, ps: PreparedScene, m: MotionInstanc
   const base = isCam ? ({ x: 0, y: 0, zoom: 1, rotation: 0, ...(ps.scene.camera ?? {}) } as Props) : ps.base.get(m.target)!;
   const start = resolveCue(prep, ps, m.at, seen);
   const exp = p.expand({
-    start, fps: prep.fps, tokens: prep.tokens, base, targetType: isCam ? 'camera' : target!.layer.type,
+    start, fps: prep.fps, tokens: prep.tokens, base, targetType: isCam ? 'camera' : target!.layer.type, sceneFrames: ps.scene.durationFrames,
     params: presetParams(p, m, prep.project.presets),
     units: target?.layer.type === 'text' ? unitCounts(prep, base) : undefined,
   });

@@ -3,9 +3,9 @@
   "id": "demo-intro",
   "meta": {
     "title": "AnimaGen — brand intro",
-    "rev": 3,
+    "rev": 4,
     "updatedBy": "claude",
-    "updatedAt": "2026-11-22T06:10:51.854Z"
+    "updatedAt": "2026-11-22T06:54:59.878Z"
   },
   "timebase": {
     "fps": 30
@@ -293,8 +293,7 @@
           "target": "camera",
           "at": 0,
           "params": {
-            "zoomTo": 1.06,
-            "dur": 105
+            "zoomTo": 1.06
           }
         }
       ]
@@ -419,8 +418,7 @@
           "target": "camera",
           "at": 0,
           "params": {
-            "zoomTo": 1.04,
-            "dur": 120
+            "zoomTo": 1.04
           }
         }
       ]
@@ -823,8 +821,7 @@
           "target": "camera",
           "at": 0,
           "params": {
-            "zoomTo": 1.03,
-            "dur": 150
+            "zoomTo": 1.03
           }
         }
       ]

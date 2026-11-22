@@ -10,14 +10,15 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node build.mjs && node --test test/contract.test.mjs"
+    "test": "node build.mjs && node --test test/contract.test.mjs test/motion.test.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.0",
-    "ajv": "^8.20.0"
+    "ajv": "^8.20.0",
+    "opentype.js": "^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

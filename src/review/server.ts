@@ -10,6 +10,7 @@ import { load } from '../project/store.js';
 import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
 import { lint } from '../lint/lint.js';
 import { nodeMeasurer, loadAssets, imageSizer } from '../render/node.js';
+import { facesFor, faceByKey, registerProjectFonts, nodeGlyphText } from '../render/fonts-node.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TYPES: Record<string, string> = {
@@ -41,7 +42,7 @@ export async function startReview(dir: string, port = 5180): Promise<string> {
     const l = load(dir);
     if (lintRev === l.project.meta.rev && lastLint) return lastLint;
     const images = await loadAssets(l.project, dir).catch(() => new Map());
-    lastLint = lint(l.project, { measurer: nodeMeasurer(), dir, imageSize: imageSizer(images) });
+    lastLint = lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir, imageSize: imageSizer(images) });
     lintRev = l.project.meta.rev;
     return lastLint;
   };
@@ -65,6 +66,17 @@ export async function startReview(dir: string, port = 5180): Promise<string> {
           return send(res, 200, { project: l.project, human });
         }
         if (url.pathname === '/lint') return send(res, 200, await runLint());
+        if (url.pathname === '/fonts/family') {
+          registerProjectFonts(load(dir).project, dir);
+          const faces = facesFor(url.searchParams.get('name') ?? '').map(({ file: _f, ...info }) => info);
+          return send(res, 200, faces);
+        }
+        if (url.pathname === '/fonts/file') {
+          const face = faceByKey(url.searchParams.get('key') ?? '');
+          if (!face) return send(res, 404, { error: 'unknown font' });
+          res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=3600' });
+          return res.end(readFileSync(face.file));
+        }
         if (url.pathname === '/events') {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
           res.write(': hi\n\n');

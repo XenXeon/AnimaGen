@@ -15,7 +15,10 @@
         { "type": "string" },
         { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
         { "type": "object", "required": ["spring"], "additionalProperties": false,
-          "properties": { "spring": { "$ref": "#/definitions/spring" } } }
+          "properties": { "spring": { "$ref": "#/definitions/spring" } } },
+        { "type": "object", "required": ["impulse"], "additionalProperties": false,
+          "properties": { "impulse": { "type": "object", "required": ["ratio", "stiffness", "amp"], "additionalProperties": false,
+            "properties": { "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "stiffness": { "type": "number", "exclusiveMinimum": 0 }, "amp": { "type": "number" } } } } }
       ]
     },
     "spring": {

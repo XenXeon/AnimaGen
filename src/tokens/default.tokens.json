@@ -18,7 +18,8 @@
       "smooth": { "$value": { "ratio": 1.0, "stiffness": 170 }, "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
       "heavy": { "$value": { "ratio": 1.0, "stiffness": 90 }, "$description": "big type and logos", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
       "premium": { "$value": { "ratio": 0.8, "stiffness": 200 }, "$extensions": { "app.animagen": { "basis": "S ratio band 0.7-0.85 (HyperFrames); I stiffness" } } },
-      "playful": { "$value": { "ratio": 0.43, "stiffness": 260 }, "$description": "mascots only", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } }
+      "playful": { "$value": { "ratio": 0.43, "stiffness": 260 }, "$description": "mascots only", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
+      "pop": { "$value": { "ratio": 0.32, "stiffness": 420 }, "$description": "impulse ring for accent.pop / accent.wiggle (~0.45 s)", "$extensions": { "app.animagen": { "basis": "I" } } }
     },
     "duration": {
       "$type": "duration",
@@ -68,6 +69,9 @@
     "fg": { "$value": "#f5f3ee" },
     "accent": { "$value": "#ff5a36" },
     "muted": { "$value": "#8a8794" }
+  },
+  "finish": {
+    "motionBlur": { "$value": { "shutter": 180, "maxSamples": 24, "pxPerSample": 2, "minPx": 3 }, "$description": "180° shutter = exposure of half a frame. Samples adapt to on-screen motion (1 per 2 device px); below minPx of motion per exposure the blur is invisible and skipped.", "$extensions": { "app.animagen": { "basis": "S", "src": "After Effects default 180° shutter / -90° phase; ProVideo Coalition" } } }
   },
   "transition": {
     "dip": { "$value": { "frames": 3, "darken": 0.4 }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames motion.md" } } },

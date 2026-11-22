@@ -7,19 +7,22 @@ import type { Project } from '../schema/types.js';
 import { evaluate, prepare, type Prepared } from '../core/evaluate.js';
 import { drawFrame, ctxMeasurer, type DrawOpts, type Ctx, type ImageLike } from '../core/draw.js';
 import { screenBoxes } from '../core/geometry.js';
-import type { Measurer } from '../core/text.js';
+import { glyphMeasurer, type Measurer } from '../core/text.js';
+import { nodeGlyphText, registerFontFile } from './fonts-node.js';
+import { exposure, motionPx, samplesFor, type MotionBlurOpts } from './motionblur.js';
 
 let measureCtx: SKRSContext2D | null = null;
+/** Glyph-accurate measurer (font file metrics), falling back to canvas measureText. */
 export function nodeMeasurer(): Measurer {
   if (!measureCtx) measureCtx = createCanvas(8, 8).getContext('2d');
-  return ctxMeasurer(measureCtx as unknown as Ctx);
+  return glyphMeasurer(nodeGlyphText(), ctxMeasurer(measureCtx as unknown as Ctx));
 }
 
 export async function loadAssets(project: Project, dir: string): Promise<Map<string, ImageLike>> {
   const map = new Map<string, ImageLike>();
   for (const [id, a] of Object.entries(project.assets ?? {})) {
     const p = join(dir, a.path);
-    if (a.kind === 'font') { if (existsSync(p)) GlobalFonts.registerFromPath(p); continue; }
+    if (a.kind === 'font' || /\.(ttf|otf)$/i.test(a.path)) { if (existsSync(p)) { GlobalFonts.registerFromPath(p); registerFontFile(p, `asset:${id}`); } continue; }
     if (a.kind === 'audio' || /\.(wav|mp3|m4a|aac|ogg|flac)$/i.test(a.path)) continue;
     if (!existsSync(p)) continue;
     map.set(id, (await loadImage(readFileSync(p))) as unknown as ImageLike);
@@ -42,6 +45,8 @@ export interface NodeRenderer {
   opts: DrawOpts;
   images: Map<string, ImageLike>;
   render(frame: number): Canvas;
+  /** Renders frame f (fractional allowed) with optional motion blur; returns RGBA bytes (a reused buffer). */
+  renderBuffer(frame: number, mb?: MotionBlurOpts | null): { data: Uint8Array; samples: number };
 }
 
 export async function makeRenderer(project: Project, dir: string, o: { formatId?: string; width?: number; scale?: number } = {}): Promise<NodeRenderer> {
@@ -55,15 +60,41 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
   const images = await loadAssets(project, dir);
   const opts: DrawOpts = {
     scale, tokens: prep.tokens, images, Path2D: Path2D as unknown as DrawOpts['Path2D'],
+    // ANIMAGEN_CANVAS_TEXT=1 forces the old bitmap-glyph path (diagnostics only).
+    glyphs: process.env.ANIMAGEN_CANVAS_TEXT ? undefined : nodeGlyphText(),
     makeCanvas: (w, h) => createCanvas(w, h) as unknown as ReturnType<DrawOpts['makeCanvas']>,
   };
+  const render = (frame: number) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, outW, outH);
+    drawFrame(ctx as unknown as Ctx, evaluate(prep, frame), opts);
+    return canvas;
+  };
+  let acc: Uint32Array | null = null;
+  let out: Uint8Array | null = null;
+  const measurer = nodeMeasurer();
+  const sizer = imageSizer(images);
   return {
-    prep, W, H, scale, outW, outH, canvas, ctx, opts, images,
-    render(frame: number) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, outW, outH);
-      drawFrame(ctx as unknown as Ctx, evaluate(prep, frame), opts);
-      return canvas;
+    prep, W, H, scale, outW, outH, canvas, ctx, opts, images, render,
+    renderBuffer(frame, mb) {
+      let samples = 1;
+      let window: [number, number] = [frame, frame];
+      if (mb) {
+        window = exposure(prep, frame, mb);
+        samples = samplesFor(motionPx(prep, window[0], window[1], scale, measurer, sizer), mb);
+      }
+      if (samples <= 1) return { data: render(frame).data(), samples: 1 };
+      acc ??= new Uint32Array(outW * outH * 4);
+      out ??= new Uint8Array(outW * outH * 4);
+      acc.fill(0);
+      for (let k = 0; k < samples; k++) {
+        const t = window[0] + ((k + 0.5) / samples) * (window[1] - window[0]);
+        const d = render(t).data();
+        for (let i = 0; i < d.length; i++) acc[i] += d[i];
+      }
+      const half = samples >> 1;
+      for (let i = 0; i < acc.length; i++) out[i] = ((acc[i] + half) / samples) | 0;
+      return { data: out, samples };
     },
   };
 }

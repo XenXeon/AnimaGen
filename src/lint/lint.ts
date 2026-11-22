@@ -11,6 +11,7 @@ import { screenBoxes, boxesOverlap, type PlacedBox } from '../core/geometry.js';
 import { contrastRatio, luminance, parseColor } from '../core/color.js';
 import { toFrames } from '../core/tokens.js';
 import type { Measurer } from '../core/text.js';
+import { specOf, type GlyphText } from '../core/fonts.js';
 import { PRESETS } from '../core/presets.js';
 import { validateIds, validateSchema, type Finding } from '../project/validate.js';
 import { targetHash } from '../project/store.js';
@@ -99,10 +100,10 @@ function motionRules(c: Ctx, ps: PreparedScene) {
         if (e.dir === 'in' && y30 < 0.2) add(c, { code: 'ease-direction', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: entrance uses an ease-in (accelerating) curve`, fix: 'Entrances decelerate: {motion.ease.enter}.' }, s);
         if (e.dir === 'out' && y30 > 0.5) add(c, { code: 'ease-direction', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: exit uses an ease-out (decelerating) curve`, fix: 'Exits accelerate: {motion.ease.exit}.' }, s);
       }
-      const overshoot = (r.kind === 'spring' && r.spring!.ratio < 1) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
+      const overshoot = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 1) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
       if (overshoot && EFFECT_PROPS.has(prop)) add(c, { code: 'bounce-on-effects', severity: 'error', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: ${e.prop} overshoots; opacity and colour must never bounce`, fix: 'Use a spring with ratio 1 or {motion.ease.fade}.' }, s);
       if (target?.type === 'text' && String(target.props.text ?? '').split(/\s+/).filter(Boolean).length > 3) {
-        const bouncy = (r.kind === 'spring' && r.spring!.ratio < 0.7) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
+        const bouncy = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 0.7) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
         if (bouncy) add(c, { code: 'bounce-on-text', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: bouncy ease on a ${String(target.props.text).split(/\s+/).length}-word text`, fix: 'Keep body text calm: {motion.ease.enter} or spring ratio >= 0.7.' }, s);
       }
     }
@@ -345,7 +346,11 @@ function lookRules(c: Ctx) {
   }
 }
 
-export interface LintOptions { formatId?: string; measurer: Measurer; dir?: string; imageSize?: (a: string) => [number, number] | undefined; rules?: string[] }
+export interface LintOptions {
+  formatId?: string; measurer: Measurer; dir?: string; imageSize?: (a: string) => [number, number] | undefined; rules?: string[];
+  /** Vector glyph engine, to report text that falls back to (stepping) canvas text. */
+  glyphs?: GlyphText;
+}
 
 export function lint(project: Project, o: LintOptions): Finding[] {
   const schemaErrs = validateSchema(project);
@@ -364,6 +369,14 @@ export function lint(project: Project, o: LintOptions): Finding[] {
     for (const [id, fx] of ps.effects) for (const [k, v] of [['glow', fx?.glow?.color], ['shadow', fx?.shadow?.color]] as const) {
       if (typeof v === 'string' && !parseColor(v)) add(c, { code: 'bad-color', severity: 'error', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/effects/${k}/color`, message: `${id} ${k} colour "${v}" is not a colour` }, ps.scene);
     }
+  }
+  if (o.glyphs) for (const ps of prep.scenes) for (const [id, props] of ps.base) {
+    if (ps.layers.get(id)?.layer.type !== 'text') continue;
+    const spec = specOf(props);
+    const face = o.glyphs.face(spec);
+    const text = String(props.text ?? '');
+    if (!face) add(c, { code: 'text-fallback', severity: 'warn', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/props/font`, message: `font "${spec.family}" not found; ${id} uses canvas text, which steps when it moves or scales`, fix: 'Install the font, add it as a font asset, or use an available family.' }, ps.scene);
+    else if (!o.glyphs.covers(face, text)) add(c, { code: 'text-fallback', severity: 'info', category: 'look', scene: ps.scene.id, target: id, message: `${id} has characters "${face.family}" lacks (emoji/symbols); those lines use canvas text and may step under slow motion` }, ps.scene);
   }
   prep.scenes.forEach((ps, i) => {
     motionRules(c, ps);
