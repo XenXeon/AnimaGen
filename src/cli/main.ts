@@ -22,6 +22,7 @@ import { measureSmoothness } from '../render/smooth.js';
 import { mbFromTokens } from '../render/motionblur.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { voiceover, alignRecording, visemes, captions } from './audio.js';
+import { KITS } from '../core/styles.js';
 
 class CliError extends Error { constructor(msg: string, public code = 'E_CLI') { super(msg); } }
 
@@ -41,6 +42,10 @@ Pictures
   animatic [--width 960]           storyboard stills held for their durations (+ audio)
   render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--fps 60] [--motion-blur on|off] [--format id] [--force] [--out file]
   smooth [--range a:b] [--fps 60] [--motion-blur on]   motion smoothness report (stepping ratio, pops, frozen frames)
+Look (Phase 5)
+  style list                       kits and their params
+  style set <pixel|riso|ascii|blueprint|ink|flat> [--scene id] [--params k=v,k=v]   restyle the video (or one scene)
+  style clear [--scene id]
 Voice (Phase 3, offline: Kokoro TTS + faster-whisper + Rhubarb)
   audio voiceover [--script file|"text"] [--voice af_heart] [--speed 1] [--fit]   TTS -> audio/vo.wav + cues.words (--fit: scene lengths follow the voice)
   audio align --file my-voice.wav [--script file|"text"] [--fit]                  your recording -> cues.words
@@ -265,6 +270,31 @@ async function main(argv: string[]): Promise<Out> {
         reports.push({ scene: 'range', ...measureSmoothness(r, x, y, cuts, { step, mb }) });
       } else for (const ps of r.prep.scenes) reports.push({ scene: ps.scene.id, ...measureSmoothness(r, ps.start, ps.start + ps.scene.durationFrames, cuts, { step, mb }) });
       return ok(verb, l, { reports, note: 'R: <1 smooth, 1-1.5 ok, >1.5 stepping. jumps = sudden pops; holds = frozen frames inside motion.' });
+    }
+    case 'style': {
+      if (!sub || sub === 'list') {
+        return ok(verb, l, { current: l.project.style ?? null, sceneOverrides: l.project.scenes.filter((s) => s.style).map((s) => ({ scene: s.id, style: s.style })),
+          kits: Object.values(KITS).map((k) => ({ id: k.id, description: k.description, params: Object.fromEntries(Object.entries(k.params).map(([pk, d]) => [pk, { default: d.default, ...(d.min !== undefined ? { min: d.min, max: d.max } : {}), ...(d.options ? { options: d.options } : {}), ...(d.description ? { description: d.description } : {}) }])) })) });
+      }
+      const scene = str(a, 'scene');
+      const base = scene ? `/scenes/${scene}/style` : '/style';
+      if (sub === 'clear') {
+        const res = patchProject(l, [{ op: 'remove', path: base }], { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') });
+        return ok(verb, res.loaded, { cleared: scene ?? 'project' });
+      }
+      if (sub === 'set') {
+        const kit = rest[0];
+        if (!kit || !KITS[kit]) throw new CliError(`style set <kit>: one of ${Object.keys(KITS).join(', ')}`);
+        const params: Record<string, unknown> = {};
+        for (const kv of (str(a, 'params') ?? '').split(',').filter(Boolean)) {
+          const [k, ...v] = kv.split('=');
+          const val = v.join('=');
+          params[k.trim()] = /^-?\d+(\.\d+)?$/.test(val) ? Number(val) : val === 'true' ? true : val === 'false' ? false : val;
+        }
+        const res = patchProject(l, [{ op: 'add', path: base, value: { kit, ...(Object.keys(params).length ? { params } : {}) } }], { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') });
+        return ok(verb, res.loaded, { style: { kit, params }, scope: scene ?? 'project', next: 'Check it: still --at <frames> or board.' });
+      }
+      throw new CliError('style list | set <kit> [--scene id] [--params k=v,k=v] | clear [--scene id]');
     }
     case 'audio': {
       const o = { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') };

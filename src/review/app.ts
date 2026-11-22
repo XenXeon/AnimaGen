@@ -2,6 +2,7 @@
 // storyboard board, pinned comments, lint, and the human-only stage gates.
 import type { Layer, Project, StageName } from '../schema/types.js';
 import { PRESETS } from '../core/presets.js';
+import { applyStyle } from '../core/styles.js';
 import type { Finding } from '../project/validate.js';
 import { evaluate, prepare, type Prepared } from '../core/evaluate.js';
 import { drawFrame, ctxMeasurer, type DrawOpts, type ImageLike, type Ctx } from '../core/draw.js';
@@ -137,7 +138,13 @@ function draw(time: number = frame) {
   if (!prep) return;
   showTime = time;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawFrame(ctx as unknown as Ctx, evaluate(prep, time), opts);
+  const fstate = evaluate(prep, time);
+  drawFrame(ctx as unknown as Ctx, fstate, opts);
+  if (fstate.style && fstate.style.kit !== 'none' && $<HTMLInputElement>('styleOn').checked) {
+    const img = ctx.getImageData(0, 0, view.width, view.height);
+    applyStyle(img.data, view.width, view.height, fstate.style, time);
+    ctx.putImageData(img, 0, 0);
+  }
   const W = prep.format.w, H = prep.format.h;
   ctx.save();
   ctx.setTransform(opts.scale, 0, 0, opts.scale, 0, 0);
@@ -278,7 +285,14 @@ function thumb(f: number, w = 340): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = Math.round((w * prep.format.h) / prep.format.w);
-  drawFrame(c.getContext('2d') as unknown as Ctx, evaluate(prep, f), { ...opts, scale: w / prep.format.w });
+  const cx = c.getContext('2d')!;
+  const fstate = evaluate(prep, f);
+  drawFrame(cx as unknown as Ctx, fstate, { ...opts, scale: w / prep.format.w });
+  if (fstate.style && fstate.style.kit !== 'none') {
+    const img = cx.getImageData(0, 0, c.width, c.height);
+    applyStyle(img.data, c.width, c.height, fstate.style, f);
+    cx.putImageData(img, 0, 0);
+  }
   return c;
 }
 
@@ -616,7 +630,7 @@ $('modeComment').onclick = () => setMode('comment');
 $('undo').onclick = () => void post('/undo', {}).then((ok) => ok && toast('undone'));
 $('play').onclick = () => setPlaying(!playing);
 $<HTMLInputElement>('scrub').oninput = (e) => seek(Number((e.target as HTMLInputElement).value));
-for (const id of ['ovGrid', 'ovSafe', 'ovIds']) $(id).onchange = () => draw(showTime);
+for (const id of ['ovGrid', 'ovSafe', 'ovIds', 'styleOn']) $(id).onchange = () => draw(showTime);
 document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${b.dataset.tab}`));

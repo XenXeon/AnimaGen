@@ -1,9 +1,9 @@
 // The evaluator: frame N is a pure function of (project, N). No wall-clock,
 // no unseeded randomness. Output is a resolved display list the renderer draws.
-import type { CueRef, EaseSpec, Format, Keyframe, Layer, MotionInstance, Project, Scene } from '../schema/types.js';
+import type { CueRef, EaseSpec, Format, Keyframe, Layer, MotionInstance, Project, Scene, StyleRef } from '../schema/types.js';
 import { findWord } from './words.js';
 import { resolveEase } from './easing.js';
-import { isColorString, lerpColor } from './color.js';
+import { isColorString, lerpColor, luminance } from './color.js';
 import { PRESETS, presetParams, TRANSITIONS, type Channel, type Expansion, type TextReveal } from './presets.js';
 import { Tokens, toFrames } from './tokens.js';
 import { layoutText, approxMeasurer, type Measurer } from './text.js';
@@ -34,6 +34,8 @@ export interface FrameState {
   frame: number;
   format: Format;
   current: SceneFrame;
+  /** Style kit for this frame (scene override or project style), token refs resolved. */
+  style?: StyleRef;
   /** Present during a transition: outgoing scene and transition progress 0..1. */
   transition?: { preset: string; progress: number; outgoing: SceneFrame; params: Record<string, unknown> };
 }
@@ -291,6 +293,11 @@ export function evaluateScene(prep: Prepared, ps: PreparedScene, t: number): Sce
   };
 }
 
+function backgroundLuminance(bg: Scene['background']): number {
+  const c = typeof bg === 'string' ? bg : bg && 'stops' in bg ? String(bg.stops[Math.floor(bg.stops.length / 2)]?.[1] ?? '#000') : '#000';
+  return luminance(c) ?? 0;
+}
+
 /** Finds the scene containing global frame f. */
 export function sceneAt(prep: Prepared, f: number): PreparedScene {
   let ps = prep.scenes[0];
@@ -302,7 +309,13 @@ export function evaluate(prep: Prepared, frame: number): FrameState {
   const f = Math.max(0, Math.min(frame, prep.total - 1));
   const ps = sceneAt(prep, f);
   const local = f - ps.start;
-  const state: FrameState = { frame: f, format: prep.format, current: evaluateScene(prep, ps, local) };
+  const st = ps.scene.style ?? prep.project.style;
+  const current = evaluateScene(prep, ps, local);
+  const state: FrameState = {
+    frame: f, format: prep.format, current,
+    // _bgLum: the scene's background brightness, a stable per-scene hint for kits that adapt to dark designs.
+    style: st ? { kit: st.kit, params: { _bgLum: backgroundLuminance(current.background), ...(prep.tokens.resolve(st.params ?? {}) as Record<string, unknown>) } } : undefined,
+  };
   const tf = ps.transitionFrames;
   if (tf > 0 && ps.index > 0 && local < tf) {
     const prev = prep.scenes[ps.index - 1];

@@ -10,6 +10,7 @@ import { screenBoxes } from '../core/geometry.js';
 import { glyphMeasurer, type Measurer } from '../core/text.js';
 import { nodeGlyphText, registerFontFile } from './fonts-node.js';
 import { exposure, motionPx, samplesFor, type MotionBlurOpts } from './motionblur.js';
+import { applyStyle } from '../core/styles.js';
 
 let measureCtx: SKRSContext2D | null = null;
 /** Glyph-accurate measurer (font file metrics), falling back to canvas measureText. */
@@ -64,10 +65,22 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
     glyphs: process.env.ANIMAGEN_CANVAS_TEXT ? undefined : nodeGlyphText(),
     makeCanvas: (w, h) => createCanvas(w, h) as unknown as ReturnType<DrawOpts['makeCanvas']>,
   };
-  const render = (frame: number) => {
+  /** Draws the frame without the style kit (motion blur accumulates these, then styles once). */
+  const drawRaw = (frame: number) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, outW, outH);
-    drawFrame(ctx as unknown as Ctx, evaluate(prep, frame), opts);
+    const fs = evaluate(prep, frame);
+    drawFrame(ctx as unknown as Ctx, fs, opts);
+    return fs;
+  };
+  /** Final look of one instant: frame + style kit. */
+  const render = (frame: number) => {
+    const fs = drawRaw(frame);
+    if (fs.style && fs.style.kit !== 'none') {
+      const img = ctx.getImageData(0, 0, outW, outH);
+      applyStyle(img.data, outW, outH, fs.style, frame);
+      ctx.putImageData(img, 0, 0);
+    }
     return canvas;
   };
   let acc: Uint32Array | null = null;
@@ -87,13 +100,17 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
       acc ??= new Uint32Array(outW * outH * 4);
       out ??= new Uint8Array(outW * outH * 4);
       acc.fill(0);
+      let style: ReturnType<typeof evaluate>['style'];
       for (let k = 0; k < samples; k++) {
         const t = window[0] + ((k + 0.5) / samples) * (window[1] - window[0]);
-        const d = render(t).data();
+        style = drawRaw(t).style;
+        const d = canvas.data();
         for (let i = 0; i < d.length; i++) acc[i] += d[i];
       }
       const half = samples >> 1;
       for (let i = 0; i < acc.length; i++) out[i] = ((acc[i] + half) / samples) | 0;
+      // Style once, on the blurred image: patterns (dither, halftone) stay crisp.
+      if (style && style.kit !== 'none') applyStyle(out, outW, outH, style, frame);
       return { data: out, samples };
     },
   };

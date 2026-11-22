@@ -108,7 +108,12 @@ export interface Scene {
   camera?: { x?: number; y?: number; zoom?: number; rotation?: number };
   waivers?: Waiver[];
   comments?: Comment[];
+  /** Overrides the project style for this scene. */
+  style?: StyleRef;
 }
+
+/** A style kit applied to finished frames (pixel, riso, ascii, blueprint, ink, flat). */
+export interface StyleRef { kit: string; params?: Record<string, unknown> }
 
 export type StageName = 'brief' | 'story' | 'look' | 'storyboard' | 'animatic' | 'build' | 'review' | 'export';
 export type StageStatus = 'not_started' | 'in_progress' | 'in_review' | 'changes_requested' | 'approved';
@@ -186,6 +191,8 @@ export interface Project {
   };
   audio?: { tracks: { id: Id; path: string; gainDb?: number; startFrame?: number }[]; target?: { lufs: number; truePeakDb: number } };
   tokens?: Record<string, unknown> & { $extends?: string };
+  /** Style kit for the whole video (scenes may override). */
+  style?: StyleRef;
   presets?: Record<string, { params?: Record<string, { default?: unknown }> }>;
   review?: { banned?: string[]; styleLifts?: string[] };
   approvals?: Approval[];

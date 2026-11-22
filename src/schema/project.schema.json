@@ -3,197 +3,1123 @@
   "$id": "https://animagen.local/schema/project-0.1.json",
   "title": "AnimaGen project v0.1",
   "type": "object",
-  "required": ["schemaVersion", "id", "meta", "timebase", "formats", "pipeline", "scenes"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "meta",
+    "timebase",
+    "formats",
+    "pipeline",
+    "scenes"
+  ],
   "additionalProperties": false,
   "definitions": {
-    "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
-    "frame": { "type": "integer", "minimum": 0 },
-    "box": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-    "anchor": { "type": "string", "pattern": "^([A-F][1-6]|center)$" },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
+    "frame": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "box": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "anchor": {
+      "type": "string",
+      "pattern": "^([A-F][1-6]|center)$"
+    },
     "ease": {
       "oneOf": [
-        { "type": "string" },
-        { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-        { "type": "object", "required": ["spring"], "additionalProperties": false,
-          "properties": { "spring": { "$ref": "#/definitions/spring" } } },
-        { "type": "object", "required": ["impulse"], "additionalProperties": false,
-          "properties": { "impulse": { "type": "object", "required": ["ratio", "stiffness", "amp"], "additionalProperties": false,
-            "properties": { "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "stiffness": { "type": "number", "exclusiveMinimum": 0 }, "amp": { "type": "number" } } } } }
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "required": [
+            "spring"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "spring": {
+              "$ref": "#/definitions/spring"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "impulse"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "impulse": {
+              "type": "object",
+              "required": [
+                "ratio",
+                "stiffness",
+                "amp"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ratio": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                },
+                "stiffness": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "amp": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "spring": {
-      "type": "object", "required": ["ratio", "stiffness"], "additionalProperties": false,
-      "properties": { "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }, "stiffness": { "type": "number", "exclusiveMinimum": 0 } }
+      "type": "object",
+      "required": [
+        "ratio",
+        "stiffness"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2
+        },
+        "stiffness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
     },
     "keyframe": {
-      "type": "object", "required": ["f", "v"], "additionalProperties": false,
-      "properties": { "f": { "$ref": "#/definitions/frame" }, "v": { "type": ["number", "string"] }, "ease": { "$ref": "#/definitions/ease" } }
+      "type": "object",
+      "required": [
+        "f",
+        "v"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "f": {
+          "$ref": "#/definitions/frame"
+        },
+        "v": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "ease": {
+          "$ref": "#/definitions/ease"
+        }
+      }
     },
     "cueRef": {
       "oneOf": [
-        { "type": "integer" },
-        { "type": "object", "required": ["cue"], "additionalProperties": false,
-          "properties": { "cue": { "type": "string" }, "offset": { "type": "integer" } } }
+        {
+          "type": "integer"
+        },
+        {
+          "type": "object",
+          "required": [
+            "cue"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "cue": {
+              "type": "string"
+            },
+            "offset": {
+              "type": "integer"
+            }
+          }
+        }
       ]
     },
     "motion": {
-      "type": "object", "required": ["id", "preset", "target", "at"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "preset",
+        "target",
+        "at"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "id": { "$ref": "#/definitions/id" }, "preset": { "type": "string" }, "target": { "type": "string" },
-        "at": { "$ref": "#/definitions/cueRef" }, "params": { "type": "object" }, "role": { "type": "string" }
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/definitions/cueRef"
+        },
+        "params": {
+          "type": "object"
+        },
+        "role": {
+          "type": "string"
+        }
       }
     },
     "effects": {
-      "type": "object", "additionalProperties": false,
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "glow": { "type": "object", "required": ["color", "blur"], "additionalProperties": false,
-          "properties": { "color": { "type": "string" }, "blur": { "type": "number", "minimum": 0 }, "opacity": { "type": "number" }, "passes": { "type": "integer", "minimum": 1, "maximum": 4 } } },
-        "shadow": { "type": "object", "required": ["color", "blur"], "additionalProperties": false,
-          "properties": { "color": { "type": "string" }, "blur": { "type": "number" }, "x": { "type": "number" }, "y": { "type": "number" } } },
-        "blur": { "type": "number", "minimum": 0 },
-        "blend": { "type": "string" }
+        "glow": {
+          "type": "object",
+          "required": [
+            "color",
+            "blur"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string"
+            },
+            "blur": {
+              "type": "number",
+              "minimum": 0
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "passes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            }
+          }
+        },
+        "shadow": {
+          "type": "object",
+          "required": [
+            "color",
+            "blur"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string"
+            },
+            "blur": {
+              "type": "number"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          }
+        },
+        "blur": {
+          "type": "number",
+          "minimum": 0
+        },
+        "blend": {
+          "type": "string"
+        }
       }
     },
     "layer": {
-      "type": "object", "required": ["id", "type", "props"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["rect", "ellipse", "path", "text", "image", "group"] },
-        "name": { "type": "string" },
-        "anchor": { "$ref": "#/definitions/anchor" },
-        "props": { "type": "object", "additionalProperties": { "type": ["number", "string", "boolean"] } },
-        "effects": { "$ref": "#/definitions/effects" },
-        "children": { "type": "array", "items": { "$ref": "#/definitions/layer" } },
-        "clip": { "type": "boolean" },
-        "asset": { "type": "string" },
-        "role": { "type": "string" },
-        "hidden": { "type": "boolean" }
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "type": {
+          "enum": [
+            "rect",
+            "ellipse",
+            "path",
+            "text",
+            "image",
+            "group"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "anchor": {
+          "$ref": "#/definitions/anchor"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "effects": {
+          "$ref": "#/definitions/effects"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/layer"
+          }
+        },
+        "clip": {
+          "type": "boolean"
+        },
+        "asset": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "hidden": {
+          "type": "boolean"
+        }
       }
     },
     "comment": {
-      "type": "object", "required": ["id", "author", "text", "status"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "author",
+        "text",
+        "status"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "id": { "$ref": "#/definitions/id" }, "author": { "type": "string" }, "frame": { "$ref": "#/definitions/frame" },
-        "box": { "$ref": "#/definitions/box" }, "text": { "type": "string" }, "status": { "enum": ["open", "resolved"] },
-        "at": { "type": "string" }, "resolvedBy": { "type": "string" }
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "author": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "#/definitions/frame"
+        },
+        "box": {
+          "$ref": "#/definitions/box"
+        },
+        "text": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        },
+        "at": {
+          "type": "string"
+        },
+        "resolvedBy": {
+          "type": "string"
+        }
       }
     },
-    "stageName": { "enum": ["brief", "story", "look", "storyboard", "animatic", "build", "review", "export"] },
+    "stageName": {
+      "enum": [
+        "brief",
+        "story",
+        "look",
+        "storyboard",
+        "animatic",
+        "build",
+        "review",
+        "export"
+      ]
+    },
     "stage": {
-      "type": "object", "required": ["status"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "status": { "enum": ["not_started", "in_progress", "in_review", "changes_requested", "approved"] },
-        "locks": { "type": "array", "items": { "type": "string" } },
-        "approvals": { "type": "array", "items": { "type": "string" } },
-        "rounds": { "type": "object", "properties": { "max": { "type": "integer" }, "current": { "type": "integer" } } }
+        "status": {
+          "enum": [
+            "not_started",
+            "in_progress",
+            "in_review",
+            "changes_requested",
+            "approved"
+          ]
+        },
+        "locks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rounds": {
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": "integer"
+            },
+            "current": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "background": {
       "oneOf": [
-        { "type": "string" },
-        { "type": "object", "required": ["gradient", "stops"], "additionalProperties": false,
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "gradient",
+            "stops"
+          ],
+          "additionalProperties": false,
           "properties": {
-            "gradient": { "enum": ["linear", "radial"] }, "angle": { "type": "number" },
-            "stops": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2 } } } }
+            "gradient": {
+              "enum": [
+                "linear",
+                "radial"
+              ]
+            },
+            "angle": {
+              "type": "number"
+            },
+            "stops": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        }
       ]
+    },
+    "style": {
+      "type": "object",
+      "required": [
+        "kit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kit": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        }
+      }
     }
   },
   "properties": {
-    "$schema": { "type": "string" },
-    "schemaVersion": { "type": "string", "pattern": "^0\\.1\\." },
-    "id": { "$ref": "#/definitions/id" },
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^0\\.1\\."
+    },
+    "id": {
+      "$ref": "#/definitions/id"
+    },
     "meta": {
-      "type": "object", "required": ["title", "rev"], "additionalProperties": false,
-      "properties": { "title": { "type": "string" }, "rev": { "type": "integer", "minimum": 0 }, "updatedBy": { "type": "string" }, "updatedAt": { "type": "string" } }
+      "type": "object",
+      "required": [
+        "title",
+        "rev"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updatedBy": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      }
     },
     "timebase": {
-      "type": "object", "required": ["fps"], "additionalProperties": false,
-      "properties": { "fps": { "type": "integer", "minimum": 1, "maximum": 120 } }
+      "type": "object",
+      "required": [
+        "fps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        }
+      }
     },
     "formats": {
-      "type": "array", "minItems": 1,
-      "items": { "type": "object", "required": ["id", "w", "h"], "additionalProperties": false,
-        "properties": { "id": { "$ref": "#/definitions/id" }, "w": { "type": "integer", "minimum": 16 }, "h": { "type": "integer", "minimum": 16 }, "safe": { "type": "string" } } }
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "w",
+          "h"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/id"
+          },
+          "w": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "h": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "safe": {
+            "type": "string"
+          }
+        }
+      }
     },
     "pipeline": {
-      "type": "object", "required": ["mode", "order", "stages"], "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode",
+        "order",
+        "stages"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "mode": { "enum": ["gated", "autopilot"] },
-        "order": { "type": "array", "items": { "$ref": "#/definitions/stageName" } },
-        "stages": { "type": "object", "propertyNames": { "$ref": "#/definitions/stageName" }, "additionalProperties": { "$ref": "#/definitions/stage" } }
+        "mode": {
+          "enum": [
+            "gated",
+            "autopilot"
+          ]
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/stageName"
+          }
+        },
+        "stages": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/definitions/stageName"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/stage"
+          }
+        }
       }
     },
     "brief": {
-      "type": "object", "additionalProperties": false,
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "oneTrueThing": { "type": "string" }, "audience": { "type": "string" },
-        "durationTargetSec": { "type": "number", "exclusiveMinimum": 0 }, "wpm": { "type": "number" },
-        "voice": { "enum": ["none", "music-only", "tts", "user-vo"] },
-        "tone": { "type": "array", "items": { "type": "string" } },
-        "mandatoryCopy": { "type": "array", "items": { "type": "object", "required": ["id", "text"], "properties": { "id": { "type": "string" }, "text": { "type": "string" } } } },
-        "cta": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string" }, "holdSec": { "type": "number" } } },
-        "references": { "type": "array", "items": { "type": "object", "required": ["id", "path"], "properties": { "id": { "type": "string" }, "path": { "type": "string" }, "note": { "type": "string" } } } },
-        "assumptions": { "type": "string" },
-        "openQuestions": { "type": "array", "items": { "type": "string" } }
+        "oneTrueThing": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "durationTargetSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "wpm": {
+          "type": "number"
+        },
+        "voice": {
+          "enum": [
+            "none",
+            "music-only",
+            "tts",
+            "user-vo"
+          ]
+        },
+        "tone": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mandatoryCopy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "cta": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "holdSec": {
+              "type": "number"
+            }
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "path"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "assumptions": {
+          "type": "string"
+        },
+        "openQuestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "story": {
-      "type": "object", "additionalProperties": false,
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "storylines": { "type": "array", "items": { "type": "object", "required": ["id", "name"] } },
-        "chosen": { "type": "string" }, "format": { "type": "string" }, "bpm": { "type": "number", "exclusiveMinimum": 0 },
-        "beats": { "type": "array", "items": { "type": "object", "required": ["id", "intent"],
-          "properties": { "id": { "$ref": "#/definitions/id" }, "role": { "type": "string" }, "intent": { "type": "string" }, "vo": { "type": "string" }, "estFrames": { "type": "integer" } } } }
+        "storylines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "chosen": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "bpm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "intent"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "role": {
+                "type": "string"
+              },
+              "intent": {
+                "type": "string"
+              },
+              "vo": {
+                "type": "string"
+              },
+              "estFrames": {
+                "type": "integer"
+              }
+            }
+          }
+        }
       }
     },
     "lookframes": {
       "type": "array",
-      "items": { "type": "object", "required": ["id", "sceneId", "frame"], "additionalProperties": false,
-        "properties": { "id": { "$ref": "#/definitions/id" }, "sceneId": { "type": "string" }, "frame": { "$ref": "#/definitions/frame" }, "note": { "type": "string" } } }
-    },
-    "scenes": {
-      "type": "array", "minItems": 1,
       "items": {
-        "type": "object", "required": ["id", "durationFrames", "layers"], "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sceneId",
+          "frame"
+        ],
+        "additionalProperties": false,
         "properties": {
-          "id": { "$ref": "#/definitions/id" }, "name": { "type": "string" },
-          "beatIds": { "type": "array", "items": { "type": "string" } },
-          "durationFrames": { "type": "integer", "minimum": 1 },
-          "background": { "$ref": "#/definitions/background" },
-          "transitionIn": { "type": "object", "required": ["preset"], "additionalProperties": false,
-            "properties": { "preset": { "type": "string" }, "params": { "type": "object" } } },
-          "storyboard": { "type": "object", "additionalProperties": false, "properties": { "keyframes": { "type": "array", "items": {
-            "type": "object", "required": ["id", "frame", "title"], "additionalProperties": false,
-            "properties": {
-              "id": { "$ref": "#/definitions/id" }, "frame": { "$ref": "#/definitions/frame" }, "title": { "type": "string" },
-              "reads": { "type": "string" }, "sound": { "type": "string" }, "status": { "enum": ["draft", "approved", "rejected"] },
-              "layout": { "type": "array", "items": { "type": "object", "required": ["elId"], "properties": { "elId": { "type": "string" }, "anchor": { "type": "string" }, "box": { "$ref": "#/definitions/box" } } } }
-            } } } } },
-          "layers": { "type": "array", "items": { "$ref": "#/definitions/layer" } },
-          "motions": { "type": "array", "items": { "$ref": "#/definitions/motion" } },
-          "tracks": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "#/definitions/keyframe" } } },
-          "camera": { "type": "object", "additionalProperties": false, "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "zoom": { "type": "number" }, "rotation": { "type": "number" } } },
-          "waivers": { "type": "array", "items": { "type": "object", "required": ["rule", "why"], "properties": { "rule": { "type": "string" }, "range": { "type": "array" }, "target": { "type": "string" }, "why": { "type": "string" } } } },
-          "comments": { "type": "array", "items": { "$ref": "#/definitions/comment" } }
+          "id": {
+            "$ref": "#/definitions/id"
+          },
+          "sceneId": {
+            "type": "string"
+          },
+          "frame": {
+            "$ref": "#/definitions/frame"
+          },
+          "note": {
+            "type": "string"
+          }
         }
       }
     },
-    "assets": { "type": "object", "additionalProperties": { "type": "object", "required": ["path"], "properties": { "path": { "type": "string" }, "sha256": { "type": "string" }, "kind": { "enum": ["image", "audio", "font"] } } } },
-    "cues": { "type": "object", "additionalProperties": false, "properties": {
-      "markers": { "type": "array", "items": { "type": "object", "required": ["id", "frame"], "properties": { "id": { "type": "string" }, "frame": { "$ref": "#/definitions/frame" }, "label": { "type": "string" } } } },
-      "words": { "type": "array", "items": { "type": "object", "required": ["text", "f0", "f1"], "additionalProperties": false,
-        "properties": { "text": { "type": "string" }, "f0": { "type": "number", "minimum": 0 }, "f1": { "type": "number", "minimum": 0 }, "p": { "type": "number" } } } },
-      "visemes": { "type": "array", "items": { "type": "object", "required": ["f0", "f1", "v"], "properties": { "f0": { "type": "number" }, "f1": { "type": "number" }, "v": { "type": "string" } } } }
-    } },
-    "audio": { "type": "object", "properties": {
-      "tracks": { "type": "array", "items": { "type": "object", "required": ["id", "path"], "properties": { "id": { "type": "string" }, "path": { "type": "string" }, "gainDb": { "type": "number" }, "startFrame": { "$ref": "#/definitions/frame" } } } },
-      "target": { "type": "object" } } },
-    "tokens": { "type": "object" },
-    "presets": { "type": "object" },
-    "review": { "type": "object", "properties": { "banned": { "type": "array", "items": { "type": "string" } }, "styleLifts": { "type": "array", "items": { "type": "string" } } } },
-    "approvals": { "type": "array", "items": { "type": "object", "required": ["id", "stage", "target", "by", "at", "contentHash", "via"],
-      "properties": { "id": { "type": "string" }, "stage": { "$ref": "#/definitions/stageName" }, "target": { "type": "string" }, "by": { "type": "string" },
-        "at": { "type": "string" }, "contentHash": { "type": "string" }, "via": { "enum": ["review-page", "tty"] }, "note": { "type": "string" } } } },
-    "extensions": { "type": "object" }
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "durationFrames",
+          "layers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "beatIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "durationFrames": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "background": {
+            "$ref": "#/definitions/background"
+          },
+          "transitionIn": {
+            "type": "object",
+            "required": [
+              "preset"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "preset": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              }
+            }
+          },
+          "storyboard": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "keyframes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "frame",
+                    "title"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "$ref": "#/definitions/id"
+                    },
+                    "frame": {
+                      "$ref": "#/definitions/frame"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "reads": {
+                      "type": "string"
+                    },
+                    "sound": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "draft",
+                        "approved",
+                        "rejected"
+                      ]
+                    },
+                    "layout": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "elId"
+                        ],
+                        "properties": {
+                          "elId": {
+                            "type": "string"
+                          },
+                          "anchor": {
+                            "type": "string"
+                          },
+                          "box": {
+                            "$ref": "#/definitions/box"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/layer"
+            }
+          },
+          "motions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/motion"
+            }
+          },
+          "tracks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/keyframe"
+              }
+            }
+          },
+          "camera": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "zoom": {
+                "type": "number"
+              },
+              "rotation": {
+                "type": "number"
+              }
+            }
+          },
+          "waivers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rule",
+                "why"
+              ],
+              "properties": {
+                "rule": {
+                  "type": "string"
+                },
+                "range": {
+                  "type": "array"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/comment"
+            }
+          },
+          "style": {
+            "$ref": "#/definitions/style"
+          }
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "audio",
+              "font"
+            ]
+          }
+        }
+      }
+    },
+    "cues": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "frame"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "frame": {
+                "$ref": "#/definitions/frame"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "f0",
+              "f1"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "f0": {
+                "type": "number",
+                "minimum": 0
+              },
+              "f1": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "visemes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "f0",
+              "f1",
+              "v"
+            ],
+            "properties": {
+              "f0": {
+                "type": "number"
+              },
+              "f1": {
+                "type": "number"
+              },
+              "v": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "path"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "gainDb": {
+                "type": "number"
+              },
+              "startFrame": {
+                "$ref": "#/definitions/frame"
+              }
+            }
+          }
+        },
+        "target": {
+          "type": "object"
+        }
+      }
+    },
+    "tokens": {
+      "type": "object"
+    },
+    "presets": {
+      "type": "object"
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "banned": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "styleLifts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "stage",
+          "target",
+          "by",
+          "at",
+          "contentHash",
+          "via"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/definitions/stageName"
+          },
+          "target": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "review-page",
+              "tty"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object"
+    },
+    "style": {
+      "$ref": "#/definitions/style"
+    }
   }
 }

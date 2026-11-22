@@ -107,4 +107,25 @@ test('voice sync: word cues, text.speak reveals each word on time, phrase-based 
   assert.ok(!p2.scenes.some((s) => s.layers.some((l) => l.id.startsWith('cap_'))), 'captions --remove cleans up');
 });
 
+test('style kits: deterministic, restyle without touching scenes, scene override, blur + style export', () => {
+  const before = JSON.stringify(JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).scenes);
+  const kits = ag(['style', 'list']).kits.map((k) => k.id);
+  for (const k of ['pixel', 'riso', 'ascii', 'blueprint', 'ink']) assert.ok(kits.includes(k), k);
+  for (const k of ['pixel', 'riso', 'ascii', 'blueprint', 'ink']) {
+    ag(['style', 'set', k]);
+    const a = ag(['still', '--at', '30', '--out', join(dir, `${k}-a`)]).files[0];
+    const b = ag(['still', '--at', '30', '--out', join(dir, `${k}-b`)]).files[0];
+    assert.ok(readFileSync(a).equals(readFileSync(b)), `${k} renders identically twice`);
+  }
+  assert.equal(JSON.stringify(JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).scenes), before, 'restyle leaves scenes untouched');
+  ag(['style', 'set', 'blueprint', '--scene', 's02']);
+  const p = JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8'));
+  assert.equal(p.scenes.find((s) => s.id === 's02').style.kit, 'blueprint');
+  const r = ag(['render', '--quality', 'draft', '--motion-blur', 'on', '--width', '480', '--out', join(dir, 'styled.mp4')]);
+  assert.equal(r.probe.width, 480);
+  ag(['style', 'clear', '--scene', 's02']);
+  ag(['style', 'clear']);
+  assert.equal(JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).style, undefined);
+});
+
 test('cleanup', () => rmSync(dir, { recursive: true, force: true }));
