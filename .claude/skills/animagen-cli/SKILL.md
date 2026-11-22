@@ -19,8 +19,14 @@ description: Reference for the AnimaGen CLI - every verb, JSON envelopes, error 
 | `board [--stage storyboard\|look]` | Numbered contact sheet of storyboard keyframes or lookframes. |
 | `sheet --review` | Scene start/mid, ±0.2 s around every cut, final frame. |
 | `animatic [--width 960]` | Storyboard stills held for their durations → `renders/animatic.mp4`. |
-| `render --quality draft\|final [--res 720p\|1080p\|4k] [--range a:b] [--format id]` | MP4 in `renders/`. Final is blocked by lint errors (`--force` only if the user says so). |
+| `render --quality draft\|final [--res 720p\|1080p\|4k] [--fps 60] [--motion-blur on\|off] [--range a:b] [--format id]` | MP4 in `renders/`. Final defaults to adaptive motion blur (180° shutter); `--fps 60` renders real in-between frames from a 30 fps project. Final is blocked by lint errors (`--force` only if the user says so). Result has `blurStats`. |
+| `smooth [--range a:b] [--fps 60] [--motion-blur on]` | Motion smoothness per scene: stepping ratio `R` (<1 smooth, >1.5 stepping), `jumps` (sudden pops) and `holds` (frozen frames inside motion). Run it when anything "stutters". |
 | `probe <video>` | Dimensions, fps, frames, duration. |
+| `audio voiceover [--script file\|"text"] [--voice af_heart] [--speed 1] [--fit]` | Offline TTS (Kokoro) → `audio/vo.wav` + `cues.words` (faster-whisper, aligned to the script). Without `--script` it reads `story.beats[].vo` in scene order; `--fit` resizes scenes so each starts just before its first spoken word. ~2 s per second of speech. |
+| `audio align --file voice.wav [--script file] [--fit]` | The user's own recording → `cues.words`. |
+| `audio visemes` | Rhubarb mouth shapes → `cues.visemes` (for lip-sync rigs). |
+| `captions [--max-words 4] [--position bottom\|center\|top] [--size N] [--remove]` | Regenerates `cap_*` caption layers per scene from `cues.words` (phrase-based, word-synced via `text.speak`). |
+| `style list` / `set <kit> [--scene id] [--params k=v,k=v]` / `clear [--scene id]` | Restyle the whole video or one scene: `pixel`, `riso`, `ascii`, `blueprint`, `ink`, `flat` (+ `grain`, `vignette`). Scenes are untouched. |
 | `patch apply <file\|-> --expect-rev N [--change-request why] [--dry-run]` | The only way to edit. |
 | `history since claude` / `begin` / `end --who claude` / `undo --who claude` | Turn bracketing; undo reverts to your last begin (refuses if the user edited since). |
 | `stage status` / `start <stage>` / `submit <stage>` | Pipeline. Submit is blocked by lint errors. |
@@ -49,6 +55,9 @@ Pipe from stdin: `echo '[...]' | node bin/animagen.mjs patch apply - --expect-re
 ## Project anatomy (v0.1)
 - `scenes[]` play in order; each has `durationFrames`, `background`, `layers` (rect, ellipse, path, text, image, group), `motions` (live presets), `tracks` (raw keyframes `"layerId.prop": [{f, v, ease}]`), `storyboard.keyframes`, `transitionIn`, `comments`, `waivers`.
 - Layer position: `anchor` (6×6 grid A1–F6, columns A–F left→right, rows 1–6 top→bottom, or `center`) plus `props.x/y` offsets in px of the format. Without an anchor, x/y are absolute. Shapes are drawn centred on their position.
-- Animatable props: x, y, scale, scaleX, scaleY, rotation, opacity, w, h, radius, fill, stroke, strokeWidth, size, letterSpacing, color, glowOpacity, glowBlur, blur. Camera: `camera.x/y/zoom/rotation`.
-- Motion `at`: a frame, or `{cue, offset}` where cue = storyboard keyframe id, marker id, `beat:N` (needs story.bpm), `scene.start`/`scene.end`, motion id (its start) or `<motionId>.end`. Chaining with `.end` cues is how you build choreography.
+- Animatable props: x, y, scale, scaleX, scaleY, rotation, opacity, w, h, radius, fill, stroke, strokeWidth, size, letterSpacing, color, glowOpacity, glowBlur, blur, morph (0–1 with `morphTo`). Camera: `camera.x/y/zoom/rotation`.
+- Motion `at`: a frame, or `{cue, offset}` where cue = storyboard keyframe id, marker id, `beat:N` (needs story.bpm), `word:N` / `word:text` / `word:text#2` / `word:N.end` (spoken words), `scene.start`/`scene.end`, motion id (its start) or `<motionId>.end`. Chaining with `.end` cues is how you build choreography.
+- Text is drawn as vector glyph outlines from the font file (smooth sub-pixel motion, identical in preview and export). Characters the font lacks fall back to canvas text (lint `text-fallback`).
+- `style` (project) / `scenes[].style`: `{kit, params}`; applied after motion blur.
+- `cues.words`: `[{text, f0, f1}]` global frames; `audio.tracks`: `[{id, path, startFrame, gainDb}]`.
 - Times are integer frames at `timebase.fps`. Durations in params accept frames, `"400ms"`, `"1.2s"`, or duration tokens.

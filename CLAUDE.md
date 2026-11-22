@@ -5,6 +5,12 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
 - Build: `node build.mjs`. Tests: `npm test`. CLI: `node bin/animagen.mjs <verb> --project projects/<name> --json` (or `animagen.cmd`).
 - Source: `src/core` (engine shared by export and browser), `src/project` (store, patches, pipeline), `src/lint`, `src/render`, `src/review`, `src/cli`.
 - Background: `reports/` (research) and `spikes/RESULTS.md` (measured decisions).
+- Audio helper: `audio/animagen_audio.py`. It uses the venv and models in `spikes/audio/` (or `ANIMAGEN_PY` / `ANIMAGEN_MODELS`).
+- Smoothness is a feature:
+  - Text renders as vector glyphs and must stay that way: never switch drawing back to `fillText`.
+  - `animagen smooth` measures stepping and pops.
+  - Final renders use motion blur, and `--fps 60` is supported.
+  - Don't regress `test/motion.test.mjs`.
 
 ## Contract when editing a project
 1. Start every turn with `history since claude`, which shows what the user changed and any open comments. Then run `history begin --who claude`.

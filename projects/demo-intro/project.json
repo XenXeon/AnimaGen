@@ -3,9 +3,9 @@
   "id": "demo-intro",
   "meta": {
     "title": "AnimaGen — brand intro",
-    "rev": 4,
+    "rev": 5,
     "updatedBy": "claude",
-    "updatedAt": "2026-11-22T06:54:59.878Z"
+    "updatedAt": "2026-11-22T07:39:57.762Z"
   },
   "timebase": {
     "fps": 30
@@ -616,7 +616,7 @@
         },
         {
           "id": "m_c1_in",
-          "preset": "enter.slide",
+          "preset": "enter.snap",
           "target": "card1",
           "at": {
             "cue": "m_head3_in.end",
@@ -624,12 +624,13 @@
           },
           "params": {
             "from": "left",
-            "distance": 90
+            "distance": 220,
+            "stretch": 0.18
           }
         },
         {
           "id": "m_c2_in",
-          "preset": "enter.slide",
+          "preset": "enter.snap",
           "target": "card2",
           "at": {
             "cue": "m_c1_in",
@@ -637,12 +638,13 @@
           },
           "params": {
             "from": "left",
-            "distance": 90
+            "distance": 220,
+            "stretch": 0.18
           }
         },
         {
           "id": "m_c3_in",
-          "preset": "enter.slide",
+          "preset": "enter.snap",
           "target": "card3",
           "at": {
             "cue": "m_c2_in",
@@ -650,7 +652,8 @@
           },
           "params": {
             "from": "left",
-            "distance": 90
+            "distance": 220,
+            "stretch": 0.18
           }
         },
         {

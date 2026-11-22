@@ -6,3 +6,6 @@
 {"rev":3,"at":"2026-11-22T06:10:54.150Z","who":"claude","kind":"end"}
 {"rev":3,"at":"2026-11-22T06:54:59.174Z","who":"claude","kind":"begin"}
 {"rev":4,"at":"2026-11-22T06:54:59.878Z","who":"claude","kind":"patch","summary":["- /scenes/s01/motions/m_push1/params/dur","- /scenes/s02/motions/m_push2/params/dur","- /scenes/s04/motions/m_push4/params/dur"],"hash":"c907546426a08cd6"}
+{"rev":4,"at":"2026-11-22T07:39:56.969Z","who":"claude","kind":"begin"}
+{"rev":5,"at":"2026-11-22T07:39:57.762Z","who":"claude","kind":"patch","summary":["~ /scenes/s03/motions/m_c1_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c1_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c1_in/params/stretch","~ /scenes/s03/motions/m_c2_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c2_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c2_in/params/stretch","~ /scenes/s03/motions/m_c3_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c3_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c3_in/params/stretch"],"hash":"aaa5f7417ca396de"}
+{"rev":5,"at":"2026-11-22T07:40:39.278Z","who":"claude","kind":"end"}

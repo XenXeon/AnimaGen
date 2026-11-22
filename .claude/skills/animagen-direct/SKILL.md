@@ -14,9 +14,11 @@ Taste lives in decisions made **before** animating. Removing the planning stage 
 | 2 | story | 3 `storylines` in words (first2s, beats, look, sound), then `chosen` + `beats[]` with a one-sentence `intent` each and `estFrames` | The 3 pitches, then the beat table | `stage submit story` |
 | 3 | look | Brand tokens (`/tokens`: 4–6 colours, fonts) + 2–3 `lookframes` (opening, busiest, end card) built as real scenes | `board --stage look` PNG | `stage submit look` |
 | 4 | storyboard | Scenes with layers + `storyboard.keyframes` (title, reads, sound) at the key moments, one per beat minimum | `board` PNG | `stage submit storyboard` |
-| 5 | animatic | Final `durationFrames` per scene (timing lock: VO/music is the clock) | `animatic` MP4 | `stage submit animatic` |
-| 6 | build | Motions, transitions, polish; zero lint errors | `sheet --review` + `render --quality draft` | `stage submit build` |
-| 7 | export | — | Final render only after "go" | `render --quality final [--res 4k]` |
+| 5 | animatic | Final `durationFrames` per scene (timing lock: VO/music is the clock). With narration: put each beat's line in `story.beats[].vo`, then `audio voiceover --fit` (or `audio align --file their.wav --fit`) | `animatic` MP4 | `stage submit animatic` |
+| 6 | build | Motions, transitions, polish; zero lint errors. Voice-synced visuals: `word:` cues and `text.speak`; `captions` if wanted. `smooth` shows no unintended jumps | `sheet --review` + `render --quality draft` | `stage submit build` |
+| 7 | export | — | Final render only after "go" | `render --quality final --fps 60 [--res 4k]` |
+
+**Restyling** (pixel, riso, ascii, blueprint, ink) is one command, `style set <kit>`, and never touches the scenes. Offer it once the build is approved. To reach a look, run it, then check with `still`.
 
 The storyboard *is* the scene: keyframes are real frames of the real composition, so later stages refine and never redraw.
 

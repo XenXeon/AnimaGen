@@ -7,6 +7,7 @@ description: Review and polish an AnimaGen project - run lint and the review she
 
 1. `history since claude`: read the user's comments and edits first. **User comments outrank lint.**
 2. `lint --json`: errors block submit and final render. Fix each through its `path`. The `fix` field suggests the change.
+2b. `smooth --json`: any `jumps` outside deliberate sudden moves (snap, whip, flood), or any `holds` (frozen frames inside motion), is a P0. If the user says something "stutters" or "jitters", start here, then check `text-fallback` in lint.
 3. `sheet --review` and `board`: open the PNGs and actually look. Check each scene's start and middle, ±0.2 s around every cut, and the final frame. Lint can't see taste.
 4. Write notes ranked **P0** (broken, unreadable, off-brand), **P1** (hurts the result), **P2** (polish). Use this format:
    `t=4.2s · s02/l2 · problem → change · what stays`
@@ -23,5 +24,8 @@ description: Review and polish an AnimaGen project - run lint and the review she
 | "flat" / "boring" | Add one hero moment (scaleSettle/glowIn), an ambient push, or a transition; don't add more elements |
 | "busy" | Remove elements; sequence the rest with `.end` cues |
 | "hard to read" | Size ≥ floor, contrast ≥ 4.5:1, hold 0.5 s + 0.3 s/word |
+| "stutters" / "choppy" | Run `smooth`. Fix jumps (a spring instead of a stepped ease, `ambient.push` without a fixed `dur`), then deliver `render --quality final --fps 60` (motion blur on) |
+| "more springy" / "more alive" | `enter.popIn`, `accent.pop` or `accent.wiggle` on accents; `move.spring`; spring ratio 0.5–0.7 on non-text |
+| "snappier" / "more sudden" | `enter.snap` (squash and stretch) and shorter durations with `{motion.ease.enter}`; keep the motion blur |
 
 Lint rule codes and severities: `src/lint/lint.ts`. Waive a rule only for a deliberate choice, with a `why`.
