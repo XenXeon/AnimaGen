@@ -4,13 +4,22 @@
     {
       "name": "review-demo",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["bin/animagen.mjs", "review", "--project", "projects/demo-intro", "--port", "5180"],
+      "runtimeArgs": [
+        "bin/animagen.mjs",
+        "review",
+        "--project",
+        "projects/demo-intro",
+        "--port",
+        "5180"
+      ],
       "port": 5180
     },
     {
       "name": "spikes",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["spikes/serve.mjs"],
+      "runtimeArgs": [
+        "spikes/serve.mjs"
+      ],
       "port": 5178
     }
   ]

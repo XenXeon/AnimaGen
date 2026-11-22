@@ -6,7 +6,10 @@ import { readFileSync, existsSync, watch, statSync } from 'node:fs';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userInfo } from 'node:os';
-import { load } from '../project/store.js';
+import { load, patchProject, readHistory, save, snapshot } from '../project/store.js';
+import { validateSchema } from '../project/validate.js';
+import { prepare } from '../core/evaluate.js';
+import type { PatchOp } from '../project/idpath.js';
 import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
 import { lint } from '../lint/lint.js';
 import { nodeMeasurer, loadAssets, imageSizer } from '../render/node.js';
@@ -105,6 +108,31 @@ export async function startReview(dir: string, port = 5180): Promise<string> {
           case '/approve': out = approve(l, { stage: String(b.stage), who: human, via: 'review-page', note: b.note as string | undefined }); break;
           case '/request-changes': out = requestChanges(l, { stage: String(b.stage), who: human, note: String(b.note ?? ''), sceneId: b.sceneId as string | undefined, frame: b.frame as number | undefined }); break;
           case '/resolve': out = resolveComment(l, String(b.id), human, b.note as string | undefined); break;
+          case '/patch': {
+            // The user's direct edits. Same rev-checked, validated path as the CLI; never partial.
+            const ops = b.ops as PatchOp[];
+            const trial = patchProject(l, ops, { who: human, changeRequest: 'edited in the review page', dryRun: true });
+            const bad = validateSchema(trial.next);
+            if (bad.length) return send(res, 422, { error: `edit rejected: ${bad[0].message}` });
+            const errs = prepare(trial.next).errors;
+            if (errs.length) return send(res, 422, { error: `edit rejected: ${errs[0]}` });
+            out = patchProject(l, ops, { who: human, changeRequest: 'edited in the review page' }).loaded;
+            break;
+          }
+          case '/undo': {
+            // Revert the user's most recent edit, unless someone else has written since.
+            const hist = readHistory(dir);
+            const undone = new Set(hist.filter((e) => e.kind === 'undo').map((e) => Number(/undo rev (\d+)/.exec(e.note ?? '')?.[1])));
+            const mineIdx = hist.map((e, i) => [e, i] as const).reverse().find(([e]) => e.kind === 'patch' && e.who === human && !undone.has(e.rev))?.[1];
+            if (mineIdx === undefined) return send(res, 409, { error: 'nothing of yours to undo' });
+            const mine = hist[mineIdx];
+            const other = hist.slice(mineIdx + 1).find((e) => e.who !== human && e.kind !== 'begin' && e.kind !== 'end');
+            if (other) return send(res, 409, { error: `can't undo: ${other.who} changed the project after your edit` });
+            const snap = snapshot(dir, mine.rev - 1);
+            if (!snap) return send(res, 409, { error: 'no snapshot to undo to' });
+            out = save(l, snap, human, 'undo', `undo rev ${mine.rev}`);
+            break;
+          }
           default: return send(res, 404, { error: 'not found' });
         }
         return send(res, 200, { ok: true, rev: out.project.meta.rev });

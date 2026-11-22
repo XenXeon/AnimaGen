@@ -105,6 +105,36 @@ test('review server: human approval locks content; agent needs a change request;
   assert.equal(since.openComments, 1);
 });
 
+test('review page edits: validated human patches, chained undo that respects others', async () => {
+  const srv = spawn('node', [CLI, 'review', '--project', proj, '--port', '5196', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((res, rej) => { srv.stdout.once('data', res); srv.once('error', rej); setTimeout(() => rej(new Error('server timeout')), 10000); });
+  const base = 'http://127.0.0.1:5196';
+  const postJ = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const title = () => JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).scenes[0].layers.find((l) => l.id === 'title').props;
+    const r1 = await postJ('/patch', { ops: [{ op: 'add', path: '/scenes/s01/layers/title/props/size', value: 77 }], expectRev: rev() });
+    assert.equal(r1.status, 200);
+    const r2 = await postJ('/patch', { ops: [{ op: 'add', path: '/scenes/s01/layers/title/props/x', value: 33 }], expectRev: rev() });
+    assert.equal(r2.status, 200);
+    assert.equal(title().size, 77);
+    const bad = await postJ('/patch', { ops: [{ op: 'add', path: '/scenes/s01/durationFrames', value: -1 }], expectRev: rev() });
+    assert.equal(bad.status, 422, 'invalid edits are rejected, nothing written');
+    assert.equal((await postJ('/undo', {})).status, 200);
+    assert.equal(title().x ?? 0, 0, 'last edit undone');
+    assert.equal(title().size, 77, 'earlier edit kept');
+    assert.equal((await postJ('/undo', {})).status, 200);
+    assert.notEqual(title().size, 77, 'chained undo reverts the earlier edit too');
+    const h = ag(['history', 'since', 'claude']);
+    assert.ok(h.changes.some((c) => c.kind === 'undo'), 'agent sees the user\'s edits and undos');
+    // After the agent writes, the user can't undo across it.
+    await postJ('/patch', { ops: [{ op: 'add', path: '/scenes/s01/layers/title/props/size', value: 88 }], expectRev: rev() });
+    patch([{ op: 'replace', path: '/meta/title', value: 'Agent was here' }], ['--expect-rev', String(rev())]);
+    assert.equal((await postJ('/undo', {})).status, 409);
+  } finally {
+    srv.kill();
+  }
+});
+
 test('comments: agent resolves, never approves', () => {
   const list = ag(['comments', 'list', '--open']);
   assert.equal(list.comments.length, 1);

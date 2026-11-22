@@ -1,6 +1,7 @@
 // Review page app: live playback with the same engine the exporter uses,
 // storyboard board, pinned comments, lint, and the human-only stage gates.
-import type { Project, StageName } from '../schema/types.js';
+import type { Layer, Project, StageName } from '../schema/types.js';
+import { PRESETS } from '../core/presets.js';
 import type { Finding } from '../project/validate.js';
 import { evaluate, prepare, type Prepared } from '../core/evaluate.js';
 import { drawFrame, ctxMeasurer, type DrawOpts, type ImageLike, type Ctx } from '../core/draw.js';
@@ -64,11 +65,19 @@ function toast(msg: string) {
   setTimeout(() => (t.style.display = 'none'), 2600);
 }
 
-async function post(path: string, data: Record<string, unknown>) {
-  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...data, expectRev: project.meta.rev }) });
-  const j = await r.json();
-  if (!r.ok) { toast(j.error ?? 'failed'); await reload(); return false; }
-  return true;
+// Writes are serialized and chain revisions, so fast successive edits never collide with each other.
+let postChain: Promise<unknown> = Promise.resolve();
+function post(path: string, data: Record<string, unknown>): Promise<boolean> {
+  const run = async () => {
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...data, expectRev: project.meta.rev }) });
+    const j = await r.json();
+    if (!r.ok) { toast(j.error ?? 'failed'); await reload(); return false; }
+    if (typeof j.rev === 'number') project.meta.rev = j.rev;
+    return true;
+  };
+  const p = postChain.then(run, run);
+  postChain = p;
+  return p;
 }
 
 async function loadImages() {
@@ -116,8 +125,9 @@ async function reload() {
   renderBoard();
   renderComments();
   renderBrief();
+  renderInspector();
   void renderLint();
-  draw();
+  draw(showTime || frame);
 }
 
 /** Exact time being shown (fractional during smooth playback). */
@@ -150,6 +160,14 @@ function draw(time: number = frame) {
       ctx.strokeStyle = 'rgba(255,60,200,.9)'; ctx.lineWidth = 1.5 / opts.scale; ctx.strokeRect(...b.box);
       ctx.fillStyle = 'rgba(255,60,200,.9)'; ctx.fillRect(b.box[0], b.box[1] - 19, ctx.measureText(b.id).width + 8, 19);
       ctx.fillStyle = '#fff'; ctx.fillText(b.id, b.box[0] + 4, b.box[1] - 5);
+    }
+  }
+  // Selected element outline.
+  if (selected && mode === 'edit') {
+    const b = boxesAt(showTime).find((x) => x.id === selected!.layerId);
+    if (b) {
+      ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 2 / opts.scale; ctx.setLineDash([8 / opts.scale, 5 / opts.scale]);
+      ctx.strokeRect(b.box[0] - 4, b.box[1] - 4, b.box[2] + 8, b.box[3] + 8); ctx.setLineDash([]);
     }
   }
   // Pinned comment boxes for this frame (±0.5s).
@@ -334,21 +352,95 @@ function renderBrief() {
   </dl>`;
 }
 
-// ---- comment dragging --------------------------------------------------------
+// ---- editing (Phase 2) -------------------------------------------------------
+let mode: 'edit' | 'comment' = 'edit';
+let selected: { sceneId: string; layerId: string } | null = null;
+
+const sizer = (id: string): [number, number] | undefined => { const i = images.get(id); return i ? [i.width, i.height] : undefined; };
+function boxesAt(t: number) { return screenBoxes(evaluate(prep, t).current, prep.format.w, prep.format.h, measurer, sizer); }
+function sceneOfTime(t: number) { return prep.scenes.reduce((acc, ps) => (ps.start <= t ? ps : acc), prep.scenes[0]); }
+function designPoint(e: MouseEvent): [number, number] {
+  const r = view.getBoundingClientRect();
+  return [((e.clientX - r.left) / r.width) * prep.format.w, ((e.clientY - r.top) / r.height) * prep.format.h];
+}
+function findLayer(layers: Layer[], id: string, base: string): { layer: Layer; path: string } | null {
+  for (const l of layers) {
+    const p = `${base}/${l.id}`;
+    if (l.id === id) return { layer: l, path: p };
+    if (l.children) { const f = findLayer(l.children, id, `${p}/children`); if (f) return f; }
+  }
+  return null;
+}
+function selectedLayer() {
+  if (!selected) return null;
+  const s = project.scenes.find((x) => x.id === selected!.sceneId);
+  return s ? findLayer(s.layers, selected.layerId, `/scenes/${s.id}/layers`) : null;
+}
+/** Optimistic local change so the frame updates instantly; the server copy arrives via SSE. */
+function applyLocal(mutate: () => void) {
+  mutate();
+  try { prep = prepare(project, { measurer }); opts.tokens = prep.tokens; } catch { /* server will reject */ }
+  draw(showTime);
+}
+function hitTest(x: number, y: number) {
+  const bs = boxesAt(showTime).filter((b) => b.opacity > 0.05 && x >= b.box[0] && x <= b.box[0] + b.box[2] && y >= b.box[1] && y <= b.box[1] + b.box[3]);
+  // Topmost non-group first (later = drawn on top), then groups.
+  return [...bs].reverse().find((b) => b.type !== 'group') ?? [...bs].reverse()[0] ?? null;
+}
+
+let moving: { start: [number, number]; base: [number, number]; zoom: number; moved: boolean; path: string } | null = null;
+
 let dragStart: [number, number] | null = null;
 const drag = $('drag');
 view.addEventListener('mousedown', (e) => {
   if (playing) return;
+  if (mode === 'edit') {
+    const [x, y] = designPoint(e);
+    const hit = hitTest(x, y);
+    if (!hit) { selected = null; renderInspector(); draw(showTime); return; }
+    const ps = sceneOfTime(showTime);
+    selected = { sceneId: ps.scene.id, layerId: hit.id };
+    const sl = selectedLayer();
+    if (sl) {
+      const cam = evaluate(prep, showTime).current.camera;
+      moving = { start: [x, y], base: [Number(sl.layer.props.x ?? 0), Number(sl.layer.props.y ?? 0)], zoom: cam.zoom || 1, moved: false, path: sl.path };
+    }
+    renderInspector(true);
+    document.querySelector<HTMLButtonElement>('.tabs button[data-tab=edit]')!.click();
+    draw(showTime);
+    return;
+  }
   const r = view.getBoundingClientRect();
   dragStart = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
 });
 view.addEventListener('mousemove', (e) => {
+  if (moving) {
+    const [x, y] = designPoint(e);
+    const dx = (x - moving.start[0]) / moving.zoom, dy = (y - moving.start[1]) / moving.zoom;
+    if (!moving.moved && Math.hypot(dx, dy) < 3) return;
+    moving.moved = true;
+    const sl = selectedLayer();
+    if (sl) applyLocal(() => { sl.layer.props.x = Math.round(moving!.base[0] + dx); sl.layer.props.y = Math.round(moving!.base[1] + dy); });
+    return;
+  }
   if (!dragStart) return;
   const r = view.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   Object.assign(drag.style, { display: 'block', left: `${Math.min(x, dragStart[0]) * 100}%`, top: `${Math.min(y, dragStart[1]) * 100}%`, width: `${Math.abs(x - dragStart[0]) * 100}%`, height: `${Math.abs(y - dragStart[1]) * 100}%` });
 });
 window.addEventListener('mouseup', async (e) => {
+  if (moving) {
+    const m = moving;
+    moving = null;
+    const sl = selectedLayer();
+    if (m.moved && sl) {
+      if (await post('/patch', { ops: [
+        { op: 'add', path: `${m.path}/props/x`, value: sl.layer.props.x },
+        { op: 'add', path: `${m.path}/props/y`, value: sl.layer.props.y },
+      ] })) toast(`moved ${sl.layer.id}`);
+    }
+    return;
+  }
   if (!dragStart) return;
   const r = view.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -362,7 +454,166 @@ window.addEventListener('mouseup', async (e) => {
   if (await post('/comment', { sceneId: s.scene.id, frame, box, text })) toast('comment added');
 });
 
+// ---- inspector ---------------------------------------------------------------
+const PROP_SETS: Record<string, string[]> = {
+  text: ['text', 'size', 'weight', 'color', 'font', 'letterSpacing', 'lineHeight', 'maxWidth', 'align'],
+  rect: ['w', 'h', 'radius', 'fill', 'stroke', 'strokeWidth'],
+  ellipse: ['w', 'h', 'fill', 'stroke', 'strokeWidth'],
+  path: ['d', 'fill', 'stroke', 'strokeWidth'],
+  image: ['w', 'h'],
+  group: [],
+};
+const COMMON = ['x', 'y', 'scale', 'rotation', 'opacity'];
+const RANGES: Record<string, [number, number, number]> = {
+  x: [-1920, 1920, 1], y: [-1080, 1080, 1], scale: [0, 3, 0.01], rotation: [-180, 180, 0.5], opacity: [0, 1, 0.01],
+  size: [8, 400, 1], w: [0, 1920, 1], h: [0, 1080, 1], radius: [0, 300, 1], strokeWidth: [0, 40, 0.5],
+  letterSpacing: [-20, 120, 0.5], lineHeight: [0.7, 2.5, 0.01], maxWidth: [0, 1920, 1],
+};
+const COLOR_KEYS = new Set(['fill', 'stroke', 'color']);
+/** What the engine uses when a prop is unset (mirrors evaluate/draw/text defaults). */
+const PROP_DEFAULTS: Record<string, string | number> = {
+  x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, letterSpacing: 0, lineHeight: 1.15, align: 'center', weight: 600,
+  size: 64, font: 'Segoe UI', strokeWidth: 0, radius: 0, color: '#ffffff',
+};
+const esc2 = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+const timers = new Map<string, number>();
+function debounced(key: string, fn: () => void, ms = 250) {
+  clearTimeout(timers.get(key));
+  timers.set(key, window.setTimeout(fn, ms));
+}
+
+function toHex(v: unknown): string {
+  const s = String(v ?? '');
+  const resolved = s.startsWith('{') ? String(prep.tokens.resolve(s)) : s;
+  return /^#[0-9a-f]{6}$/i.test(resolved) ? resolved : '#ffffff';
+}
+
+function control(key: string, value: unknown, onChange: (v: unknown) => void, def?: { type?: string; min?: number; max?: number; options?: string[] }): HTMLElement {
+  const wrap = document.createElement('div');
+  const type = def?.type ?? (key === 'text' || key === 'd' ? 'textarea' : COLOR_KEYS.has(key) ? 'color' : key === 'align' ? 'enum' : key === 'weight' ? 'enum' : typeof value === 'number' || RANGES[key] ? 'number' : 'string');
+  const opts = def?.options ?? (key === 'align' ? ['left', 'center', 'right'] : key === 'weight' ? ['300', '400', '500', '600', '650', '700', '800', '900'] : undefined);
+  if (type === 'textarea') {
+    const t = document.createElement('textarea'); t.value = String(value ?? '');
+    t.oninput = () => onChange(t.value); wrap.appendChild(t);
+  } else if (type === 'enum' || type === 'ease' || type === 'spring') {
+    const s = document.createElement('select');
+    const list = opts ?? (type === 'ease' ? easeOptions() : springOptions());
+    const cur = value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    // Unset: say what the engine actually uses instead of showing the first option.
+    if (!cur) s.add(new Option(`(default${PROP_DEFAULTS[key] !== undefined ? `: ${PROP_DEFAULTS[key]}` : ''})`, '', false, true));
+    for (const o of [...new Set([cur, ...list])].filter(Boolean)) s.add(new Option(o, o, false, o === cur));
+    s.onchange = () => onChange(s.value === '' ? null : key === 'weight' ? Number(s.value) : s.value);
+    wrap.appendChild(s);
+  } else if (type === 'color') {
+    wrap.className = 'pair';
+    const c = document.createElement('input'); c.type = 'color'; c.value = toHex(value);
+    const t = document.createElement('input'); t.type = 'text'; t.value = String(value ?? '');
+    c.oninput = () => { t.value = c.value; onChange(c.value); };
+    t.onchange = () => { c.value = toHex(t.value); onChange(t.value); };
+    wrap.append(t, c);
+  } else if (type === 'number') {
+    const [mn, mx, st] = RANGES[key] ?? [def?.min ?? 0, def?.max ?? Math.max(10, Number(value ?? 0) * 3 || 100), 0.01];
+    wrap.className = 'pair';
+    const r = document.createElement('input'); r.type = 'range'; r.min = String(mn); r.max = String(mx); r.step = String(st);
+    const n = document.createElement('input'); n.type = 'number'; n.step = String(st);
+    const num = value === null || value === undefined || value === '' ? '' : String(value);
+    // Unset: park the slider at the engine default and show it as a placeholder.
+    const dflt = PROP_DEFAULTS[key];
+    r.value = num || String(dflt ?? mn); n.value = num;
+    if (!num && dflt !== undefined) n.placeholder = String(dflt);
+    r.oninput = () => { n.value = r.value; onChange(Number(r.value)); };
+    n.onchange = () => { r.value = n.value; onChange(n.value === '' ? null : Number(n.value)); };
+    wrap.append(r, n);
+  } else {
+    const t = document.createElement('input'); t.type = 'text'; t.value = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
+    t.onchange = () => { let v: unknown = t.value; if (/^-?\d+(\.\d+)?$/.test(t.value)) v = Number(t.value); onChange(v === '' ? null : v); };
+    wrap.appendChild(t);
+  }
+  return wrap;
+}
+
+function easeOptions() { return prep.tokens.list().filter((t) => t.path.startsWith('motion.ease.')).map((t) => `{${t.path}}`).concat(['linear', 'easeOutBack', 'easeInOutExpo']); }
+function springOptions() { return prep.tokens.list().filter((t) => t.path.startsWith('motion.spring.')).map((t) => `{${t.path}}`); }
+
+function row(label: string, el: HTMLElement) {
+  const r = document.createElement('div'); r.className = 'row';
+  const l = document.createElement('label'); l.textContent = label; l.title = label;
+  r.append(l, el);
+  return r;
+}
+
+function renderInspector(force = false) {
+  const el = $('tab-edit');
+  if (!force && el.contains(document.activeElement)) return; // don't yank inputs from under the user's cursor
+  el.innerHTML = '';
+  el.classList.add('insp');
+  const sl = selectedLayer();
+  if (!sl || !selected) { el.innerHTML = '<p class="muted">Pause and click an element in the frame to edit it. Drag it to move it.</p>'; return; }
+  const { layer, path } = sl;
+  const scene = project.scenes.find((s) => s.id === selected!.sceneId)!;
+  el.insertAdjacentHTML('beforeend', `<div><b>${esc2(layer.id)}</b> <span class="muted">· ${layer.type} in ${scene.id}${layer.anchor ? ` · anchor ${layer.anchor}` : ''}</span></div>`);
+
+  const setProp = (k: string) => (v: unknown) => {
+    applyLocal(() => { if (v === null) delete layer.props[k]; else layer.props[k] = v as never; });
+    debounced(`${path}/${k}`, () => void post('/patch', { ops: [v === null ? { op: 'remove', path: `${path}/props/${k}` } : { op: 'add', path: `${path}/props/${k}`, value: v }] }));
+  };
+  el.insertAdjacentHTML('beforeend', '<h4>Properties</h4>');
+  for (const k of [...new Set([...(PROP_SETS[layer.type] ?? []), ...COMMON, ...Object.keys(layer.props)])]) el.appendChild(row(k, control(k, layer.props[k], setProp(k))));
+
+  el.insertAdjacentHTML('beforeend', '<h4>Motion</h4>');
+  const motions = (scene.motions ?? []).filter((m) => m.target === layer.id);
+  motions.forEach((m) => {
+    const def = PRESETS[m.preset];
+    const card = document.createElement('div'); card.className = 'motion';
+    card.innerHTML = `<div class="head"><b>${esc2(m.preset)}</b><button class="danger" title="Remove this motion">✕</button></div><div class="desc">${esc2(def?.description ?? '')}</div>`;
+    (card.querySelector('button') as HTMLButtonElement).onclick = () => void post('/patch', { ops: [{ op: 'remove', path: `/scenes/${scene.id}/motions/${m.id}` }] });
+    const mpath = `/scenes/${scene.id}/motions/${m.id}`;
+    card.appendChild(row('starts at', control('at', typeof m.at === 'number' ? m.at : `${m.at.cue}${m.at.offset ? (m.at.offset > 0 ? '+' : '') + m.at.offset : ''}`, (v) => {
+      let at: unknown = v;
+      if (typeof v === 'string') { const mm = /^(.+?)([+-]\d+)?$/.exec(v.trim()); at = mm ? { cue: mm[1], ...(mm[2] ? { offset: Number(mm[2]) } : {}) } : v; }
+      debounced(`${mpath}/at`, () => void post('/patch', { ops: [{ op: 'replace', path: `${mpath}/at`, value: at }] }), 500);
+    }, { type: 'string' })));
+    for (const [k, pd] of Object.entries(def?.params ?? {})) {
+      const cur = m.params?.[k] ?? project.presets?.[m.preset]?.params?.[k]?.default ?? pd.default;
+      card.appendChild(row(k, control(k, cur, (v) => {
+        const params = { ...(m.params ?? {}) };
+        if (v === null || v === '') delete params[k]; else params[k] = v;
+        applyLocal(() => { m.params = params; });
+        debounced(`${mpath}/params/${k}`, () => void post('/patch', { ops: [{ op: 'add', path: `${mpath}/params`, value: params }] }));
+      }, { type: pd.type === 'duration' ? 'string' : pd.type, min: pd.min, max: pd.max, options: pd.options })));
+    }
+    el.appendChild(card);
+  });
+  // Add a motion at the playhead.
+  const add = document.createElement('div'); add.className = 'addm';
+  const sel = document.createElement('select');
+  for (const p of Object.values(PRESETS)) if (p.targets === 'any' || (p.targets === 'text' && layer.type === 'text')) sel.add(new Option(`${p.id} (${p.kind})`, p.id));
+  const btn = document.createElement('button'); btn.textContent = '+ Add at playhead';
+  btn.onclick = () => {
+    const ps = sceneOfTime(showTime);
+    const n = (scene.motions ?? []).length + 1;
+    let id = `m_${layer.id}_${n}`;
+    while ((scene.motions ?? []).some((x) => x.id === id)) id += 'x';
+    void post('/patch', { ops: [{ op: 'add', path: `/scenes/${scene.id}/motions${scene.motions ? '/-' : ''}`, value: scene.motions ? { id, preset: sel.value, target: layer.id, at: Math.round(showTime - ps.start) } : [{ id, preset: sel.value, target: layer.id, at: Math.round(showTime - ps.start) }] }] }).then((ok) => ok && toast(`added ${sel.value}`));
+  };
+  add.append(sel, btn);
+  el.appendChild(add);
+}
+
+function setMode(m: 'edit' | 'comment') {
+  mode = m;
+  $('modeEdit').classList.toggle('on', m === 'edit');
+  $('modeComment').classList.toggle('on', m === 'comment');
+  $('hint').textContent = m === 'edit' ? 'Pause, click an element to edit it; drag to move.' : 'Pause, then drag a box on the frame to pin a comment.';
+  view.style.cursor = m === 'edit' ? 'default' : 'crosshair';
+  draw(showTime);
+}
+
 // ---- wiring ------------------------------------------------------------------
+$('modeEdit').onclick = () => setMode('edit');
+$('modeComment').onclick = () => setMode('comment');
+$('undo').onclick = () => void post('/undo', {}).then((ok) => ok && toast('undone'));
 $('play').onclick = () => setPlaying(!playing);
 $<HTMLInputElement>('scrub').oninput = (e) => seek(Number((e.target as HTMLInputElement).value));
 for (const id of ['ovGrid', 'ovSafe', 'ovIds']) $(id).onchange = () => draw(showTime);
@@ -371,7 +622,12 @@ document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => (b.o
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${b.dataset.tab}`));
 }));
 window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') return;
+  const tag = (e.target as HTMLElement).tagName;
+  if ((tag === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); void post('/undo', {}).then((ok) => ok && toast('undone')); return; }
+  if (e.code === 'KeyE') setMode('edit');
+  if (e.code === 'KeyC') setMode('comment');
+  if (e.code === 'Escape') { selected = null; renderInspector(true); draw(showTime); }
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
   if (e.code === 'ArrowRight') seek(frame + (e.shiftKey ? prep.fps : 1));
   if (e.code === 'ArrowLeft') seek(frame - (e.shiftKey ? prep.fps : 1));
