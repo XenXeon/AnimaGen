@@ -74,11 +74,17 @@ export class GlyphText {
     const k = `${spec.family.toLowerCase()}|${spec.weight}|${spec.italic}`;
     let f = this.faceCache.get(k);
     if (f === undefined) {
-      f = pickFace(this.src.faces(spec.family), spec.weight, spec.italic);
-      this.faceCache.set(k, f);
+      const faces = this.src.faces(spec.family);
+      f = pickFace(faces, spec.weight, spec.italic);
+      // Never cache "no faces": in the browser fonts arrive asynchronously, and a
+      // cached miss from before they loaded silently forced canvas text (stepping) forever.
+      if (faces.length) this.faceCache.set(k, f);
     }
     return f;
   }
+
+  /** Forget face lookups (call after new font files become available). */
+  invalidate() { this.faceCache.clear(); this.coverage.clear(); }
 
   private opts(face: LoadedFace, spec: FontSpec, letterSpacingPx = 0) {
     const o: Record<string, unknown> = { kerning: true, letterSpacing: letterSpacingPx / spec.size };

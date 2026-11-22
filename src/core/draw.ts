@@ -327,6 +327,22 @@ export function drawScene(ctx: Ctx, sf: SceneFrame, W: number, H: number, o: Dra
   ctx.restore();
 }
 
+// Offscreen canvases reused across frames (allocating two full-size canvases per
+// transition frame caused GC/texture hitches in the preview).
+const pools = new WeakMap<MakeCanvas, Map<string, CanvasLike>>();
+function pooled(make: MakeCanvas, w: number, h: number, slot: number): CanvasLike {
+  let pool = pools.get(make);
+  if (!pool) { pool = new Map(); pools.set(make, pool); }
+  const key = `${w}x${h}#${slot}`;
+  let c = pool.get(key);
+  if (!c) {
+    if (pool.size > 24) pool.clear();
+    c = make(w, h);
+    pool.set(key, c);
+  }
+  return c;
+}
+
 const easeIn = (u: number) => u * u * u;
 const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 
@@ -339,23 +355,43 @@ export function drawFrame(ctx: Ctx, fs: FrameState, o: DrawOpts) {
   if (!tr) { drawScene(ctx, fs.current, W, H, o); ctx.restore(); return; }
 
   const dw = Math.round(W * o.scale), dh = Math.round(H * o.scale);
-  const layer = (sf: SceneFrame) => {
-    const c = o.makeCanvas(dw, dh);
+  const layer = (sf: SceneFrame, slot: number) => {
+    const c = pooled(o.makeCanvas, dw, dh, slot);
     const cx = c.getContext('2d');
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.globalAlpha = 1; cx.filter = 'none'; cx.globalCompositeOperation = 'source-over';
+    cx.clearRect(0, 0, dw, dh);
     cx.setTransform(o.scale, 0, 0, o.scale, 0, 0);
     drawScene(cx, sf, W, H, o);
     return c;
   };
-  const out = layer(tr.outgoing), inc = layer(fs.current);
+  const out = layer(tr.outgoing, 0), inc = layer(fs.current, 1);
   const p = tr.progress;
-  const blit = (c: CanvasLike, alpha = 1, filter = 'none', dx = 0, dy = 0, scale = 1) => {
+  const blit = (c: CanvasLike, alpha = 1, blurPx = 0, dx = 0, dy = 0, scale = 1) => {
+    if (alpha <= 0.001) return;
+    let src = c, k = 1;
+    if (blurPx > 0.75) {
+      // Blur a downscaled copy and scale it back up. Visually the same (the blur
+      // removes that detail anyway) and ~k² cheaper, so transitions don't hitch.
+      k = Math.max(1.5, Math.min(6, blurPx / 2.5));
+      const sw = Math.max(1, Math.round(dw / k)), sh = Math.max(1, Math.round(dh / k));
+      const small = pooled(o.makeCanvas, sw, sh, 2 + (c === out ? 0 : 1));
+      const sx = small.getContext('2d');
+      sx.setTransform(1, 0, 0, 1, 0, 0);
+      sx.globalAlpha = 1; sx.globalCompositeOperation = 'source-over';
+      sx.clearRect(0, 0, sw, sh);
+      sx.filter = `blur(${blurPx / k}px)`;
+      sx.drawImage(c as unknown as CanvasImageSource, 0, 0, sw, sh);
+      sx.filter = 'none';
+      src = small;
+    }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
-    ctx.filter = filter;
+    ctx.filter = 'none';
     ctx.translate(dw / 2 + dx, dh / 2 + dy);
     ctx.scale(scale, scale);
-    ctx.drawImage(c as unknown as CanvasImageSource, -dw / 2, -dh / 2);
+    ctx.drawImage(src as unknown as CanvasImageSource, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
   };
   const dir = String(tr.params.direction ?? 'left');
@@ -371,8 +407,8 @@ export function drawFrame(ctx: Ctx, fs: FrameState, o: DrawOpts) {
     case 'cut.crossfade': blit(out); blit(inc, easeInOut(p)); break;
     case 'cut.whip': {
       const e = easeInOut(p), blurPx = Math.sin(p * Math.PI) * 40 * o.scale;
-      blit(out, 1, `blur(${blurPx}px)`, -vx * e * dw, -vy * e * dh);
-      blit(inc, 1, `blur(${blurPx}px)`, vx * (1 - e) * dw, vy * (1 - e) * dh);
+      blit(out, 1, blurPx, -vx * e * dw, -vy * e * dh);
+      blit(inc, 1, blurPx, vx * (1 - e) * dw, vy * (1 - e) * dh);
       break;
     }
     case 'cut.flood': {
@@ -391,14 +427,14 @@ export function drawFrame(ctx: Ctx, fs: FrameState, o: DrawOpts) {
     }
     case 'cut.blurSwap': {
       const bo = p * 30 * o.scale, bi = (1 - p) * 30 * o.scale;
-      blit(out, 1 - p, `blur(${bo}px)`);
-      blit(inc, p, `blur(${bi}px)`);
+      blit(out, 1 - p, bo);
+      blit(inc, p, bi);
       break;
     }
     case 'cut.zoomThrough': {
       const e = easeIn(p);
-      blit(out, 1 - e, 'none', 0, 0, 1 + e * 1.5);
-      blit(inc, e, 'none', 0, 0, 0.92 + 0.08 * e);
+      blit(out, 1 - e, 0, 0, 0, 1 + e * 1.5);
+      blit(inc, e, 0, 0, 0, 0.92 + 0.08 * e);
       break;
     }
     default: blit(inc);

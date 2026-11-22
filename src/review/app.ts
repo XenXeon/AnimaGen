@@ -14,7 +14,15 @@ import opentype from 'opentype.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $<HTMLCanvasElement>('view');
-const ctx = view.getContext('2d')!;
+// CPU-backed canvases on purpose: Chrome's GPU canvas draws small concave paths
+// (glyph outlines) through a cached-mask atlas at quantized scales, so slowly
+// zooming text stair-steps (measured R 1.93 vs 0.60 on the CPU raster).
+const cpuCanvas = (w: number, h: number) => {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  c.getContext('2d', { willReadFrequently: true });
+  return c;
+};
+const ctx = view.getContext('2d', { willReadFrequently: true })!;
 
 // Vector glyph text with the same font files the exporter uses.
 const familyFaces = new Map<string, LoadedFace[]>();
@@ -46,6 +54,7 @@ async function loadFonts(p: Prepared) {
   const families = new Set<string>(['Segoe UI']);
   for (const ps of p.scenes) for (const [id, props] of ps.base) if (ps.layers.get(id)?.layer.type === 'text') families.add(specOf(props).family);
   await Promise.all([...families].map(loadFamily));
+  glyphs.invalidate();
 }
 
 let project: Project;
@@ -108,7 +117,7 @@ async function reload() {
     prep = prepare(project, { measurer });
   } catch (e) { toast(`project error: ${(e as Error).message}`); return; }
   await loadImages();
-  opts = { scale: 1, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas: (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) as never };
+  opts = { scale: 1, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas: (w, h) => cpuCanvas(w, h) as never };
   const W = prep.format.w, H = prep.format.h;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cssW = Math.min(W, $('wrap').parentElement!.clientWidth - 28);
@@ -282,9 +291,7 @@ function renderTimeline() {
 }
 
 function thumb(f: number, w = 340): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = Math.round((w * prep.format.h) / prep.format.w);
+  const c = cpuCanvas(w, Math.round((w * prep.format.h) / prep.format.w));
   const cx = c.getContext('2d')!;
   const fstate = evaluate(prep, f);
   drawFrame(cx as unknown as Ctx, fstate, { ...opts, scale: w / prep.format.w });
@@ -649,3 +656,5 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => void reload());
 new EventSource('/events').addEventListener('changed', () => { void reload().then(() => toast(`updated → rev ${project.meta.rev} by ${project.meta.updatedBy}`)); });
 void reload();
+// Debug/test hook (used by tests and frame-pacing diagnostics).
+(window as unknown as { __ag: unknown }).__ag = { draw: (t: number) => draw(t), drawTo: (c: CanvasRenderingContext2D, t: number, scale: number) => drawFrame(c as unknown as Ctx, evaluate(prep, t), { ...opts, scale }), get prep() { return prep; }, evaluate, drawFrame, get opts() { return opts; }, get playing() { return playing; } };
