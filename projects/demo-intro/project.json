@@ -1,0 +1,873 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "demo-intro",
+  "meta": {
+    "title": "AnimaGen — brand intro",
+    "rev": 3,
+    "updatedBy": "claude",
+    "updatedAt": "2026-11-22T06:10:51.854Z"
+  },
+  "timebase": {
+    "fps": 30
+  },
+  "formats": [
+    {
+      "id": "main",
+      "w": 1920,
+      "h": 1080,
+      "safe": "{layout.safe.16x9}"
+    }
+  ],
+  "pipeline": {
+    "mode": "gated",
+    "order": [
+      "brief",
+      "story",
+      "look",
+      "storyboard",
+      "animatic",
+      "build",
+      "review",
+      "export"
+    ],
+    "stages": {
+      "brief": {
+        "status": "not_started",
+        "locks": [
+          "/brief/durationTargetSec",
+          "/brief/mandatoryCopy",
+          "/formats"
+        ],
+        "approvals": []
+      },
+      "story": {
+        "status": "not_started",
+        "locks": [
+          "/story/chosen",
+          "/story/beats"
+        ],
+        "approvals": []
+      },
+      "look": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "storyboard": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/storyboard"
+        ],
+        "approvals": []
+      },
+      "animatic": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/durationFrames"
+        ],
+        "approvals": []
+      },
+      "build": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "review": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "export": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      }
+    }
+  },
+  "brief": {
+    "oneTrueThing": "AnimaGen turns an idea into premium motion graphics as editable code, on your own machine.",
+    "audience": "Creators and small teams who want polished motion without After Effects or a video model.",
+    "durationTargetSec": 16,
+    "wpm": 150,
+    "voice": "music-only",
+    "tone": [
+      "confident",
+      "calm",
+      "premium"
+    ],
+    "mandatoryCopy": [
+      {
+        "id": "mc_name",
+        "text": "AnimaGen"
+      }
+    ],
+    "cta": {
+      "text": "Motion, written as code.",
+      "holdSec": 2.5
+    },
+    "references": [],
+    "assumptions": "16:9 1080p, ~16 s, music-only (no track yet), Windows system fonts, red-glow-on-black look from the reference reel.",
+    "openQuestions": [
+      "Music bed: pick a track or generate one in Phase 3?"
+    ]
+  },
+  "story": {
+    "storylines": [
+      {
+        "id": "sl_a",
+        "name": "The blank canvas",
+        "first2s": "An empty frame with a blinking cursor",
+        "beats": "cursor → typed line → shapes assemble → logo",
+        "look": "monochrome + accent",
+        "sound": "keyboard ticks into a swell"
+      },
+      {
+        "id": "sl_b",
+        "name": "A point of light",
+        "first2s": "One red point blooms out of black",
+        "beats": "spark → statement → three promises → logo bloom",
+        "look": "red glow on near-black, calm type",
+        "sound": "low pulse, soft hits on reveals"
+      },
+      {
+        "id": "sl_c",
+        "name": "Before / after",
+        "first2s": "A cluttered timeline wipes to a single JSON file",
+        "beats": "chaos → one file → render → logo",
+        "look": "split-screen, technical",
+        "sound": "glitch to clean tone"
+      }
+    ],
+    "chosen": "sl_b",
+    "format": "launch",
+    "bpm": 120,
+    "beats": [
+      {
+        "id": "b01",
+        "role": "hook",
+        "intent": "The viewer is drawn to one glowing point and feels something is about to start.",
+        "estFrames": 105
+      },
+      {
+        "id": "b02",
+        "role": "reveal",
+        "intent": "The viewer understands the claim: motion graphics, written as code.",
+        "estFrames": 120
+      },
+      {
+        "id": "b03",
+        "role": "proof",
+        "intent": "The viewer sees three concrete promises: vector, local, editable.",
+        "estFrames": 120
+      },
+      {
+        "id": "b04",
+        "role": "end",
+        "intent": "The viewer remembers the name AnimaGen and the line.",
+        "estFrames": 150
+      }
+    ]
+  },
+  "lookframes": [
+    {
+      "id": "lf_open",
+      "sceneId": "s01",
+      "frame": 40,
+      "note": "opening state: the spark"
+    },
+    {
+      "id": "lf_busy",
+      "sceneId": "s03",
+      "frame": 80,
+      "note": "busiest shot: three cards"
+    },
+    {
+      "id": "lf_end",
+      "sceneId": "s04",
+      "frame": 135,
+      "note": "end card"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "s01",
+      "name": "Spark",
+      "beatIds": [
+        "b01"
+      ],
+      "durationFrames": 105,
+      "background": {
+        "gradient": "radial",
+        "stops": [
+          [
+            0,
+            "#15090a"
+          ],
+          [
+            1,
+            "#07070a"
+          ]
+        ]
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k_spark",
+            "frame": 34,
+            "title": "Spark blooms",
+            "reads": "one point of light",
+            "sound": "low pulse"
+          },
+          {
+            "id": "k_line",
+            "frame": 88,
+            "title": "Quiet line",
+            "reads": "Every idea starts small.",
+            "sound": "soft tick per word"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "dot",
+          "type": "ellipse",
+          "anchor": "center",
+          "props": {
+            "y": -40,
+            "w": 34,
+            "h": 34,
+            "fill": "{color.accent}"
+          },
+          "effects": {
+            "glow": {
+              "color": "{color.accent}",
+              "blur": 70,
+              "passes": 3
+            }
+          },
+          "role": "hero"
+        },
+        {
+          "id": "line1",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "y": 120,
+            "text": "Every idea starts small.",
+            "size": 46,
+            "weight": 500,
+            "color": "{color.muted}",
+            "font": "{type.family.body}"
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_dot_in",
+          "preset": "enter.scaleSettle",
+          "target": "dot",
+          "at": 0,
+          "params": {
+            "fromScale": 0.15,
+            "spring": "{motion.spring.premium}"
+          }
+        },
+        {
+          "id": "m_dot_glow",
+          "preset": "enter.glowIn",
+          "target": "dot",
+          "at": 0
+        },
+        {
+          "id": "m_line1_in",
+          "preset": "enter.perWord",
+          "target": "line1",
+          "at": {
+            "cue": "m_dot_in.end",
+            "offset": -10
+          }
+        },
+        {
+          "id": "m_push1",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.06,
+            "dur": 105
+          }
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "name": "Claim",
+      "beatIds": [
+        "b02"
+      ],
+      "durationFrames": 120,
+      "background": "{color.bg}",
+      "transitionIn": {
+        "preset": "cut.blurSwap"
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k_head",
+            "frame": 26,
+            "title": "Headline lands",
+            "reads": "Motion graphics,",
+            "sound": "soft hit"
+          },
+          {
+            "id": "k_pay",
+            "frame": 76,
+            "title": "Payoff in accent",
+            "reads": "written as code.",
+            "sound": "brighter hit"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "l1",
+          "type": "text",
+          "anchor": "B3",
+          "props": {
+            "x": -300,
+            "text": "Motion graphics,",
+            "size": 124,
+            "weight": 700,
+            "align": "left",
+            "color": "{color.fg}",
+            "font": "{type.family.display}"
+          }
+        },
+        {
+          "id": "l2",
+          "type": "text",
+          "anchor": "B4",
+          "props": {
+            "x": -300,
+            "y": 10,
+            "text": "written as code.",
+            "size": 124,
+            "weight": 700,
+            "align": "left",
+            "color": "{color.accent}",
+            "font": "{type.family.display}"
+          },
+          "effects": {
+            "glow": {
+              "color": "{color.accent}",
+              "blur": 26,
+              "opacity": 0.45,
+              "passes": 1
+            }
+          }
+        },
+        {
+          "id": "rule",
+          "type": "rect",
+          "anchor": "B5",
+          "props": {
+            "x": -120,
+            "y": -10,
+            "w": 360,
+            "h": 4,
+            "radius": 2,
+            "fill": "{color.line}"
+          },
+          "role": "accent"
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_l1_in",
+          "preset": "enter.maskUp",
+          "target": "l1",
+          "at": 4
+        },
+        {
+          "id": "m_l2_in",
+          "preset": "enter.perWord",
+          "target": "l2",
+          "at": {
+            "cue": "m_l1_in.end",
+            "offset": 14
+          },
+          "params": {
+            "dy": 30
+          }
+        },
+        {
+          "id": "m_rule_in",
+          "preset": "enter.slide",
+          "target": "rule",
+          "at": {
+            "cue": "m_l2_in.end",
+            "offset": -4
+          },
+          "params": {
+            "from": "left",
+            "distance": 140
+          }
+        },
+        {
+          "id": "m_push2",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.04,
+            "dur": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "name": "Promises",
+      "beatIds": [
+        "b03"
+      ],
+      "durationFrames": 120,
+      "background": "{color.bg}",
+      "transitionIn": {
+        "preset": "cut.whip",
+        "params": {
+          "direction": "left"
+        }
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k_head3",
+            "frame": 20,
+            "title": "Section title",
+            "reads": "Built for makers",
+            "sound": "whoosh out of the whip"
+          },
+          {
+            "id": "k_cards",
+            "frame": 80,
+            "title": "Three promises",
+            "reads": "Vector · Runs on your CPU · Yours to edit",
+            "sound": "three soft ticks"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "head3",
+          "type": "text",
+          "anchor": "A2",
+          "props": {
+            "x": -60,
+            "y": -10,
+            "text": "Built for makers",
+            "size": 64,
+            "weight": 650,
+            "align": "left",
+            "color": "{color.fg}",
+            "font": "{type.family.display}"
+          }
+        },
+        {
+          "id": "card1",
+          "type": "group",
+          "props": {
+            "x": 400,
+            "y": 600
+          },
+          "children": [
+            {
+              "id": "card1_bg",
+              "type": "rect",
+              "props": {
+                "w": 470,
+                "h": 320,
+                "radius": 28,
+                "fill": "{color.card}",
+                "stroke": "{color.line}",
+                "strokeWidth": 2
+              }
+            },
+            {
+              "id": "icon1",
+              "type": "path",
+              "props": {
+                "y": -50,
+                "d": "M-34,26 L0,-34 L34,26 Z",
+                "fill": "none",
+                "stroke": "{color.accent}",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "id": "label1",
+              "type": "text",
+              "props": {
+                "y": 70,
+                "text": "Vector, not pixels",
+                "size": 40,
+                "weight": 600,
+                "color": "{color.fg}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "card2",
+          "type": "group",
+          "props": {
+            "x": 960,
+            "y": 600
+          },
+          "children": [
+            {
+              "id": "card2_bg",
+              "type": "rect",
+              "props": {
+                "w": 470,
+                "h": 320,
+                "radius": 28,
+                "fill": "{color.card}",
+                "stroke": "{color.line}",
+                "strokeWidth": 2
+              }
+            },
+            {
+              "id": "icon2",
+              "type": "rect",
+              "props": {
+                "y": -50,
+                "w": 70,
+                "h": 70,
+                "radius": 12,
+                "fill": "none",
+                "stroke": "{color.accent}",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "id": "label2",
+              "type": "text",
+              "props": {
+                "y": 70,
+                "text": "Runs on your CPU",
+                "size": 40,
+                "weight": 600,
+                "color": "{color.fg}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "card3",
+          "type": "group",
+          "props": {
+            "x": 1520,
+            "y": 600
+          },
+          "children": [
+            {
+              "id": "card3_bg",
+              "type": "rect",
+              "props": {
+                "w": 470,
+                "h": 320,
+                "radius": 28,
+                "fill": "{color.card}",
+                "stroke": "{color.line}",
+                "strokeWidth": 2
+              }
+            },
+            {
+              "id": "icon3",
+              "type": "ellipse",
+              "props": {
+                "y": -50,
+                "w": 72,
+                "h": 72,
+                "fill": "none",
+                "stroke": "{color.accent}",
+                "strokeWidth": 6
+              }
+            },
+            {
+              "id": "label3",
+              "type": "text",
+              "props": {
+                "y": 70,
+                "text": "Yours to edit",
+                "size": 40,
+                "weight": 600,
+                "color": "{color.fg}"
+              }
+            }
+          ]
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_head3_in",
+          "preset": "enter.maskUp",
+          "target": "head3",
+          "at": 2
+        },
+        {
+          "id": "m_c1_in",
+          "preset": "enter.slide",
+          "target": "card1",
+          "at": {
+            "cue": "m_head3_in.end",
+            "offset": -6
+          },
+          "params": {
+            "from": "left",
+            "distance": 90
+          }
+        },
+        {
+          "id": "m_c2_in",
+          "preset": "enter.slide",
+          "target": "card2",
+          "at": {
+            "cue": "m_c1_in",
+            "offset": 5
+          },
+          "params": {
+            "from": "left",
+            "distance": 90
+          }
+        },
+        {
+          "id": "m_c3_in",
+          "preset": "enter.slide",
+          "target": "card3",
+          "at": {
+            "cue": "m_c2_in",
+            "offset": 5
+          },
+          "params": {
+            "from": "left",
+            "distance": 90
+          }
+        },
+        {
+          "id": "m_i1_pop",
+          "preset": "accent.pop",
+          "target": "icon1",
+          "at": {
+            "cue": "m_c3_in.end",
+            "offset": 2
+          }
+        },
+        {
+          "id": "m_i2_pop",
+          "preset": "accent.pop",
+          "target": "icon2",
+          "at": {
+            "cue": "m_i1_pop",
+            "offset": 6
+          }
+        },
+        {
+          "id": "m_i3_pop",
+          "preset": "accent.pop",
+          "target": "icon3",
+          "at": {
+            "cue": "m_i2_pop",
+            "offset": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "name": "End card",
+      "beatIds": [
+        "b04"
+      ],
+      "durationFrames": 150,
+      "background": {
+        "gradient": "radial",
+        "stops": [
+          [
+            0,
+            "#140808"
+          ],
+          [
+            1,
+            "#07070a"
+          ]
+        ]
+      },
+      "transitionIn": {
+        "preset": "cut.flood",
+        "params": {
+          "color": "{color.accent}",
+          "direction": "left"
+        }
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k_mark",
+            "frame": 34,
+            "title": "Mark blooms",
+            "reads": "the AnimaGen spark",
+            "sound": "swell"
+          },
+          {
+            "id": "k_end",
+            "frame": 128,
+            "title": "End card",
+            "reads": "AnimaGen — Motion, written as code.",
+            "sound": "final hit, ring out"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "mark",
+          "type": "path",
+          "anchor": "center",
+          "props": {
+            "y": -150,
+            "d": "M0,-64 C9,-15 15,-9 64,0 C15,9 9,15 0,64 C-9,15 -15,9 -64,0 C-15,-9 -9,-15 0,-64 Z",
+            "fill": "{color.accent}"
+          },
+          "effects": {
+            "glow": {
+              "color": "{color.accent}",
+              "blur": 60,
+              "passes": 3
+            }
+          },
+          "role": "hero"
+        },
+        {
+          "id": "word",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "y": 30,
+            "text": "AnimaGen",
+            "size": 150,
+            "weight": 700,
+            "color": "{color.fg}",
+            "font": "{type.family.display}"
+          }
+        },
+        {
+          "id": "tag",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "y": 150,
+            "text": "Motion, written as code.",
+            "size": 44,
+            "weight": 500,
+            "color": "{color.muted}",
+            "font": "{type.family.body}"
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_mark_in",
+          "preset": "enter.scaleSettle",
+          "target": "mark",
+          "at": 6,
+          "params": {
+            "fromScale": 0.3
+          }
+        },
+        {
+          "id": "m_mark_glow",
+          "preset": "enter.glowIn",
+          "target": "mark",
+          "at": 6
+        },
+        {
+          "id": "m_word_in",
+          "preset": "enter.trackIn",
+          "target": "word",
+          "at": {
+            "cue": "m_mark_in",
+            "offset": 14
+          }
+        },
+        {
+          "id": "m_tag_in",
+          "preset": "enter.perWord",
+          "target": "tag",
+          "at": {
+            "cue": "m_word_in.end",
+            "offset": -16
+          }
+        },
+        {
+          "id": "m_end_hold",
+          "preset": "hold.endCard",
+          "target": "word",
+          "at": {
+            "cue": "m_tag_in.end"
+          }
+        },
+        {
+          "id": "m_push4",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.03,
+            "dur": 150
+          }
+        }
+      ]
+    }
+  ],
+  "assets": {},
+  "cues": {
+    "markers": []
+  },
+  "audio": {
+    "tracks": []
+  },
+  "tokens": {
+    "color": {
+      "$type": "color",
+      "bg": {
+        "$value": "#07070a"
+      },
+      "fg": {
+        "$value": "#f4f1ea"
+      },
+      "accent": {
+        "$value": "#ff4d2e"
+      },
+      "muted": {
+        "$value": "#9b97a3"
+      },
+      "card": {
+        "$value": "#14141b"
+      },
+      "line": {
+        "$value": "#2a2a35"
+      }
+    }
+  },
+  "presets": {},
+  "review": {
+    "banned": [
+      "fade-slide-up-everywhere",
+      "everything-centred"
+    ],
+    "styleLifts": []
+  },
+  "approvals": [],
+  "extensions": {}
+}

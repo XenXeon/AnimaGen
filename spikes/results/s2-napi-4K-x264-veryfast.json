@@ -1,0 +1,36 @@
+{
+  "lib": "napi",
+  "partA": [],
+  "partB": [
+    {
+      "size": "4K",
+      "scene": "flat",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 12.7,
+      "seconds": 23.6,
+      "mb": 9.7,
+      "file": "results/video/s2-e2e-flat-napi-2160p-x264-veryfast.mp4"
+    },
+    {
+      "size": "4K",
+      "scene": "heavy",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 7.3,
+      "seconds": 40.9,
+      "mb": 6.1,
+      "file": "results/video/s2-e2e-heavy-napi-2160p-x264-veryfast.mp4"
+    },
+    {
+      "size": "4K",
+      "scene": "kinetic",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 12.9,
+      "seconds": 23.2,
+      "mb": 6.8,
+      "file": "results/video/s2-e2e-kinetic-napi-2160p-x264-veryfast.mp4"
+    }
+  ]
+}

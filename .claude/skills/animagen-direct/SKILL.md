@@ -1,0 +1,30 @@
+---
+name: animagen-direct
+description: Direct a new AnimaGen video from a one-sentence idea, a script or a voiceover - intake questions, brief, three storylines, beat table, look frames, storyboard, animatic, then build. Use when the user asks for a new video, explainer, intro, promo or animation.
+---
+
+# Directing a video (gated pipeline)
+
+Taste lives in decisions made **before** animating. Removing the planning stage roughly halves output quality (Code2Video), so never skip to building. Each stage ends with `stage submit <stage>` and a request for the user to approve in the review page. If `pipeline.mode` is `autopilot`, keep going without stopping, but still record every stage.
+
+| # | Stage | You produce (in project.json) | Show the user | Then |
+|---|---|---|---|---|
+| 0 | Intake | — | ≤4 questions, each with a recommended default (see `intake.md`) | Wait for answers or "use defaults". |
+| 1 | brief | `/brief` (oneTrueThing, audience, durationTargetSec, voice, tone, mandatoryCopy, cta, assumptions) | A 6-line summary | `stage submit brief` |
+| 2 | story | 3 `storylines` in words (first2s, beats, look, sound), then `chosen` + `beats[]` with a one-sentence `intent` each and `estFrames` | The 3 pitches, then the beat table | `stage submit story` |
+| 3 | look | Brand tokens (`/tokens`: 4–6 colours, fonts) + 2–3 `lookframes` (opening, busiest, end card) built as real scenes | `board --stage look` PNG | `stage submit look` |
+| 4 | storyboard | Scenes with layers + `storyboard.keyframes` (title, reads, sound) at the key moments, one per beat minimum | `board` PNG | `stage submit storyboard` |
+| 5 | animatic | Final `durationFrames` per scene (timing lock: VO/music is the clock) | `animatic` MP4 | `stage submit animatic` |
+| 6 | build | Motions, transitions, polish; zero lint errors | `sheet --review` + `render --quality draft` | `stage submit build` |
+| 7 | export | — | Final render only after "go" | `render --quality final [--res 4k]` |
+
+The storyboard *is* the scene: keyframes are real frames of the real composition, so later stages refine and never redraw.
+
+## Rules of thumb
+- One idea per scene. State the scene's `intent` as "The viewer understands/feels X".
+- Durations: estimate VO at `brief.wpm` (150) with `estimate`. Music-only: shots of 1.8–3 s average, something new every 2–4 s, end card ≥ 2.5 s.
+- Every adjective becomes a number: "punchy" = `{motion.ease.enter}` with a 9–12 f entry; "calm" = `{motion.spring.heavy}`, 24–36 f.
+- One hero motion at a time. Chain motions with `{cue: "m_x.end", offset}` so the next starts when the previous is 30–50% done (offset ≈ −0.5 × its duration).
+- Read `motion.md` before writing motions, `story.md` for story formats and beat shares, `board.md` for keyframe placement.
+
+References in this folder: `intake.md`, `story.md`, `board.md`, `motion.md`.

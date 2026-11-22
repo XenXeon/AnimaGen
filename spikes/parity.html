@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AnimaGen parity spike</title>
+<body style="font-family:sans-serif;background:#fff">
+<h3>S4/S5 parity: Chrome Canvas 2D vs Skia bindings</h3>
+<pre id="out">running…</pre>
+<script type="module">
+import { CASES, W, H, VF_WEIGHTS, drawWeight, inkCount } from './parity-cases.mjs';
+
+function load(src) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+function pixels(drawFn) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  drawFn(ctx, c);
+  return ctx.getImageData(0, 0, W, H).data;
+}
+// Mean absolute channel difference (0-255) and % of pixels with any channel off by > 24.
+function diff(a, b) {
+  let sum = 0, bad = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+    sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+    if (d > 24) bad++;
+  }
+  return { mad: +(sum / (a.length / 4 * 3)).toFixed(2), badPct: +(100 * bad / (a.length / 4)).toFixed(2) };
+}
+
+const results = {};
+for (const [name, fn] of Object.entries(CASES)) {
+  const chrome = pixels((ctx) => fn(ctx));
+  results[name] = {};
+  for (const lib of ['napi', 'skia']) {
+    const img = await load(`results/parity/${name}.${lib}.png?${Date.now()}`);
+    if (!img) { results[name][lib] = 'missing'; continue; }
+    const node = pixels((ctx) => ctx.drawImage(img, 0, 0));
+    results[name][lib] = diff(chrome, node);
+  }
+}
+const vfChrome = VF_WEIGHTS.map((w) => inkCount(pixels((ctx) => drawWeight(ctx, w))));
+const metrics = {};
+{
+  const ctx = document.createElement('canvas').getContext('2d');
+  for (const f of ['48px Arial', 'bold 32px Arial', '44px "Segoe UI"', '64px Bahnschrift']) {
+    ctx.font = f; metrics[f] = +ctx.measureText('Hamburgefonstiv 123').width.toFixed(2);
+  }
+}
+window.PARITY = { results, vfChrome, metrics, ua: navigator.userAgent };
+document.getElementById('out').textContent = JSON.stringify(window.PARITY, null, 1);
+</script>

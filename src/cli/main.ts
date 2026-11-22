@@ -1,0 +1,412 @@
+// animagen CLI. Every verb accepts --json and returns {ok, verb, rev, ...}.
+// Default project directory is the current directory (or --project <dir>).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { userInfo } from 'node:os';
+import { parseArgs, str, num, type Args } from './args.js';
+import { load, patchProject, readHistory, appendHistory, save, snapshot, create, type Loaded } from '../project/store.js';
+import { validateSchema, validateIds, type Finding } from '../project/validate.js';
+import type { PatchOp } from '../project/idpath.js';
+import { newProject, STAGE_TARGET } from '../project/template.js';
+import { approve, setStageStatus, listComments, resolveComment } from '../project/pipeline.js';
+import { lint } from '../lint/lint.js';
+import { evaluate, expandMotion, prepare, sceneAt } from '../core/evaluate.js';
+import { screenBoxes, cellAt } from '../core/geometry.js';
+import { PRESETS, TRANSITIONS } from '../core/presets.js';
+import { Tokens } from '../core/tokens.js';
+import { makeRenderer, drawOverlays, contactSheet, nodeMeasurer, imageSizer, loadAssets, type Panel } from '../render/node.js';
+import { exportVideo } from '../render/export.js';
+import { probe } from '../render/ffmpeg.js';
+
+class CliError extends Error { constructor(msg: string, public code = 'E_CLI') { super(msg); } }
+
+type Out = Record<string, unknown>;
+const HELP = `animagen <verb> [args] [--project <dir>] [--json]
+
+Project
+  init <dir> [--title T] [--aspect 16x9|9x16|1x1] [--fps 30] [--mode gated|autopilot]
+  validate                         schema + id errors (JSON Pointers)
+  lint [--rule a,b]                pipeline/timing/layout/look findings
+  inspect --frame N                resolved layers with screen boxes at a global frame
+  estimate                         VO words -> seconds per beat/scene
+Pictures
+  still --at 12,96,300 [--scale 0.5] [--overlay ids,grid,safe,bboxes]
+  board [--stage storyboard|look]  numbered contact sheet with titles/reads
+  sheet --review                   scene start/mid + cut strips (±0.2s)
+  animatic [--width 960]           storyboard stills held for their durations (+ audio)
+  render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--format id] [--force] [--out file]
+  probe <video>
+Editing (shared with the review GUI)
+  patch apply <file|-> --expect-rev N [--change-request "why"] [--who claude] [--dry-run]
+  history begin|end --who claude   bracket an agent turn
+  history since <who|rev>          what others changed since then
+  history undo --who claude        revert to before your last "begin"
+  stage status | start <stage> | submit <stage>
+  approve <stage> [--target path]  human-only (interactive terminal)
+  comments list [--open] | resolve <id> [--note text]
+  tokens list [--filter s] | export [file] | import <file>
+  preset list | show <id> | bake <motionId>
+  review [--port 5180]             open the review page (live preview, board, comments, approve)
+`;
+
+function ok(verb: string, l: Loaded | null, data: Out): Out { return { ok: true, verb, rev: l?.project.meta.rev, ...data }; }
+
+function renderDir(l: Loaded, sub = '') {
+  const d = join(l.dir, 'renders', sub);
+  mkdirSync(d, { recursive: true });
+  return d;
+}
+
+function counts(fs: Finding[]) {
+  return { error: fs.filter((f) => f.severity === 'error').length, warn: fs.filter((f) => f.severity === 'warn').length, info: fs.filter((f) => f.severity === 'info').length };
+}
+
+async function runLint(l: Loaded, a: Args) {
+  const images = await loadAssets(l.project, l.dir).catch(() => new Map());
+  const rules = str(a, 'rule')?.split(',');
+  return lint(l.project, { measurer: nodeMeasurer(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format') });
+}
+
+const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840, '2160p': 3840 };
+
+function widthFor(l: Loaded, a: Args): number | undefined {
+  const w = num(a, 'width');
+  if (w) return w;
+  const r = str(a, 'res');
+  if (!r) return undefined;
+  const fmt = l.project.formats.find((f) => f.id === str(a, 'format')) ?? l.project.formats[0];
+  const long = RES[r.toLowerCase()];
+  if (!long) throw new CliError(`unknown --res ${r} (${Object.keys(RES).join(', ')})`);
+  // --res names the long edge class: 4k = 3840 wide for landscape, 2160 wide for portrait.
+  return fmt.w >= fmt.h ? long : Math.round((long * 9) / 16);
+}
+
+async function main(argv: string[]): Promise<Out> {
+  const a = parseArgs(argv);
+  const [verb, sub, ...rest] = a._;
+  const projectDir = str(a, 'project', '.')!;
+  const who = str(a, 'who', 'claude')!;
+  if (!verb || a.help) return { ok: true, verb: 'help', help: HELP };
+
+  switch (verb) {
+    case 'init': {
+      const dir = resolve(sub ?? projectDir);
+      if (existsSync(join(dir, 'project.json'))) throw new CliError(`${dir} already has a project.json`, 'E_EXISTS');
+      const id = basename(dir).replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^[^A-Za-z]/, 'p');
+      const p = newProject({ id, title: str(a, 'title', basename(dir))!, aspect: str(a, 'aspect'), fps: num(a, 'fps'), mode: str(a, 'mode') as 'gated' | 'autopilot' | undefined });
+      create(dir, p);
+      for (const d of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, d), { recursive: true });
+      return { ok: true, verb, rev: 1, project: join(dir, 'project.json') };
+    }
+    case 'schema': {
+      return { ok: true, verb, schema: JSON.parse(readFileSync(new URL('./project.schema.json', import.meta.url), 'utf8')) };
+    }
+  }
+
+  const l = load(projectDir);
+  const fps = l.project.timebase.fps;
+
+  switch (verb) {
+    case 'validate': {
+      const f = validateSchema(l.project);
+      const all = f.length ? f : [...validateIds(l.project), ...prepare(l.project).errors.map((m) => ({ code: 'motion-invalid', severity: 'error' as const, category: 'motion' as const, message: m }))];
+      return ok(verb, l, { valid: all.length === 0, findings: all });
+    }
+    case 'lint': {
+      const findings = await runLint(l, a);
+      return ok(verb, l, { counts: counts(findings), findings });
+    }
+    case 'inspect': {
+      const frame = num(a, 'frame', 0)!;
+      const prep = prepare(l.project, { measurer: nodeMeasurer(), formatId: str(a, 'format') });
+      const fs = evaluate(prep, frame);
+      const ps = sceneAt(prep, fs.frame);
+      const images = await loadAssets(l.project, l.dir);
+      const W = prep.format.w, H = prep.format.h;
+      const boxes = screenBoxes(fs.current, W, H, nodeMeasurer(), imageSizer(images)).map((b) => ({
+        id: b.id, type: b.type, role: b.role, box: b.box.map((v) => Math.round(v)), cell: cellAt(b.box[0] + b.box[2] / 2, b.box[1] + b.box[3] / 2, W, H),
+        opacity: +b.opacity.toFixed(3), props: Object.fromEntries(Object.entries(b.props).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(3) : v])),
+      }));
+      const active = [...ps.expansions.values()].filter(({ exp }) => exp.span[0] <= fs.current.local && fs.current.local < exp.span[1]).map(({ motion, exp }) => ({ id: motion.id, preset: motion.preset, target: motion.target, span: exp.span }));
+      return ok(verb, l, { frame: fs.frame, time: +(fs.frame / fps).toFixed(3), scene: ps.scene.id, local: fs.current.local, camera: fs.current.camera, transition: fs.transition ? { preset: fs.transition.preset, progress: +fs.transition.progress.toFixed(3) } : undefined, activeMotions: active, layers: boxes });
+    }
+    case 'estimate': {
+      const tokens = Tokens.from(l.project.tokens as Record<string, unknown>);
+      const wpm = Number(tokens.resolve(l.project.brief?.wpm ?? '{pace.wpm}'));
+      const beats = (l.project.story?.beats ?? []).map((b) => {
+        const words = (b.vo ?? '').split(/\s+/).filter(Boolean).length;
+        const sec = (words / wpm) * 60;
+        return { id: b.id, words, voSec: +sec.toFixed(2), estFrames: b.estFrames, voFrames: Math.ceil(sec * fps) };
+      });
+      const scenes = l.project.scenes.map((s) => {
+        const words = (s.beatIds ?? []).reduce((n, id) => n + (beats.find((b) => b.id === id)?.words ?? 0), 0);
+        const need = (words / wpm) * 60;
+        return { id: s.id, durationSec: +(s.durationFrames / fps).toFixed(2), voWords: words, voSec: +need.toFixed(2), overrun: need > s.durationFrames / fps };
+      });
+      const total = l.project.scenes.reduce((n, s) => n + s.durationFrames, 0) / fps;
+      return ok(verb, l, { wpm, totalSec: +total.toFixed(2), targetSec: l.project.brief?.durationTargetSec, beats, scenes });
+    }
+    case 'still': {
+      const at = str(a, 'at') ?? '0';
+      const frames = at.split(',').map((s) => (s.trim().endsWith('s') ? Math.round(parseFloat(s) * fps) : parseInt(s, 10)));
+      const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: num(a, 'scale', 0.5) });
+      const overlay = new Set((str(a, 'overlay') ?? '').split(',').filter(Boolean));
+      const dir = str(a, 'out') ? resolve(str(a, 'out')!) : renderDir(l, 'stills');
+      mkdirSync(dir, { recursive: true });
+      const files: string[] = [];
+      for (const f of frames) {
+        r.render(f);
+        if (overlay.size) drawOverlays(r, f, overlay);
+        const file = join(dir, `f${String(f).padStart(5, '0')}${overlay.size ? '-' + [...overlay].join('-') : ''}.png`);
+        writeFileSync(file, r.canvas.toBuffer('image/png'));
+        files.push(file);
+      }
+      return ok(verb, l, { files, width: r.outW, height: r.outH });
+    }
+    case 'board': {
+      const stage = str(a, 'stage', 'storyboard')!;
+      const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: 0.5 });
+      const starts = r.prep.scenes.map((s) => s.start);
+      let panels: Panel[];
+      if (stage === 'look') {
+        panels = (l.project.lookframes ?? []).map((lf) => {
+          const i = l.project.scenes.findIndex((s) => s.id === lf.sceneId);
+          return { frame: (starts[i] ?? 0) + lf.frame, title: `${lf.id} (${lf.sceneId})`, lines: [lf.note ?? ''] };
+        });
+      } else {
+        panels = l.project.scenes.flatMap((s, i) => (s.storyboard?.keyframes ?? []).map((k) => ({
+          frame: starts[i] + k.frame, title: `${s.id} · ${k.title}`,
+          lines: [k.reads ? `reads: ${k.reads}` : '', k.sound ? `sound: ${k.sound}` : '', k.status ? `status: ${k.status}` : ''].filter(Boolean),
+        })));
+      }
+      if (!panels.length) throw new CliError(stage === 'look' ? 'no lookframes in the project' : 'no storyboard keyframes in any scene', 'E_EMPTY');
+      const file = join(renderDir(l), `board-${stage}.png`);
+      writeFileSync(file, contactSheet(r, panels, { heading: `${l.project.meta.title} — ${stage} board (rev ${l.project.meta.rev})` }));
+      return ok(verb, l, { file, panels: panels.map((p, i) => ({ n: i + 1, frame: p.frame, title: p.title })) });
+    }
+    case 'sheet': {
+      const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: 0.5 });
+      const d = Math.round(0.2 * fps);
+      const panels: Panel[] = [];
+      r.prep.scenes.forEach((ps, i) => {
+        const s = ps.scene;
+        if (i > 0) for (const off of [-d, 0, d]) panels.push({ frame: Math.max(0, ps.start + off), title: `cut ${r.prep.scenes[i - 1].scene.id}→${s.id} ${off >= 0 ? '+' : ''}${(off / fps).toFixed(1)}s`, lines: [s.transitionIn?.preset ?? 'cut'] });
+        panels.push({ frame: ps.start + Math.min(2, s.durationFrames - 1), title: `${s.id} start`, lines: [s.name ?? ''] });
+        panels.push({ frame: ps.start + Math.floor(s.durationFrames / 2), title: `${s.id} mid`, lines: [] });
+      });
+      const last = r.prep.total - 1;
+      panels.push({ frame: last, title: 'final frame', lines: [] });
+      const file = join(renderDir(l), 'sheet-review.png');
+      writeFileSync(file, contactSheet(r, panels, { cols: 5, thumbW: 384, heading: `${l.project.meta.title} — review sheet (rev ${l.project.meta.rev})` }));
+      return ok(verb, l, { file, panels: panels.length });
+    }
+    case 'animatic': {
+      const prep = prepare(l.project);
+      const map: number[] = [];
+      for (const ps of prep.scenes) {
+        const kfs = [...(ps.scene.storyboard?.keyframes ?? [])].sort((x, y) => x.frame - y.frame);
+        for (let t = 0; t < ps.scene.durationFrames; t++) {
+          let src = kfs.length ? kfs[0].frame : Math.floor(ps.scene.durationFrames / 2);
+          for (const k of kfs) if (k.frame <= t) src = k.frame;
+          map.push(ps.start + src);
+        }
+      }
+      const out = str(a, 'out') ?? join(renderDir(l), 'animatic.mp4');
+      const res = await exportVideo({ project: l.project, dir: l.dir, out, quality: 'draft', width: num(a, 'width', 960), frameMap: map, encoder: 'x264' });
+      return ok(verb, l, { ...res, note: 'stills held per storyboard keyframe; audio is added by render, not the animatic, in Phase 1' });
+    }
+    case 'render': {
+      const quality = (str(a, 'quality', 'draft') as 'draft' | 'final');
+      if (quality === 'final' && !a.force) {
+        const f = await runLint(l, a);
+        const errs = f.filter((x) => x.severity === 'error');
+        if (errs.length) throw Object.assign(new CliError(`final render blocked by ${errs.length} lint error(s); fix them or pass --force`, 'E_LINT'), { findings: errs });
+      }
+      const range = str(a, 'range')?.split(':').map(Number) as [number, number] | undefined;
+      const out = str(a, 'out') ?? join(renderDir(l), `${quality}${range ? `-${range[0]}-${range[1]}` : ''}.mp4`);
+      const t0 = Date.now();
+      let last = 0;
+      const res = await exportVideo({
+        project: l.project, dir: l.dir, out, quality, formatId: str(a, 'format'), width: widthFor(l, a), range,
+        audio: !a['no-audio'], workers: num(a, 'workers'),
+        onProgress: a.json ? undefined : (d, n) => { if (Date.now() - last > 500) { last = Date.now(); process.stderr.write(`\r  rendering ${d}/${n}`); } },
+      });
+      if (!a.json) process.stderr.write('\n');
+      return ok(verb, l, { ...res, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / fps) / res.seconds).toFixed(2) });
+    }
+    case 'probe': {
+      if (!sub) throw new CliError('probe <video>');
+      return ok(verb, null, { probe: probe(resolve(sub)) });
+    }
+    case 'patch': {
+      if (sub !== 'apply') throw new CliError('usage: patch apply <file|-> --expect-rev N');
+      const src = rest[0] ?? '-';
+      const text = src === '-' ? readFileSync(0, 'utf8') : readFileSync(resolve(src), 'utf8');
+      let ops: PatchOp[] = JSON.parse(text);
+      if (!Array.isArray(ops)) ops = [ops as unknown as PatchOp];
+      const expectRev = num(a, 'expect-rev');
+      if (expectRev === undefined && !a.force) throw new CliError('--expect-rev is required (read the current rev first); use --force to skip', 'E_NEED_REV');
+      const opts = { who, expectRev, changeRequest: str(a, 'change-request') };
+      // Validate the result before anything touches disk.
+      const trial = patchProject(l, ops, { ...opts, dryRun: true });
+      const after = validateSchema(trial.next);
+      if (after.length) throw Object.assign(new CliError(`patch would make the project invalid (nothing written): ${after[0].message}`, 'E_SCHEMA'), { findings: after });
+      const res = a['dry-run'] ? trial : patchProject(l, ops, opts);
+      const prepErrs = prepare(res.next).errors;
+      return ok(verb, res.loaded, { applied: ops.length, dryRun: !!a['dry-run'], lockedOverride: res.hits.length ? res.hits : undefined, warnings: prepErrs });
+    }
+    case 'history': {
+      const hist = readHistory(l.dir);
+      if (sub === 'begin' || sub === 'end') {
+        appendHistory(l.dir, { rev: l.project.meta.rev, at: new Date().toISOString(), who, kind: sub });
+        return ok(verb, l, { marked: sub, who });
+      }
+      if (sub === 'since') {
+        const key = rest[0] ?? who;
+        let from = -1;
+        if (/^\d+$/.test(key)) from = hist.findIndex((e) => e.rev > Number(key)) - 1;
+        else for (let i = hist.length - 1; i >= 0; i--) if (hist[i].who === key) { from = i; break; }
+        const entries = hist.slice(from + 1).filter((e) => e.who !== key && e.kind !== 'begin' && e.kind !== 'end');
+        return ok(verb, l, { since: key, changes: entries, openComments: listComments(l.project, true).length });
+      }
+      if (sub === 'undo') {
+        let i = hist.length - 1;
+        while (i >= 0 && !(hist[i].kind === 'begin' && hist[i].who === who)) i--;
+        if (i < 0) throw new CliError(`no "history begin --who ${who}" to undo to`);
+        const foreign = hist.slice(i + 1).filter((e) => e.who !== who && e.kind !== 'end');
+        if (foreign.length && !a.force) throw new CliError(`others changed the project since your begin (${foreign.map((e) => `${e.who}@${e.rev}`).join(', ')}); pass --force to discard them too`, 'E_CONFLICT');
+        const snap = snapshot(l.dir, hist[i].rev);
+        if (!snap) throw new CliError(`snapshot for rev ${hist[i].rev} missing`);
+        const next = save(l, snap, who, 'undo', `undo to rev ${hist[i].rev}`);
+        return ok(verb, next, { restoredFrom: hist[i].rev });
+      }
+      return ok(verb, l, { history: hist.slice(-(num(a, 'last', 30)!)) });
+    }
+    case 'stage': {
+      if (!sub || sub === 'status') {
+        const p = l.project.pipeline;
+        return ok(verb, l, { mode: p.mode, stages: p.order.map((s) => ({ stage: s, ...p.stages[s], target: STAGE_TARGET[s] })) });
+      }
+      const stage = rest[0];
+      if (!stage) throw new CliError(`stage ${sub} <stage>`);
+      if (sub === 'start') return ok(verb, setStageStatus(l, stage, 'in_progress', who), { stage, status: 'in_progress' });
+      if (sub === 'submit') {
+        const f = await runLint(l, a);
+        const errs = f.filter((x) => x.severity === 'error');
+        if (errs.length && !a.force) throw Object.assign(new CliError(`cannot submit "${stage}" with ${errs.length} lint error(s)`, 'E_LINT'), { findings: errs });
+        return ok(verb, setStageStatus(l, stage, 'in_review', who), { stage, status: 'in_review', next: 'Ask the user to review and approve it in the review page (animagen review).' });
+      }
+      throw new CliError(`unknown stage subcommand "${sub}"`);
+    }
+    case 'approve': {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) throw new CliError('approve is human-only: run it yourself in an interactive terminal, or use the Approve button in the review page', 'E_HUMAN_ONLY');
+      const stage = sub;
+      if (!stage) throw new CliError('approve <stage>');
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const ans = await rl.question(`Approve stage "${stage}" of "${l.project.meta.title}" (rev ${l.project.meta.rev})? [y/N] `);
+      rl.close();
+      if (!/^y(es)?$/i.test(ans.trim())) return ok(verb, l, { approved: false });
+      const next = approve(l, { stage, target: str(a, 'target'), who: `human:${userInfo().username}`, via: 'tty', note: str(a, 'note') });
+      return ok(verb, next, { approved: true, stage });
+    }
+    case 'comments': {
+      if (!sub || sub === 'list') return ok(verb, l, { comments: listComments(l.project, !!a.open) });
+      if (sub === 'resolve') {
+        if (!rest[0]) throw new CliError('comments resolve <id>');
+        return ok(verb, resolveComment(l, rest[0], who, str(a, 'note')), { resolved: rest[0] });
+      }
+      throw new CliError(`unknown comments subcommand "${sub}"`);
+    }
+    case 'tokens': {
+      const tokens = Tokens.from(l.project.tokens as Record<string, unknown>);
+      if (!sub || sub === 'list') {
+        const f = str(a, 'filter');
+        return ok(verb, l, { tokens: tokens.list().filter((t) => !f || t.path.includes(f)) });
+      }
+      if (sub === 'export') {
+        const file = resolve(rest[0] ?? join(l.dir, 'brand.tokens.json'));
+        writeFileSync(file, JSON.stringify(tokens.tree, null, 2) + '\n');
+        return ok(verb, l, { file });
+      }
+      if (sub === 'import') {
+        if (!rest[0]) throw new CliError('tokens import <file.tokens.json>');
+        const incoming = JSON.parse(readFileSync(resolve(rest[0]), 'utf8'));
+        const res = patchProject(l, [{ op: 'add', path: '/tokens', value: { ...(l.project.tokens ?? {}), ...incoming } }], { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') });
+        return ok(verb, res.loaded, { imported: Object.keys(incoming) });
+      }
+      throw new CliError(`unknown tokens subcommand "${sub}"`);
+    }
+    case 'preset': {
+      if (!sub || sub === 'list') {
+        return ok(verb, l, {
+          presets: Object.values(PRESETS).map((p) => ({ id: p.id, kind: p.kind, targets: p.targets, description: p.description })),
+          transitions: Object.entries(TRANSITIONS).map(([id, t]) => ({ id, description: t.description })),
+        });
+      }
+      if (sub === 'show') {
+        const p = PRESETS[rest[0]] ?? null;
+        const t = TRANSITIONS[rest[0]] ?? null;
+        if (!p && !t) throw new CliError(`unknown preset "${rest[0]}"`);
+        return ok(verb, l, p ? { id: p.id, kind: p.kind, targets: p.targets, description: p.description, params: p.params, projectOverrides: l.project.presets?.[p.id] } : { id: rest[0], ...t });
+      }
+      if (sub === 'bake') {
+        const id = rest[0];
+        const prep = prepare(l.project, { measurer: nodeMeasurer() });
+        const ps = prep.scenes.find((s) => s.scene.motions?.some((m) => m.id === id));
+        if (!ps) throw new CliError(`no motion "${id}"`);
+        const m = ps.scene.motions!.find((x) => x.id === id)!;
+        const { exp } = expandMotion(prep, ps, m);
+        if (exp.reveal) throw new CliError(`${m.preset} drives a per-unit text reveal; it can't be baked to keyframes yet`);
+        const sid = ps.scene.id;
+        const ops: PatchOp[] = [];
+        const tracks = { ...(ps.scene.tracks ?? {}) };
+        for (const ch of exp.channels) {
+          const key = `${m.target}.${ch.prop}`;
+          tracks[key] = [...(tracks[key] ?? []), ...ch.keys].sort((x, y) => x.f - y.f);
+        }
+        ops.push({ op: 'add', path: `/scenes/${sid}/tracks`, value: tracks });
+        ops.push({ op: 'remove', path: `/scenes/${sid}/motions/${id}` });
+        const res = patchProject(l, ops, { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') });
+        return ok(verb, res.loaded, { baked: id, tracks: exp.channels.map((c) => `${m.target}.${c.prop}`) });
+      }
+      throw new CliError(`unknown preset subcommand "${sub}"`);
+    }
+    case 'review': {
+      const { startReview } = await import('../review/server.js');
+      const port = num(a, 'port', 5180)!;
+      const url = await startReview(l.dir, port);
+      if (a.json) process.stdout.write(JSON.stringify({ ok: true, verb, url }) + '\n');
+      else process.stdout.write(`review page: ${url}\n(ctrl+c to stop)\n`);
+      await new Promise(() => {});
+      return {};
+    }
+    default:
+      throw new CliError(`unknown verb "${verb}". Run "animagen --help".`);
+  }
+}
+
+const argv = process.argv.slice(2);
+const json = argv.includes('--json');
+main(argv).then(
+  (out) => {
+    if (out.help && !json) process.stdout.write(String(out.help));
+    else if (json) process.stdout.write(JSON.stringify(out) + '\n');
+    else process.stdout.write(human(out) + '\n');
+  },
+  (e: Error & { code?: string; findings?: unknown }) => {
+    const err = { ok: false, error: { code: e.code ?? 'E_FAIL', message: e.message, findings: e.findings } };
+    if (json) process.stdout.write(JSON.stringify(err) + '\n');
+    else process.stderr.write(`error [${err.error.code}]: ${e.message}\n`);
+    process.exitCode = 1;
+  },
+);
+
+function human(o: Out): string {
+  if (Array.isArray(o.findings)) {
+    const fs = o.findings as Finding[];
+    const lines = fs.map((f) => `${f.severity.padEnd(5)} ${f.code.padEnd(22)} ${f.frame !== undefined ? `f${f.frame} ` : ''}${f.message}${f.fix ? `\n      fix: ${f.fix}` : ''}`);
+    return `${lines.join('\n')}${lines.length ? '\n' : ''}${o.counts ? JSON.stringify(o.counts) : o.valid ? 'valid' : ''}`;
+  }
+  return JSON.stringify(o, null, 2);
+}

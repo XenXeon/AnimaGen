@@ -1,0 +1,102 @@
+{
+  "cpu": "Ryzen 7 3750H",
+  "threads": 8,
+  "kokoro_onnx_inputs": [
+    [
+      "tokens",
+      [
+        1,
+        "sequence_length"
+      ]
+    ],
+    [
+      "style",
+      [
+        1,
+        256
+      ]
+    ],
+    [
+      "speed",
+      [
+        1
+      ]
+    ]
+  ],
+  "kokoro_onnx_outputs": [
+    [
+      "audio",
+      [
+        "audio_length"
+      ]
+    ]
+  ],
+  "kokoro_load_s": 1.4,
+  "kokoro_audio_s": 14.95,
+  "kokoro_synth_s": 11.79,
+  "kokoro_realtime_factor": 1.27,
+  "kokoro_phonemes": "j\u028a\u0279 b\u02c8\u0251\u02d0di k\u0259nt\u02c8e\u026anz \u0250b\u02cca\u028at \u03b8\u02c8\u025c\u02d0\u027ei s\u02c8\u025bv\u0259n t\u0279\u02c8\u026ali\u0259n s\u02c8\u025blz. \u02c8\u025bv\u0279i s\u02c8\u026a\u014b\u0261\u0259l w\u02c8\u028cn \u028cv \u00f0\u02cc\u025bm \u026az \u0279\u02c8\u028cn\u026a\u014b \u0250 t\u02c8a\u026ani f\u02c8\u00e6kt\u025a\u0279i, b\u02c8\u026ald\u026a\u014b p\u0279\u02c8o\u028ati\u02d0nz, b\u02c8\u025c\u02d0n\u026a\u014b \u0283\u02c8\u028a\u0261\u025a, \u00e6nd k\u02c8\u0251\u02d0p\u026a\u026a\u014b \u026anst\u0279\u02c8\u028ck\u0283\u0259nz \u00f0\u00e6t \u0251\u02d0\u0279 b\u02c8\u026ali\u0259nz \u028cv j\u02c8\u026a\u0279z \u02c8o\u028ald. \u00e6nd m\u02c8o\u028ast \u0259v \u00f0\u0259 t\u02c8a\u026am, ju\u02d0 n\u02c8\u025bv\u025a n\u02c8o\u028a\u027e\u026as \u02cc\u025bni \u028cv \u026at.",
+  "whisper_load_s": 2.89,
+  "whisper_asr_s": 6.59,
+  "whisper_realtime_factor": 2.27,
+  "whisper_text": "Your body contains about 37 trillion cells. Every single one of them is running a tiny factory, building proteins, burning sugar, and copying instructions that are billions of years old. And most of the time, you never notice any of it.",
+  "whisper_word_count": 41,
+  "script_word_count": 42,
+  "rhubarb_s": 6.56,
+  "rhubarb_realtime_factor": 2.28,
+  "rhubarb_exit": 0,
+  "rhubarb_cue_count": 88,
+  "rhubarb_shapes_used": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "X"
+  ],
+  "rhubarb_first_cues": [
+    {
+      "start": 0.0,
+      "end": 0.06,
+      "value": "X"
+    },
+    {
+      "start": 0.06,
+      "end": 0.1,
+      "value": "F"
+    },
+    {
+      "start": 0.1,
+      "end": 0.18,
+      "value": "A"
+    },
+    {
+      "start": 0.18,
+      "end": 0.28,
+      "value": "D"
+    },
+    {
+      "start": 0.28,
+      "end": 0.49,
+      "value": "B"
+    },
+    {
+      "start": 0.49,
+      "end": 0.63,
+      "value": "C"
+    },
+    {
+      "start": 0.63,
+      "end": 0.7,
+      "value": "B"
+    },
+    {
+      "start": 0.7,
+      "end": 0.84,
+      "value": "C"
+    }
+  ]
+}

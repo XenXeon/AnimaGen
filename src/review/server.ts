@@ -1,0 +1,107 @@
+// Review server: serves the review page, the live project (SSE on change),
+// project assets, lint results, and human-only write endpoints
+// (comments, approve, request changes, resolve).
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFileSync, existsSync, watch, statSync } from 'node:fs';
+import { extname, join, normalize, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { userInfo } from 'node:os';
+import { load } from '../project/store.js';
+import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
+import { lint } from '../lint/lint.js';
+import { nodeMeasurer, loadAssets, imageSizer } from '../render/node.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2',
+};
+
+function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((res, rej) => {
+    let s = '';
+    req.on('data', (d) => (s += d));
+    req.on('end', () => { try { res(s ? JSON.parse(s) : {}); } catch (e) { rej(e); } });
+  });
+}
+
+function send(res: ServerResponse, code: number, data: unknown, type = 'application/json') {
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(data) : (data as string | Buffer));
+}
+
+export async function startReview(dir: string, port = 5180): Promise<string> {
+  const human = `human:${userInfo().username}`;
+  const clients = new Set<ServerResponse>();
+  let lastLint: unknown = null;
+  let lintRev = -1;
+
+  const runLint = async () => {
+    const l = load(dir);
+    if (lintRev === l.project.meta.rev && lastLint) return lastLint;
+    const images = await loadAssets(l.project, dir).catch(() => new Map());
+    lastLint = lint(l.project, { measurer: nodeMeasurer(), dir, imageSize: imageSizer(images) });
+    lintRev = l.project.meta.rev;
+    return lastLint;
+  };
+
+  let timer: NodeJS.Timeout | null = null;
+  watch(join(dir, 'project.json'), () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      for (const c of clients) c.write(`event: changed\ndata: {}\n\n`);
+    }, 120);
+  });
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    try {
+      if (req.method === 'GET') {
+        if (url.pathname === '/') return send(res, 200, readFileSync(join(here, 'review.html'), 'utf8'), TYPES['.html']);
+        if (url.pathname === '/app.js') return send(res, 200, readFileSync(join(here, 'review-app.js'), 'utf8'), TYPES['.js']);
+        if (url.pathname === '/project') {
+          const l = load(dir);
+          return send(res, 200, { project: l.project, human });
+        }
+        if (url.pathname === '/lint') return send(res, 200, await runLint());
+        if (url.pathname === '/events') {
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+          res.write(': hi\n\n');
+          clients.add(res);
+          req.on('close', () => clients.delete(res));
+          return;
+        }
+        if (url.pathname.startsWith('/files/')) {
+          const rel = normalize(decodeURIComponent(url.pathname.slice(7))).replace(/^[/\\]+/, '');
+          const file = join(dir, rel);
+          if (rel.includes('..') || !file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: 'not found' });
+          return send(res, 200, readFileSync(file), TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream');
+        }
+        return send(res, 404, { error: 'not found' });
+      }
+      if (req.method === 'POST') {
+        // Writes from the review page are the human's. Same-origin only.
+        const origin = req.headers.origin;
+        if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return send(res, 403, { error: 'cross-origin' });
+        const b = await body(req);
+        const l = load(dir);
+        if (b.expectRev !== undefined && b.expectRev !== l.project.meta.rev) return send(res, 409, { error: `project changed (rev ${l.project.meta.rev}); reloaded`, rev: l.project.meta.rev });
+        let out;
+        switch (url.pathname) {
+          case '/comment': out = addComment(l, String(b.sceneId), { author: human, text: String(b.text), frame: b.frame as number | undefined, box: b.box as [number, number, number, number] | undefined, at: new Date().toISOString() }).loaded; break;
+          case '/approve': out = approve(l, { stage: String(b.stage), who: human, via: 'review-page', note: b.note as string | undefined }); break;
+          case '/request-changes': out = requestChanges(l, { stage: String(b.stage), who: human, note: String(b.note ?? ''), sceneId: b.sceneId as string | undefined, frame: b.frame as number | undefined }); break;
+          case '/resolve': out = resolveComment(l, String(b.id), human, b.note as string | undefined); break;
+          default: return send(res, 404, { error: 'not found' });
+        }
+        return send(res, 200, { ok: true, rev: out.project.meta.rev });
+      }
+      send(res, 405, { error: 'method' });
+    } catch (e) {
+      send(res, 500, { error: (e as Error).message });
+    }
+  });
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
+  return `http://127.0.0.1:${port}/`;
+}

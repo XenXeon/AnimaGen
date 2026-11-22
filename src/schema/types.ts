@@ -1,0 +1,183 @@
+// AnimaGen project file, schema v0.1.
+// The JSON project file is the single source of truth. Both the review GUI and
+// Claude Code (through the CLI) edit it. All times are integer frames.
+
+export type Id = string;
+/** A token alias like "{motion.ease.enter}" or a literal value. */
+export type TokenRef = string;
+
+export type EaseSpec =
+  | TokenRef // "{motion.ease.enter}" or a named ease: "linear", "easeOutExpo", "hold"...
+  | [number, number, number, number] // cubic-bezier
+  | { spring: SpringSpec };
+
+export interface SpringSpec { ratio: number; stiffness: number }
+
+export interface Keyframe {
+  /** Frame relative to the scene start. */
+  f: number;
+  v: number | string;
+  /** Ease of the segment that starts at this key. Default "{motion.ease.enter}". */
+  ease?: EaseSpec;
+}
+
+export type CueRef = number | { cue: string; offset?: number };
+
+export interface MotionInstance {
+  id: Id;
+  /** Preset id, e.g. "enter.scaleSettle". */
+  preset: string;
+  /** Layer id, or "camera". */
+  target: Id;
+  /** Start frame (scene-relative) or a cue: storyboard keyframe id, marker id, or "beat:N". */
+  at: CueRef;
+  params?: Record<string, unknown>;
+  /** Optional role tag consumed by lint ("hero", "ambient", ...). */
+  role?: string;
+}
+
+export type LayerType = 'rect' | 'ellipse' | 'path' | 'text' | 'image' | 'group';
+
+export interface Effects {
+  glow?: { color: string; blur: number; opacity?: number; passes?: number };
+  shadow?: { color: string; blur: number; x?: number; y?: number };
+  blur?: number;
+  blend?: GlobalCompositeOperation;
+}
+
+export interface Layer {
+  id: Id;
+  type: LayerType;
+  name?: string;
+  /** Optional 6x6 grid anchor ("A1".."F6") or "center"; x/y are offsets from it. */
+  anchor?: string;
+  /** Base (un-animated) property values. */
+  props: Record<string, number | string | boolean>;
+  effects?: Effects;
+  /** group only */
+  children?: Layer[];
+  /** group only: use the first child as a clip mask */
+  clip?: boolean;
+  /** image only: asset id */
+  asset?: Id;
+  /** Lint hints: "hero", "ambient", "text-body", ... */
+  role?: string;
+  hidden?: boolean;
+}
+
+export interface StoryboardKeyframe {
+  id: Id;
+  frame: number;
+  title: string;
+  /** What the viewer must read/understand at this moment. */
+  reads?: string;
+  sound?: string;
+  layout?: { elId: Id; anchor?: string; box?: [number, number, number, number] }[];
+  status?: 'draft' | 'approved' | 'rejected';
+}
+
+export interface Transition { preset: string; params?: Record<string, unknown> }
+
+export interface Comment {
+  id: Id;
+  author: string;
+  frame?: number;
+  box?: [number, number, number, number];
+  text: string;
+  status: 'open' | 'resolved';
+  at?: string;
+  resolvedBy?: string;
+}
+
+export interface Waiver { rule: string; range?: [number, number]; target?: Id; why: string }
+
+export interface Scene {
+  id: Id;
+  name?: string;
+  beatIds?: Id[];
+  durationFrames: number;
+  background?: string | { gradient: 'linear' | 'radial'; stops: [number, string][]; angle?: number };
+  transitionIn?: Transition;
+  storyboard?: { keyframes: StoryboardKeyframe[] };
+  layers: Layer[];
+  motions?: MotionInstance[];
+  /** "layerId.prop" or "camera.prop" -> keyframes (scene-relative frames). */
+  tracks?: Record<string, Keyframe[]>;
+  camera?: { x?: number; y?: number; zoom?: number; rotation?: number };
+  waivers?: Waiver[];
+  comments?: Comment[];
+}
+
+export type StageName = 'brief' | 'story' | 'look' | 'storyboard' | 'animatic' | 'build' | 'review' | 'export';
+export type StageStatus = 'not_started' | 'in_progress' | 'in_review' | 'changes_requested' | 'approved';
+
+export interface Stage {
+  status: StageStatus;
+  /** ID-path globs that become read-only once this stage is approved. */
+  locks?: string[];
+  approvals?: Id[];
+  rounds?: { max: number; current: number };
+}
+
+export interface Approval {
+  id: Id;
+  stage: StageName;
+  /** ID path of the approved content, e.g. "/brief" or "/scenes/s01/storyboard". */
+  target: string;
+  by: string; // must be "human:*"
+  at: string;
+  contentHash: string;
+  via: 'review-page' | 'tty';
+  note?: string;
+}
+
+export interface Brief {
+  oneTrueThing?: string;
+  audience?: string;
+  durationTargetSec?: number;
+  wpm?: number;
+  voice?: 'none' | 'music-only' | 'tts' | 'user-vo';
+  tone?: string[];
+  mandatoryCopy?: { id: Id; text: string }[];
+  cta?: { text: string; holdSec?: number };
+  references?: { id: Id; path: string; note?: string }[];
+  assumptions?: string;
+  openQuestions?: string[];
+}
+
+export interface Beat { id: Id; role?: string; intent: string; vo?: string; estFrames?: number }
+
+export interface Story {
+  storylines?: { id: Id; name: string; first2s?: string; beats?: string; look?: string; sound?: string }[];
+  chosen?: Id;
+  format?: string;
+  bpm?: number;
+  beats?: Beat[];
+}
+
+export interface Format { id: Id; w: number; h: number; safe?: TokenRef }
+
+export interface Project {
+  schemaVersion: string;
+  id: Id;
+  meta: { title: string; rev: number; updatedBy?: string; updatedAt?: string };
+  timebase: { fps: number };
+  formats: Format[];
+  pipeline: {
+    mode: 'gated' | 'autopilot';
+    order: StageName[];
+    stages: Partial<Record<StageName, Stage>>;
+  };
+  brief?: Brief;
+  story?: Story;
+  lookframes?: { id: Id; sceneId: Id; frame: number; note?: string }[];
+  scenes: Scene[];
+  assets?: Record<Id, { path: string; sha256?: string; kind?: 'image' | 'audio' | 'font' }>;
+  cues?: { markers?: { id: Id; frame: number; label?: string }[] };
+  audio?: { tracks: { id: Id; path: string; gainDb?: number; startFrame?: number }[]; target?: { lufs: number; truePeakDb: number } };
+  tokens?: Record<string, unknown> & { $extends?: string };
+  presets?: Record<string, { params?: Record<string, { default?: unknown }> }>;
+  review?: { banned?: string[]; styleLifts?: string[] };
+  approvals?: Approval[];
+  extensions?: Record<string, unknown>;
+}

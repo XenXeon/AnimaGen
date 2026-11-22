@@ -1,0 +1,83 @@
+{
+  "$description": "AnimaGen built-in tokens (DTCG 2025.10 shape). Sources and S/I (sourced/inferred) status live in $extensions. Projects override any token in project.tokens or brand.tokens.json.",
+  "motion": {
+    "ease": {
+      "$type": "cubicBezier",
+      "enter": { "$value": [0.16, 1, 0.3, 1], "$description": "easeOutExpo; arrivals", "$extensions": { "app.animagen": { "basis": "S", "src": "Remotion timing.md, easings.net" } } },
+      "enterSoft": { "$value": [0.22, 1, 0.36, 1], "$description": "easeOutQuint", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
+      "exit": { "$value": [0.32, 0, 0.67, 0], "$description": "easeInCubic; departures", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
+      "exitEmphasized": { "$value": [0.3, 0, 0.8, 0.15], "$extensions": { "app.animagen": { "basis": "S", "src": "Material 3" } } },
+      "move": { "$value": [0.65, 0, 0.35, 1], "$description": "easeInOutCubic; camera and on-screen moves", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net; role HyperFrames motion.md" } } },
+      "expressive": { "$value": [0.4, 0.14, 0.3, 1], "$extensions": { "app.animagen": { "basis": "S", "src": "IBM Carbon" } } },
+      "pop": { "$value": [0.34, 1.56, 0.64, 1], "$description": "easeOutBack; accents and icons only", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
+      "fade": { "$value": [0, 0, 1, 1], "$description": "linear; opacity only", "$extensions": { "app.animagen": { "basis": "S", "src": "Material 3" } } }
+    },
+    "spring": {
+      "$extensions": { "app.animagen": { "note": "Springs have no DTCG type. ratio = damping ratio (1 = no bounce), stiffness k with mass 1. A spring segment is stretched so it settles exactly at the next keyframe." } },
+      "snappy": { "$value": { "ratio": 0.84, "stiffness": 320 }, "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
+      "smooth": { "$value": { "ratio": 1.0, "stiffness": 170 }, "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
+      "heavy": { "$value": { "ratio": 1.0, "stiffness": 90 }, "$description": "big type and logos", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
+      "premium": { "$value": { "ratio": 0.8, "stiffness": 200 }, "$extensions": { "app.animagen": { "basis": "S ratio band 0.7-0.85 (HyperFrames); I stiffness" } } },
+      "playful": { "$value": { "ratio": 0.43, "stiffness": 260 }, "$description": "mascots only", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } }
+    },
+    "duration": {
+      "$type": "duration",
+      "fastMove": { "$value": { "value": 400, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "300-600ms", "src": "HyperFrames motion.md" } } },
+      "entryMax": { "$value": { "value": 800, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames motion-doctrine" } } },
+      "textIn": { "$value": { "value": 600, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "500-700ms" } } },
+      "heroReveal": { "$value": { "value": 1200, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "800-1500ms" } } },
+      "fade": { "$value": { "value": 300, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I" } } }
+    },
+    "ratio": { "exitToEntry": { "$value": 0.6, "$extensions": { "app.animagen": { "basis": "S", "range": "0.5-0.75", "src": "HyperFrames" } } } },
+    "stagger": {
+      "$type": "duration",
+      "letter": { "$value": { "value": 33, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "note": "1 frame at 30fps" } } },
+      "word": { "$value": { "value": 90, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "60-120ms", "src": "HyperFrames" } } },
+      "line": { "$value": { "value": 160, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "4-6 frames" } } },
+      "item": { "$value": { "value": 60, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "40-80ms", "src": "HyperFrames" } } },
+      "groupMax": { "$value": { "value": 500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "IBM Carbon choreography" } } }
+    }
+  },
+  "pace": {
+    "readHoldBase": { "$type": "duration", "$value": { "value": 500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames: 0.5s + 0.3s/word" } } },
+    "readHoldPerWord": { "$type": "duration", "$value": { "value": 300, "unit": "ms" } },
+    "lastLineMin": { "$type": "duration", "$value": { "value": 2000, "unit": "ms" } },
+    "endCard": { "$type": "duration", "$value": { "value": 2500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "2-3s" } } },
+    "deadStretchMax": { "$type": "duration", "$value": { "value": 3000, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames dead_stretch" } } },
+    "wpm": { "$type": "number", "$value": 150, "$extensions": { "app.animagen": { "basis": "S", "range": "130-160" } } }
+  },
+  "layout": {
+    "safe": {
+      "16x9": { "$value": { "inset": [0.05, 0.05, 0.05, 0.05] }, "$extensions": { "app.animagen": { "basis": "S", "src": "EBU R95 graphics-safe" } } },
+      "9x16": { "$value": { "inset": [0.2315, 0.1296, 0.2188, 0.0556] }, "$description": "top/right/bottom/left as fraction: x 60-940, y 250-1500 at 1080x1920", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate FRAME.md" } } },
+      "1x1": { "$value": { "inset": [0.06, 0.06, 0.06, 0.06] }, "$extensions": { "app.animagen": { "basis": "I" } } }
+    },
+    "grid": { "$value": { "cols": 6, "rows": 6 }, "$extensions": { "app.animagen": { "basis": "S", "src": "Code2Video anchor grid" } } }
+  },
+  "type": {
+    "floor": { "$type": "number", "$value": 0.026, "$description": "minimum font size as fraction of the frame's short side", "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames spec.md" } } },
+    "titleMaxWords": { "$type": "number", "$value": 6 },
+    "family": {
+      "display": { "$type": "fontFamily", "$value": "Segoe UI" },
+      "body": { "$type": "fontFamily", "$value": "Segoe UI" }
+    }
+  },
+  "color": {
+    "$type": "color",
+    "bg": { "$value": "#0b0b10" },
+    "fg": { "$value": "#f5f3ee" },
+    "accent": { "$value": "#ff5a36" },
+    "muted": { "$value": "#8a8794" }
+  },
+  "transition": {
+    "dip": { "$value": { "frames": 3, "darken": 0.4 }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames motion.md" } } },
+    "whip": { "$value": { "frames": 7 }, "$extensions": { "app.animagen": { "basis": "S", "range": "4-9f" } } },
+    "flood": { "$value": { "frames": 12 }, "$extensions": { "app.animagen": { "basis": "S" } } },
+    "blurSwap": { "$value": { "frames": 5 }, "$extensions": { "app.animagen": { "basis": "S", "range": "4-6f" } } },
+    "zoomThrough": { "$value": { "frames": 11 }, "$extensions": { "app.animagen": { "basis": "S" } } },
+    "crossfade": { "$value": { "frames": 8 }, "$extensions": { "app.animagen": { "basis": "I" } } }
+  },
+  "audio": {
+    "target": { "$value": { "lufs": -14, "truePeakDb": -1 }, "$extensions": { "app.animagen": { "basis": "S" } } }
+  }
+}

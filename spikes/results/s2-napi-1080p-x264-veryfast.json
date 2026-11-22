@@ -1,0 +1,36 @@
+{
+  "lib": "napi",
+  "partA": [],
+  "partB": [
+    {
+      "size": "1080p",
+      "scene": "flat",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 31.9,
+      "seconds": 9.4,
+      "mb": 4.8,
+      "file": "results/video/s2-e2e-flat-napi-1080p-x264-veryfast.mp4"
+    },
+    {
+      "size": "1080p",
+      "scene": "heavy",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 30.4,
+      "seconds": 9.9,
+      "mb": 2.5,
+      "file": "results/video/s2-e2e-heavy-napi-1080p-x264-veryfast.mp4"
+    },
+    {
+      "size": "1080p",
+      "scene": "kinetic",
+      "enc": "x264-veryfast",
+      "workers": 7,
+      "fps": 53.2,
+      "seconds": 5.6,
+      "mb": 3.7,
+      "file": "results/video/s2-e2e-kinetic-napi-1080p-x264-veryfast.mp4"
+    }
+  ]
+}

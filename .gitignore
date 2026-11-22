@@ -1,0 +1,9 @@
+node_modules/
+dist/
+spikes/node_modules/
+spikes/audio/.venv/
+spikes/audio/models/
+spikes/audio/rhubarb/
+spikes/results/video/
+projects/*/renders/
+projects/*/.animagen/snapshots/

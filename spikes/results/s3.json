@@ -1,0 +1,11 @@
+{
+  "W": 1920,
+  "H": 1080,
+  "cell": 10,
+  "canvaskitInitMs": 70,
+  "surfaceCreated": true,
+  "effectCompiled": true,
+  "canvaskitMsPerFrame": 1366,
+  "canvaskitInkedSamples": 16340,
+  "jsMsPerFrame": 127.9
+}

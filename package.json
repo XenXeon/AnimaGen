@@ -1,0 +1,27 @@
+{
+  "name": "animagen",
+  "version": "0.1.0",
+  "description": "Local, CPU-only code-driven motion graphics: JSON project in, MP4 out. Driven by a review GUI and by Claude Code.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "animagen": "bin/animagen.mjs"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs && node --test test/contract.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.0",
+    "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
