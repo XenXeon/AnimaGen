@@ -1,0 +1,181 @@
+// The three "brains" that turn an idea into a plan:
+//   claude - the user's installed Claude Code, run headless (no API key)
+//   local  - a small open model bundled with AnimaGen (llama.cpp + Qwen 3 4B), offline
+//   noai   - no model at all: Wikipedia + classic extractive summarising (noai.ts)
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, mkdirSync, renameSync, createWriteStream } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir, cpus } from 'node:os';
+import { planPrompt, planSchema, scenesFor, normalizePlan, type VideoPlan } from './plan.js';
+import { planNoAI } from './noai.js';
+
+export type BrainId = 'claude' | 'local' | 'noai';
+export interface PlanRequest { idea: string; seconds: number; audience?: string }
+export type Progress = (msg: string, frac?: number) => void;
+
+// ---- availability ---------------------------------------------------------------------
+export function modelsDir(): string {
+  return resolve(process.env.ANIMAGEN_LLM_DIR ?? join(process.env.ANIMAGEN_ROOT ?? process.cwd(), 'models'));
+}
+function findLocal(): { server: string | null; model: string | null } {
+  const dir = modelsDir();
+  const exe = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
+  const server = [join(dir, 'llama', exe), join(dir, exe)].find(existsSync) ?? null;
+  let model: string | null = null;
+  const llm = join(dir, 'llm');
+  if (existsSync(llm)) {
+    // A model still being written (download in progress) is not usable yet.
+    const ggufs = readdirSync(llm).filter((f) => f.endsWith('.gguf') && Date.now() - statSync(join(llm, f)).mtimeMs > 30000 && statSync(join(llm, f)).size > 500e6);
+    if (ggufs.length) model = join(llm, ggufs.sort()[0]);
+  }
+  return { server, model };
+}
+
+let claudeOk: boolean | null = null;
+export async function brainStatus() {
+  if (claudeOk === null) {
+    claudeOk = await new Promise<boolean>((res) => {
+      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['--version'], { stdio: 'ignore', shell: false });
+      p.on('error', () => res(false));
+      p.on('close', (c) => res(c === 0));
+    });
+  }
+  const l = findLocal();
+  return {
+    claude: { ready: claudeOk, note: claudeOk ? 'Uses your Claude Code subscription (no API key). Best quality, ~1-2 min.' : 'Claude Code not found on this computer.' },
+    local: { ready: !!(l.server && l.model), note: l.server && l.model ? `Built-in model (${l.model.split(/[\\/]/).pop()}), fully offline. ~3-8 min on this CPU.` : 'Built-in model not installed (models/ folder).' },
+    noai: { ready: true, note: 'No AI: Wikipedia facts + keyword-matched graphics. Needs internet. Fast, encyclopedia-style.' },
+  };
+}
+
+// ---- Claude (headless Claude Code) -----------------------------------------------------
+async function planClaude(req: PlanRequest, progress: Progress): Promise<unknown> {
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, audience: req.audience, svg: true });
+  const schema = JSON.stringify(planSchema({ scenes: scenesFor(req.seconds), svg: true }));
+  const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-')); // empty dir: no project files or instructions leak in
+  progress('Claude is writing the script and planning the scenes…', 0.05);
+  try {
+    const out = await new Promise<string>((res, rej) => {
+      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['-p', '--output-format', 'json', '--json-schema', schema, '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', process.env.ANIMAGEN_CLAUDE_MODEL ?? 'sonnet'], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      let o = '', e = '';
+      p.stdout.on('data', (d) => (o += d));
+      p.stderr.on('data', (d) => (e += d));
+      const started = Date.now();
+      const tick = setInterval(() => progress('Claude is writing the script and planning the scenes…', Math.min(0.9, 0.05 + (Date.now() - started) / 120000)), 1500);
+      p.on('error', (err) => { clearInterval(tick); rej(err); });
+      p.on('close', (c) => { clearInterval(tick); c === 0 ? res(o) : rej(new Error(`Claude Code failed: ${(e || o).trim().slice(0, 400)}`)); });
+      p.stdin.end(prompt);
+    });
+    const j = JSON.parse(out);
+    if (j.is_error) throw new Error(String(j.result ?? 'Claude returned an error'));
+    return j.structured_output ?? JSON.parse(String(j.result).replace(/^```(json)?|```$/g, ''));
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+}
+
+// ---- Local model (llama.cpp server, started on demand) -------------------------------------
+let server: { proc: ChildProcess; port: number; model: string } | null = null;
+async function ensureServer(progress: Progress): Promise<number> {
+  const { server: exe, model } = findLocal();
+  if (!exe || !model) throw new Error('The built-in model is not installed (expected models/llama/llama-server and models/llm/*.gguf).');
+  if (server && server.proc.exitCode === null && server.model === model) return server.port;
+  const port = 8131;
+  const threads = Math.max(2, Math.min(8, cpus().length));
+  progress('Starting the built-in model…', 0.02);
+  const proc = spawn(exe, ['-m', model, '--port', String(port), '--host', '127.0.0.1', '-c', '8192', '-t', String(threads), '--no-webui', '-np', '1'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  server = { proc, port, model };
+  proc.on('exit', () => { if (server?.proc === proc) server = null; });
+  process.on('exit', () => { try { proc.kill(); } catch { /* ignore */ } });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    try { const r = await fetch(`http://127.0.0.1:${port}/health`); if (r.ok) return port; } catch { /* loading */ }
+    if (proc.exitCode !== null) throw new Error('The built-in model failed to start.');
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  throw new Error('The built-in model took too long to start.');
+}
+
+async function planLocal(req: PlanRequest, progress: Progress): Promise<unknown> {
+  const port = await ensureServer(progress);
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, audience: req.audience, svg: false });
+  const schema = planSchema({ scenes: scenesFor(req.seconds), svg: false });
+  const expect = 140 * scenesFor(req.seconds) + 100; // rough output tokens, for the progress bar
+  const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      messages: [{ role: 'system', content: 'You write accurate, vivid explainer video plans as JSON.' }, { role: 'user', content: prompt }],
+      response_format: { type: 'json_schema', json_schema: { name: 'plan', schema } },
+      temperature: 0.6, top_p: 0.9, max_tokens: 6000, stream: true,
+    }),
+  });
+  if (!r.ok || !r.body) throw new Error(`built-in model error ${r.status}`);
+  let text = '', n = 0, buf = '';
+  const dec = new TextDecoder();
+  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') continue;
+      try { const d = JSON.parse(data).choices?.[0]?.delta?.content; if (d) { text += d; n++; if (n % 20 === 0) progress(`The built-in model is writing the plan… (${n} words so far)`, Math.min(0.95, 0.05 + n / expect)); } } catch { /* partial */ }
+    }
+  }
+  return JSON.parse(text);
+}
+
+// ---- one-click install of the built-in model ---------------------------------------------
+export const LOCAL_FILES = {
+  runtime: { name: 'llama-b12633-bin-win-cpu-x64.zip', url: 'https://github.com/ggml-org/llama.cpp/releases/download/b12633/llama-b12633-bin-win-cpu-x64.zip', size: 25e6, note: 'llama.cpp runtime (MIT), github.com/ggml-org' },
+  model: { name: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', url: 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf', size: 2.5e9, note: 'Qwen 3 4B (Apache-2.0), huggingface.co/unsloth' },
+};
+
+async function download(url: string, out: string, onBytes: (n: number) => void) {
+  const r = await fetch(url);
+  if (!r.ok || !r.body) throw new Error(`download failed (${r.status}) ${url}`);
+  const part = `${out}.part`;
+  const ws = createWriteStream(part);
+  let n = 0;
+  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+    n += chunk.length; onBytes(n);
+    if (!ws.write(chunk)) await new Promise((res) => ws.once('drain', res));
+  }
+  await new Promise<void>((res, rej) => ws.end((e?: Error | null) => (e ? rej(e) : res())));
+  renameSync(part, out);
+}
+
+/** Downloads the llama.cpp runtime and the model into models/ (Windows x64 CPU build). */
+export async function installLocal(progress: Progress) {
+  if (process.platform !== 'win32') throw new Error('One-click install is for Windows; put llama-server and a .gguf model in the models/ folder.');
+  const dir = modelsDir();
+  mkdirSync(join(dir, 'llama'), { recursive: true });
+  mkdirSync(join(dir, 'llm'), { recursive: true });
+  const st = findLocal();
+  const total = (st.server ? 0 : LOCAL_FILES.runtime.size) + (st.model ? 0 : LOCAL_FILES.model.size);
+  let base = 0;
+  if (!st.server) {
+    const zip = join(dir, LOCAL_FILES.runtime.name);
+    await download(LOCAL_FILES.runtime.url, zip, (n) => progress(`Downloading the runtime… ${(n / 1e6).toFixed(0)} MB`, n / total));
+    await new Promise<void>((res, rej) => { const p = spawn('tar', ['-xf', zip, '-C', join(dir, 'llama')], { stdio: 'ignore' }); p.on('close', (c) => (c === 0 ? res() : rej(new Error('could not unpack the runtime')))); p.on('error', rej); });
+    rmSync(zip, { force: true });
+    base = LOCAL_FILES.runtime.size;
+  }
+  if (!st.model) {
+    const out = join(dir, 'llm', LOCAL_FILES.model.name);
+    await download(LOCAL_FILES.model.url, out, (n) => progress(`Downloading the model… ${(n / 1e9).toFixed(2)} of 2.5 GB`, (base + n) / total));
+  }
+}
+
+export function stopLocal() { try { server?.proc.kill(); } catch { /* ignore */ } server = null; }
+
+/** Idea -> normalised plan, with the chosen brain. */
+export async function makePlan(brain: BrainId, req: PlanRequest, progress: Progress): Promise<VideoPlan> {
+  const fallbackTitle = req.idea.replace(/^(make|create|explain|a video (about|on)|video (about|on)|tell me)\s+/i, '').slice(0, 60);
+  let raw: unknown;
+  if (brain === 'claude') raw = await planClaude(req, progress);
+  else if (brain === 'local') raw = await planLocal(req, progress);
+  else raw = await planNoAI(req, progress);
+  const plan = normalizePlan(raw, fallbackTitle);
+  if (plan.scenes.length < 2) throw new Error('The plan came back empty. Try rephrasing the idea or another brain.');
+  return plan;
+}

@@ -1,0 +1,533 @@
+// Scene recipes: turn one plan scene into real layers + motions. Layout adapts to
+// the frame shape; every entrance is timed to the narration (the word that
+// mentions the thing), secondary motion is offset, idle things float, and each
+// layout has its own choreography (interactions actually interact).
+import type { Layer, MotionInstance, Scene } from '../schema/types.js';
+import type { PlanScene, ActionId } from './plan.js';
+import { arrowPath, makeGraphic, tokenColor as T } from './graphics.js';
+
+export interface WordT { text: string; f0: number; f1: number }
+export interface RecipeCtx {
+  scene: PlanScene;
+  sid: string;
+  index: number;
+  count: number;
+  W: number; H: number;
+  fps: number;
+  dur: number; // frames
+  /** Spoken words, scene-relative frames (empty without a voiceover). */
+  words: WordT[];
+  /** Resolved graphic per item: a group layer drawn in a 200px box. */
+  graphics: Layer[];
+  dark: boolean;
+  /** Reserve the bottom band for captions. */
+  captions: boolean;
+  /** Safe-area insets as fractions [top, right, bottom, left] (vertical formats keep clear of app UI). */
+  safe: [number, number, number, number];
+}
+export interface RecipeOut { layers: Layer[]; motions: MotionInstance[]; transitionIn?: Scene['transitionIn']; background: Scene['background'] }
+
+const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+class Builder {
+  layers: Layer[] = [];
+  motions: MotionInstance[] = [];
+  private n = 0;
+  constructor(public c: RecipeCtx) {}
+  id(k: string) { return `${this.c.sid}_${k}`; }
+  get U() { return Math.min(this.c.W, this.c.H); }
+  get portrait() { return this.c.H > this.c.W * 1.1; }
+  /** Usable width inside the safe area. Layouts are composed around x = 0 and shifted by cx afterwards. */
+  get cw() { const [, r, , l] = this.c.safe; return this.c.W * (1 - l - r); }
+  get cx() { const [, r, , l] = this.c.safe; return Math.round((this.c.W * (l - r)) / 2); }
+  /** y of the headline (just inside the top of the safe area). */
+  get headY() { return -this.c.H / 2 + this.c.H * this.c.safe[0] + this.U * 0.055; }
+  /** Content band (centre-relative y range) between headline and captions. */
+  band(): [number, number] {
+    const H = this.c.H;
+    const top = this.headY + this.U * (this.portrait ? 0.08 : 0.07);
+    const bot = H / 2 - H * this.c.safe[2] - (this.c.captions ? this.U * (this.portrait ? 0.1 : 0.12) : this.U * 0.02);
+    return [top, bot];
+  }
+  /** Frame when `word` is spoken (a bit before), else a fraction of the scene. */
+  at(word: string | undefined, frac: number, lead = 4): number {
+    const w = word ? norm(word.split(/\s+/)[0]) : '';
+    if (w && this.c.words.length) {
+      const k = w.slice(0, Math.max(4, Math.min(6, w.length)));
+      const hit = this.c.words.find((x) => { const n = norm(x.text); return n === w || (k.length >= 4 && n.startsWith(k)); });
+      // Synced to the word, but everything is on screen by ~70% of the scene so it can be read.
+      if (hit) return Math.max(2, Math.min(Math.round(hit.f0 - lead), Math.round(this.c.dur * 0.72)));
+    }
+    return Math.max(2, Math.round(this.c.dur * Math.min(frac, 0.72)));
+  }
+  motion(preset: string, target: string, at: number, params?: Record<string, unknown>) {
+    const m: MotionInstance = { id: this.id(`m${this.n++}`), preset, target, at: Math.max(0, Math.min(this.c.dur - 2, Math.round(at))), ...(params ? { params } : {}) };
+    this.motions.push(m);
+    return m.id;
+  }
+  graphic(i: number, x: number, y: number, size: number, key = `g${i}`): string {
+    const src = this.c.graphics[i] ?? this.c.graphics[0];
+    const id = this.id(key);
+    // Two levels, like an animator's rig: the outer group takes entrances and moves,
+    // the artwork inside takes the idle float, so the two never fight over x/y.
+    const art = retag(src, `${id}_art`);
+    art.props = { ...art.props, x: 0, y: 0 };
+    const it = this.c.scene.items[i];
+    this.layers.push({ id, type: 'group', anchor: 'center', name: it?.label || it?.visual || id, props: { x: Math.round(x), y: Math.round(y), scale: +(size / 200).toFixed(3) }, children: [art] });
+    return id;
+  }
+  text(key: string, text: string, x: number, y: number, size: number, o: { color?: string; weight?: number; maxWidth?: number; align?: string; role?: string } = {}): string {
+    const id = this.id(key);
+    this.layers.push({ id, type: 'text', anchor: 'center', ...(o.role ? { role: o.role } : {}), props: { x: Math.round(x), y: Math.round(y), text, size: Math.round(size), weight: o.weight ?? 650, color: o.color ?? '{color.fg}', font: '{type.family.display}', ...(o.maxWidth ? { maxWidth: Math.round(o.maxWidth) } : {}), ...(o.align ? { align: o.align } : {}) } });
+    return id;
+  }
+  label(i: number, x: number, y: number, at: number, size?: number): string | null {
+    const lab = this.c.scene.items[i]?.label;
+    if (!lab) return null;
+    const id = this.text(`lb${i}`, lab, x, y, size ?? this.U * 0.042, { weight: 600, color: '{color.fg}', maxWidth: this.cw * 0.3 });
+    this.motion('enter.perWord', id, at + 5);
+    return id;
+  }
+  /** Frame after which nothing should move (the end card must settle), or the scene end. */
+  get still(): number { return this.c.scene.layout === 'ending' ? Math.max(20, this.c.dur - Math.round(this.c.fps * 2.6)) : this.c.dur; }
+  headline(): string | null {
+    const cap = this.c.scene.caption;
+    if (!cap) return null;
+    const id = this.text('hd', cap, 0, this.headY, this.U * (this.portrait ? 0.062 : 0.068), { weight: 750, maxWidth: this.cw * 0.95 });
+    this.motion('enter.maskUp', id, 3);
+    return id;
+  }
+  float(target: string, at: number, i = 0) {
+    // Graphics float their inner artwork (see graphic()); other layers float themselves.
+    if (this.layers.some((l) => l.id === target && l.children?.[0]?.id === `${target}_art`)) target = `${target}_art`;
+    const stop = this.still < this.c.dur ? { dur: Math.max(10, this.still - at) } : {};
+    this.motion('ambient.float', target, at, { amp: Math.round(this.U * 0.008) + (i % 2) * 2, period: `${(2.6 + (i % 3) * 0.5).toFixed(1)}s`, sway: 1.5, ...stop });
+  }
+}
+
+/** Copy of a graphic with ids re-prefixed (layer ids must be unique per project). */
+function retag(src: Layer, id: string): Layer {
+  const old = src.id;
+  const walk = (l: Layer): Layer => ({ ...l, id: l.id === old ? id : `${id}${l.id.startsWith(old) ? l.id.slice(old.length) : `_${l.id}`}`, props: { ...l.props }, ...(l.children ? { children: l.children.map(walk) } : {}) });
+  return walk(src);
+}
+
+/** Soft floating specks in the background: depth and life without distraction. */
+function decor(b: Builder) {
+  const { W, H } = b.c;
+  const rnd = mulberry(b.c.index * 7919 + 13);
+  for (let i = 0; i < 9; i++) {
+    const d = b.U * (0.012 + rnd() * 0.05);
+    const id = b.id(`bg${i}`);
+    b.layers.push({ id, type: 'ellipse', anchor: 'center', role: 'ambient', props: { x: Math.round((rnd() - 0.5) * W), y: Math.round((rnd() - 0.5) * H), w: Math.round(d), h: Math.round(d), fill: i % 3 ? '{color.fg}' : '{color.accent3}', opacity: +(0.05 + rnd() * 0.08).toFixed(3) } });
+    const at = i * 3;
+    b.motion('ambient.push', id, at, { zoomTo: 1, dx: Math.round((rnd() - 0.5) * 60), dy: Math.round(-20 - rnd() * 40), ...(b.still < b.c.dur ? { dur: b.still - at } : {}) });
+  }
+}
+function mulberry(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/** Positions for n items across the content band (row in landscape, column in portrait). */
+function spread(b: Builder, n: number, size: number): [number, number][] {
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2 - size * 0.1;
+  if (b.portrait) {
+    const h = bot - top, step = Math.min(size * 1.55, h / n);
+    return Array.from({ length: n }, (_, i) => [0, cy + (i - (n - 1) / 2) * step]);
+  }
+  const w = b.cw * 0.8, step = Math.min(size * 1.9, w / n);
+  return Array.from({ length: n }, (_, i) => [(i - (n - 1) / 2) * step, cy]);
+}
+
+// ---- recipes ---------------------------------------------------------------------------
+function title(b: Builder) {
+  const s = b.c.scene;
+  const [top, bot] = b.band();
+  const size = b.U * (b.portrait ? 0.4 : 0.36);
+  const gy = top + (bot - top) * 0.38;
+  const g = b.graphic(0, 0, gy, size);
+  b.motion('enter.popIn', g, 4);
+  b.float(g, 40);
+  const t = b.text('ttl', s.caption ?? s.items[0]?.label ?? '', 0, gy + size * 0.72, b.U * (b.portrait ? 0.085 : 0.095), { weight: 800, maxWidth: b.cw * 0.86 });
+  b.motion('enter.maskUp', t, 14);
+  b.motion('accent.wiggle', g, Math.max(30, b.c.dur * 0.55));
+}
+
+function hero(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const n = s.items.length;
+  const size = Math.min(b.U * (n > 1 ? 0.3 : 0.36), (bot - top) * (n > 1 && b.portrait ? 0.34 : 0.55));
+  const cy = n > 1 && b.portrait ? top + (bot - top) * 0.3 : (top + bot) / 2 - size * 0.12;
+  const t0 = b.at(s.items[0]?.word, 0.12);
+  const g = b.graphic(0, 0, cy, size);
+  b.motion('enter.scaleSettle', g, t0, { fromScale: 0.4 });
+  b.float(g, t0 + 30);
+  b.label(0, 0, cy + size * 0.68, t0);
+  // Satellites
+  const side = b.portrait ? [[-0.25, 0], [0.25, 0]] : [[-0.3, 0.05], [0.3, 0.05]];
+  for (let i = 1; i < n; i++) {
+    const [fx, fy] = side[(i - 1) % 2];
+    const x = fx * b.cw, y = b.portrait ? top + (bot - top) * 0.74 : cy + fy * b.c.H;
+    const ti = b.at(s.items[i].word, 0.35 + i * 0.15);
+    const gi = b.graphic(i, x, y, size * 0.55);
+    b.motion('enter.popIn', gi, ti);
+    b.float(gi, ti + 20, i);
+    b.label(i, x, y + size * 0.42, ti, b.U * 0.036);
+  }
+}
+
+function steps(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const n = s.items.length;
+  const [top, bot] = b.band();
+  const size = b.portrait ? Math.min(b.U * 0.22, ((bot - top) / n) * 0.58) : Math.min(b.U * (n > 3 ? 0.2 : 0.24), (b.cw * 0.8) / n / 1.5);
+  const pos = spread(b, n, size);
+  let prev = 0;
+  pos.forEach(([x, y], i) => {
+    const t = Math.max(prev + 8, b.at(s.items[i].word, 0.1 + (0.65 * i) / Math.max(1, n - 1)));
+    prev = t;
+    const g = b.graphic(i, x, y, size);
+    b.motion(i === 0 ? 'enter.scaleSettle' : 'enter.popIn', g, t, i === 0 ? { fromScale: 0.4 } : undefined);
+    b.float(g, t + 25, i);
+    b.label(i, x, y + size * 0.7, t, b.U * 0.038);
+    if (i < n - 1) {
+      const [nx, ny] = pos[i + 1];
+      const ax = (x + nx) / 2, ay = (y + ny) / 2;
+      const len = b.portrait ? Math.abs(ny - y) - size * 1.25 : Math.abs(nx - x) - size * 1.15;
+      if (len > 30) {
+        const id = b.id(`ar${i}`);
+        b.layers.push({ id, type: 'path', anchor: 'center', props: { x: Math.round(ax), y: Math.round(ay), d: arrowPath(Math.min(len, b.U * 0.16)), fill: '{color.muted}', rotation: b.portrait ? 90 : 0, scale: 1 } });
+        b.motion('enter.slide', id, t + 12, { from: b.portrait ? 'up' : 'left', distance: 40 });
+      }
+    }
+  });
+}
+
+function compare(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const size = b.U * (b.portrait ? 0.24 : 0.27);
+  const cy = (top + bot) / 2;
+  const pts: [number, number][] = b.portrait ? [[0, cy - (bot - top) * 0.25], [0, cy + (bot - top) * 0.25]] : [[-b.cw * 0.22, cy], [b.cw * 0.22, cy]];
+  pts.forEach(([x, y], i) => {
+    const card = b.id(`cd${i}`);
+    const cw = b.portrait ? b.cw * 0.72 : b.cw * 0.34, ch = b.portrait ? (bot - top) * 0.44 : (bot - top) * 0.86;
+    const t = b.at(s.items[i]?.word, 0.12 + i * 0.35);
+    b.layers.push({ id: card, type: 'rect', anchor: 'center', props: { x: Math.round(x), y: Math.round(y), w: Math.round(cw), h: Math.round(ch), radius: Math.round(b.U * 0.03), fill: '{color.card}', opacity: 0.85 } });
+    b.motion('enter.slide', card, t - 6, { from: b.portrait ? (i ? 'down' : 'up') : (i ? 'right' : 'left'), distance: 80 });
+    const g = b.graphic(i, x, y - size * 0.15, size);
+    b.motion('enter.popIn', g, t);
+    b.float(g, t + 25, i);
+    b.label(i, x, y + size * 0.62, t);
+  });
+  const vs = b.id('vs');
+  const vx = 0, vy = cy;
+  b.layers.push({ id: vs, type: 'group', anchor: 'center', props: { x: vx, y: vy }, children: [
+    { id: `${vs}_c`, type: 'ellipse', props: { w: Math.round(b.U * 0.09), h: Math.round(b.U * 0.09), fill: '{color.accent2}' } },
+    { id: `${vs}_t`, type: 'text', props: { text: s.action === 'transform' ? '→' : 'vs', size: Math.round(b.U * 0.035), weight: 800, color: '{color.ink}' } },
+  ] });
+  b.motion('enter.popIn', vs, b.at(s.items[1]?.word, 0.45) - 4);
+}
+
+function interaction(b: Builder, action: ActionId) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const size = b.U * (b.portrait ? 0.26 : 0.28);
+  const cy = (top + bot) / 2;
+  const tA = b.at(s.items[0]?.word, 0.1), tB = b.at(s.items[1]?.word, 0.25);
+  const tAct = Math.max(Math.max(tA, tB) + 14, b.at(actionWord(s.narration, action), 0.5));
+
+  if (action === 'produce') {
+    // The producer sits left; what it makes streams out of it in a fan to the right.
+    const [ax, ay] = b.portrait ? [0, cy + (bot - top) * 0.18] : [-b.cw * 0.2, cy];
+    const A = b.graphic(0, ax, ay, size, 'ac');
+    b.motion('enter.scaleSettle', A, tA, { fromScale: 0.4 });
+    b.float(A, tA + 30);
+    b.label(0, ax, ay + size * 0.68, tA);
+    const k = 6;
+    let fx = 0, fy = 0;
+    for (let i = 0; i < k; i++) {
+      const spreadA = b.portrait ? -Math.PI / 2 + (i - (k - 1) / 2) * 0.34 : (i - (k - 1) / 2) * 0.3;
+      const r = size * (1.15 + (i % 2) * 0.45);
+      const ex = ax + Math.cos(spreadA) * r, ey = ay + Math.sin(spreadA) * r;
+      fx += ex / k; fy += ey / k;
+      const c = b.graphic(1, ax, ay, size * 0.32, `cp${i}`);
+      const t = tAct + i * 4;
+      b.motion('enter.popIn', c, t);
+      b.motion('move.spring', c, t + 2, { x: Math.round(ex), y: Math.round(ey), rotation: Math.round((spreadA * 180) / Math.PI + 90), spring: '{motion.spring.premium}' });
+      b.float(c, t + 40, i);
+    }
+    const lab = s.items[1]?.label;
+    if (lab) {
+      const id = b.text('lb1', lab, b.portrait ? 0 : fx + size * 0.35, b.portrait ? fy - size * 0.55 : fy + size * 0.95, b.U * 0.042, { weight: 600 });
+      b.motion('enter.perWord', id, tAct + 16);
+    }
+    return;
+  }
+
+  const [ax, ay] = b.portrait ? [0, cy + (bot - top) * 0.26] : [-b.cw * 0.26, cy];
+  const [bx, by] = b.portrait ? [0, cy - (bot - top) * 0.2] : [b.cw * 0.2, cy];
+  const B = b.graphic(1, bx, by, size, 'tg');
+  b.motion('enter.popIn', B, tB);
+  b.label(1, bx, by + size * (action === 'recognize' ? 0.82 : 0.68), tB);
+  const dx = bx - ax, dy = by - ay;
+  const dist = Math.hypot(dx, dy) || 1;
+  const near = (k: number) => [Math.round(-dx / dist * size * k), Math.round(-dy / dist * size * k)];
+
+  if (action === 'bind') {
+    // The actor stays; copies of it fly over and latch around the target.
+    const A = b.graphic(0, ax, ay, size * 0.7, 'ac');
+    b.motion('enter.scaleSettle', A, tA, { fromScale: 0.4 });
+    b.label(0, ax, ay + size * 0.55, tA);
+    const k = 5;
+    for (let i = 0; i < k; i++) {
+      const ang = Math.PI + (i - (k - 1) / 2) * 0.55;
+      const c = b.graphic(0, ax, ay, size * 0.3, `cp${i}`);
+      const t = tAct + i * 5;
+      b.motion('enter.popIn', c, t);
+      b.motion('move.spring', c, t + 2, { x: Math.round(bx + Math.cos(ang) * size * 0.62), y: Math.round(by + Math.sin(ang) * size * 0.62), rotation: Math.round((ang * 180) / Math.PI - 90), spring: '{motion.spring.premium}' });
+    }
+    b.motion('accent.wiggle', B, tAct + 26);
+    b.float(B, tAct + 50, 1);
+    return;
+  }
+
+  const A = b.graphic(0, ax, ay, size * 0.8, 'ac');
+  b.motion('enter.slide', A, tA, { from: b.portrait ? 'down' : 'left', distance: Math.round(b.U * 0.25) });
+  const la = b.label(0, ax, ay + size * 0.6, tA);
+  // The actor's label stays put, so it bows out as the actor moves off.
+  if (la) b.motion('move.to', la, tAct - 2, { opacity: 0, dur: 8 });
+  const [nx, ny] = near(action === 'protect' ? 1.4 : 0.85);
+  switch (action) {
+    case 'destroy': case 'attack': {
+      b.motion('move.spring', A, tAct, { x: Math.round(bx + nx), y: Math.round(by + ny), spring: '{motion.spring.snappy}' });
+      b.motion('accent.wiggle', B, tAct + 10);
+      if (action === 'destroy') {
+        b.motion('exit.default', B, tAct + 24);
+        burst(b, bx, by, size, tAct + 24);
+      } else b.motion('accent.pop', B, tAct + 22);
+      break;
+    }
+    case 'enter': {
+      b.motion('move.spring', A, tAct, { x: Math.round(bx), y: Math.round(by), scale: +(size * 0.25 / 200).toFixed(3), spring: '{motion.spring.smooth}' });
+      b.motion('accent.pop', B, tAct + 18);
+      break;
+    }
+    case 'protect': {
+      const sh = b.graphic(1, bx, by, size * 1.6, 'shd');
+      const shLayer = b.layers.find((l) => l.id === sh)!;
+      const shield = makeGraphic('shield', `${sh}_art`);
+      if (shield) Object.assign(shLayer, { children: [{ ...shield, props: { x: 0, y: 0 } }], props: { ...shLayer.props, opacity: 0.55 } });
+      b.motion('enter.popIn', sh, tAct - 6);
+      b.motion('move.spring', A, tAct + 6, { x: Math.round(bx + nx), y: Math.round(by + ny), spring: '{motion.spring.playful}' });
+      b.motion('move.spring', A, tAct + 26, { x: Math.round(ax), y: Math.round(ay), spring: '{motion.spring.snappy}' });
+      break;
+    }
+    case 'recognize': {
+      b.motion('move.spring', A, tAct, { x: Math.round(bx + nx * 1.2), y: Math.round(by + ny * 1.2), spring: '{motion.spring.premium}' });
+      const ring = b.id('ring');
+      b.layers.push({ id: ring, type: 'ellipse', anchor: 'center', props: { x: Math.round(bx), y: Math.round(by), w: Math.round(size * 1.3), h: Math.round(size * 1.3), fill: 'none', stroke: '{color.accent2}', strokeWidth: Math.round(b.U * 0.008) }, effects: { glow: { color: '{color.accent2}', blur: 30, opacity: 0.8, passes: 1 } } });
+      b.motion('enter.popIn', ring, tAct + 14);
+      b.motion('accent.pop', ring, tAct + 30);
+      break;
+    }
+    case 'transform': {
+      b.motion('move.spring', A, tAct, { x: Math.round(bx), y: Math.round(by), spring: '{motion.spring.smooth}' });
+      b.motion('exit.default', A, tAct + 14);
+      b.motion('accent.pop', B, tAct + 18);
+      break;
+    }
+    default:
+      b.motion('move.spring', A, tAct, { x: Math.round(bx + nx * 1.3), y: Math.round(by + ny * 1.3), spring: '{motion.spring.premium}' });
+      b.motion('accent.wiggle', B, tAct + 14);
+  }
+  if (action !== 'destroy') b.float(B, tAct + 40, 1);
+}
+
+function actionWord(narr: string, action: ActionId): string | undefined {
+  const lex: Record<string, RegExp> = {
+    attack: /\b(attack\w*|invad\w*|hit\w*|strik\w*)/i, enter: /\b(enter\w*|infect\w*|invad\w*|get\w* in\w*|break\w*)/i, bind: /\b(bind\w*|attach\w*|stick\w*|latch\w*|grab\w*|tag\w*|mark\w*|lock\w*)/i,
+    destroy: /\b(destroy\w*|kill\w*|eliminat\w*|wipe\w*|remov\w*|eat\w*|swallow\w*)/i, protect: /\b(protect\w*|block\w*|defend\w*|shield\w*|stop\w*|prevent\w*)/i,
+    produce: /\b(produc\w*|make\w*|releas\w*|creat\w*|pump\w*|build\w*|churn\w*)/i, recognize: /\b(recogni\w*|detect\w*|spot\w*|identif\w*|notic\w*|learn\w*|remember\w*)/i,
+    transform: /\b(becom\w*|turn\w*|transform\w*|chang\w*)/i,
+  };
+  const m = lex[action]?.exec(narr);
+  return m?.[1];
+}
+
+function burst(b: Builder, x: number, y: number, size: number, t: number) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const id = b.id(`bu${i}`);
+    const d = Math.round(size * (0.06 + (i % 3) * 0.02));
+    b.layers.push({ id, type: 'ellipse', anchor: 'center', props: { x: Math.round(x), y: Math.round(y), w: d, h: d, fill: i % 2 ? '{color.pathogen}' : '{color.accent2}', opacity: 0 } });
+    b.motion('move.to', id, t + (i % 3), { x: Math.round(x + Math.cos(a) * size * (0.8 + (i % 2) * 0.25)), y: Math.round(y + Math.sin(a) * size * (0.8 + (i % 2) * 0.25)), opacity: 1, dur: 9 + (i % 4) });
+    b.motion('move.to', id, t + 11 + (i % 3), { opacity: 0, scale: 0.2, dur: 10 + (i % 3) });
+  }
+}
+
+function multiply(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2;
+  const size = b.U * 0.2;
+  const t0 = b.at(s.items[0]?.word, 0.1);
+  const g = b.graphic(0, 0, cy, size);
+  b.motion('enter.popIn', g, t0);
+  b.label(0, 0, cy + size * 0.7, t0);
+  const tm = Math.max(t0 + 16, b.at(multiplyWord(s.narration), 0.4));
+  const ring = b.portrait ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [0, 2], [-1, 0], [1, 0]] : [[-1, 0], [1, 0], [-2, -0.6], [2, -0.6], [-2, 0.6], [2, 0.6], [-3, 0], [3, 0], [-1, -1.1], [1, -1.1]];
+  const stepX = b.portrait ? b.cw * 0.26 : size * 1.25, stepY = b.portrait ? (bot - top) * 0.21 : size * 1.0;
+  ring.forEach(([fx, fy], i) => {
+    const c = b.graphic(0, fx * stepX, cy + fy * stepY, size * (0.85 - Math.abs(fx) * 0.05), `cp${i}`);
+    b.motion('enter.popIn', c, tm + i * 3);
+    b.float(c, tm + i * 3 + 20, i);
+  });
+}
+function multiplyWord(narr: string) { return /\b(cop\w*|multipl\w*|million\w*|billion\w*|spread\w*|grow\w*|many|more|replicat\w*|clon\w*|thousand\w*|everywhere|army)/i.exec(narr)?.[1]; }
+
+function stat(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2;
+  const size = b.U * 0.2;
+  const numSize = b.U * (b.portrait ? 0.17 : 0.2);
+  const tN = b.at((s.number ?? '').split(/\s+/)[0], 0.15);
+  const gx = b.portrait ? 0 : -b.cw * 0.27, gy = b.portrait ? cy - numSize * 1.2 : cy;
+  const nx = b.portrait ? 0 : b.cw * 0.08, ny = b.portrait ? cy + numSize * 0.1 : cy - numSize * 0.15;
+  const g = b.graphic(0, gx, gy, size);
+  b.motion('enter.popIn', g, Math.max(2, tN - 8));
+  b.float(g, tN + 20);
+  const n = b.text('num', s.number ?? '', nx, ny, numSize, { weight: 850, color: '{color.accent2}', maxWidth: b.cw * (b.portrait ? 0.9 : 0.6) });
+  b.layers[b.layers.length - 1].effects = { glow: { color: '{color.accent2}', blur: 40, opacity: 0.35, passes: 1 } };
+  b.motion('enter.scaleSettle', n, tN, { fromScale: 0.6, spring: '{motion.spring.snappy}' });
+  b.motion('accent.pop', n, tN + Math.round(b.c.fps * 1.2));
+  const lab = s.items[0]?.label;
+  if (lab) { const l = b.text('lb0', lab, nx, ny + numSize * 0.98, b.U * 0.045, { weight: 600, color: '{color.muted}', maxWidth: b.cw * 0.6 }); b.motion('enter.perWord', l, tN + 10); }
+}
+
+function list(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const n = s.items.length;
+  const rowH = Math.min((bot - top) / n, b.U * 0.2);
+  const size = rowH * 0.72;
+  const x0 = b.portrait ? -b.cw * 0.3 : -b.cw * 0.2;
+  let prev = 0;
+  s.items.forEach((it, i) => {
+    const y = (top + bot) / 2 + (i - (n - 1) / 2) * rowH;
+    const t = Math.max(prev + 8, b.at(it.word, 0.12 + (0.6 * i) / Math.max(1, n - 1)));
+    prev = t;
+    const g = b.graphic(i, x0, y, size);
+    b.motion('enter.popIn', g, t);
+    b.float(g, t + 25, i);
+    const tx = b.text(`lb${i}`, it.label ?? it.visual, x0 + size * 0.8, y, b.U * 0.048, { weight: 650, align: 'left', maxWidth: b.cw * 0.55 });
+    b.motion('enter.slide', tx, t + 4, { from: 'left', distance: 40 });
+  });
+}
+
+function cycle(b: Builder) {
+  const s = b.c.scene;
+  b.headline();
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2;
+  const n = s.items.length;
+  const R = Math.min((bot - top) * 0.36, b.cw * 0.3);
+  const size = R * 0.62;
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    const x = Math.cos(a) * R, y = cy + Math.sin(a) * R;
+    const t = Math.max(prev + 8, b.at(s.items[i].word, 0.1 + (0.6 * i) / n));
+    prev = t;
+    const g = b.graphic(i, x, y, size);
+    b.motion('enter.popIn', g, t);
+    b.label(i, x, y + size * 0.64, t, b.U * 0.034);
+    // Arc arrow to the next item
+    const a1 = a + 0.5, a2 = a + (Math.PI * 2) / n - 0.5;
+    const rr = R;
+    const p = (ang: number) => [Math.cos(ang) * rr, Math.sin(ang) * rr];
+    const [sx, sy] = p(a1), [ex, ey] = p(a2), [mx, my] = p((a1 + a2) / 2);
+    const id = b.id(`ar${i}`);
+    b.layers.push({ id, type: 'path', anchor: 'center', props: { y: Math.round(cy), d: `M${sx.toFixed(1)},${sy.toFixed(1)} Q${(mx * 1.25).toFixed(1)},${(my * 1.25).toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, fill: 'none', stroke: '{color.muted}', strokeWidth: Math.round(b.U * 0.008), lineCap: 'round' } });
+    b.motion('enter.glowIn', id, t + 10);
+  }
+}
+
+function zoom(b: Builder) {
+  const s = b.c.scene;
+  const hd = b.headline();
+  const [top, bot] = b.band();
+  const cy = (top + bot) / 2;
+  const size = b.U * 0.36;
+  const t0 = b.at(s.items[0]?.word, 0.08);
+  const g = b.graphic(0, 0, cy, size);
+  b.motion('enter.scaleSettle', g, t0, { fromScale: 0.5 });
+  const tz = Math.max(t0 + 20, b.at(s.items[1]?.word, 0.45) - 14);
+  if (hd) b.motion('exit.text', hd, tz - 10);
+  b.motion('move.camera', 'camera', tz, { zoom: 1.9, y: Math.round(cy * 0.9), dur: Math.round(b.c.fps * 1.1) });
+  b.motion('move.to', g, tz + 8, { opacity: 0.25, dur: 14 });
+  const d = b.graphic(1, 0, cy, size * 0.42, 'dt');
+  b.motion('enter.popIn', d, tz + 16);
+  b.float(d, tz + 40, 1);
+  const lab = s.items[1]?.label;
+  if (lab) { const l = b.text('lb1', lab, 0, cy + size * 0.32, b.U * 0.024, { weight: 650 }); b.motion('enter.perWord', l, tz + 22); }
+}
+
+function ending(b: Builder) {
+  const s = b.c.scene;
+  const [top, bot] = b.band();
+  const size = b.U * 0.26;
+  const gy = top + (bot - top) * 0.36;
+  const g = b.graphic(0, 0, gy, size);
+  b.layers[b.layers.length - 1].effects = { glow: { color: '{color.accent2}', blur: 50, opacity: 0.5, passes: 2 } };
+  b.motion('enter.scaleSettle', g, 4, { fromScale: 0.4 });
+  b.float(g, 40);
+  const t = b.text('ttl', s.caption ?? '', 0, gy + size * 0.85, b.U * (b.portrait ? 0.075 : 0.085), { weight: 800, maxWidth: b.cw * 0.84 });
+  b.motion('enter.maskUp', t, 14);
+  b.motion('hold.endCard', t, Math.max(20, b.c.dur - Math.round(b.c.fps * 2.6)));
+}
+
+const TRANSITIONS: Scene['transitionIn'][] = [
+  { preset: 'cut.crossfade' }, { preset: 'cut.whip', params: { direction: 'left' } }, { preset: 'cut.blurSwap' }, { preset: 'cut.crossfade' },
+  { preset: 'cut.whip', params: { direction: 'right' } }, { preset: 'cut.flood', params: { color: '{color.accent}', direction: 'left' } },
+];
+
+export function buildScene(c: RecipeCtx): RecipeOut {
+  const b = new Builder(c);
+  decor(b);
+  const s = c.scene;
+  switch (s.layout) {
+    case 'title': title(b); break;
+    case 'steps': steps(b); break;
+    case 'compare': compare(b); break;
+    case 'interaction': interaction(b, s.action ?? 'none'); break;
+    case 'multiply': multiply(b); break;
+    case 'stat': stat(b); break;
+    case 'list': list(b); break;
+    case 'cycle': cycle(b); break;
+    case 'zoom': zoom(b); break;
+    case 'ending': ending(b); break;
+    default: hero(b);
+  }
+  // Centre the composition in the safe area (vertical formats are asymmetric).
+  if (b.cx) {
+    for (const l of b.layers) if (l.role !== 'ambient') l.props.x = Math.round(Number(l.props.x ?? 0) + b.cx);
+    for (const m of b.motions) if (m.target !== 'camera' && typeof m.params?.x === 'number') m.params.x = Math.round(m.params.x + b.cx);
+  }
+  // Keep the still moments alive (zoom scenes drive the camera themselves).
+  if (s.layout !== 'zoom') b.motion('ambient.push', 'camera', 0, { zoomTo: 1.035, ...(b.still < c.dur ? { dur: b.still } : {}) });
+  const prevZoom = false;
+  const transitionIn = c.index === 0 ? undefined : s.layout === 'ending' ? { preset: 'cut.dip' } : prevZoom ? { preset: 'cut.zoomThrough' } : TRANSITIONS[(c.index - 1) % TRANSITIONS.length];
+  const background = { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
+  return { layers: b.layers, motions: b.motions, transitionIn, background };
+}
+
+export { T };

@@ -2,7 +2,7 @@
 // context: Chrome's canvas (review page) or @napi-rs/canvas (export). Phase 0
 // measured these as pixel-identical for everything except text anti-aliasing.
 import type { FrameState, Node, SceneFrame } from './evaluate.js';
-import { anchorPoint } from './geometry.js';
+import { anchorPoint, isScreenSpace } from './geometry.js';
 import { layoutText, glyphMeasurer, type Measurer, type TextUnit } from './text.js';
 import type { GlyphText } from './fonts.js';
 import { cachedPlan, flatten, morphPathData, parsePath, planMorph, type Cmd } from './morph.js';
@@ -323,8 +323,10 @@ export function drawScene(ctx: Ctx, sf: SceneFrame, W: number, H: number, o: Dra
   ctx.rotate((rotation * Math.PI) / 180);
   ctx.scale(zoom, zoom);
   ctx.translate(-W / 2 - x, -H / 2 - y);
-  for (const n of sf.nodes) drawNode(ctx, n, o, W, H, true, o.scale * zoom);
+  for (const n of sf.nodes) if (!isScreenSpace(n)) drawNode(ctx, n, o, W, H, true, o.scale * zoom);
   ctx.restore();
+  // Captions sit on the screen, not in the world: camera moves never push them around.
+  for (const n of sf.nodes) if (isScreenSpace(n)) drawNode(ctx, n, o, W, H, true, o.scale);
 }
 
 // Offscreen canvases reused across frames (allocating two full-size canvases per

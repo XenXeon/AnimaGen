@@ -18,6 +18,15 @@ Taste lives in decisions made **before** animating. Removing the planning stage 
 | 6 | build | Motions, transitions, polish; zero lint errors. Voice-synced visuals: `word:` cues and `text.speak`; `captions` if wanted. `smooth` shows no unintended jumps | `sheet --review` + `render --quality draft` | `stage submit build` |
 | 7 | export | — | Final render only after "go" | `render --quality final --fps 60 [--res 4k]` |
 
+**Fast path (one prompt → full video).** When the user wants a complete video quickly, or pipeline mode is `autopilot`:
+1. Write the plan yourself as JSON. The format is `VideoPlan` in `src/gen/plan.ts`: per scene `narration`, `caption`, `layout`, `items[{visual, label, word}]`, `action`, `number`.
+2. Run `generate --plan plan.json --out projects/<name>`. That adds the voice, captions, graphics and animation.
+3. Polish with patches.
+
+Prefer library visuals (`matchGraphic` names in `src/gen/graphics.ts`). For anything missing, add an `svg` on the item.
+
+Users of Studio get the same flow from the Generate panel (brains: Claude Code headless, the built-in offline model, or no-AI Wikipedia mode).
+
 **Restyling** (pixel, riso, ascii, blueprint, ink) is one command, `style set <kit>`, and never touches the scenes. Offer it once the build is approved. To reach a look, run it, then check with `still`.
 
 The storyboard *is* the scene: keyframes are real frames of the real composition, so later stages refine and never redraw.

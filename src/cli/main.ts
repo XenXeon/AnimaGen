@@ -30,6 +30,9 @@ class CliError extends Error { constructor(msg: string, public code = 'E_CLI') {
 type Out = Record<string, unknown>;
 const HELP = `animagen <verb> [args] [--project <dir>] [--json]
 
+Generate (idea -> video)
+  generate "<idea>" [--brain claude|local|noai] [--seconds 60] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon] [--no-voice] [--no-captions] [--plan-only] [--out dir]
+  graphics list | sheet [--palette p] [--out file.png]   the built-in illustration library
 Project
   init <dir> [--title T] [--aspect 16x9|9x16|1x1] [--fps 30] [--mode gated|autopilot]
   validate                         schema + id errors (JSON Pointers)
@@ -100,6 +103,7 @@ function widthFor(l: Loaded, a: Args): number | undefined {
 }
 
 async function main(argv: string[]): Promise<Out> {
+  process.env.ANIMAGEN_ROOT ??= join(dirname(fileURLToPath(import.meta.url)), '..');
   const a = parseArgs(argv);
   const [verb, sub, ...rest] = a._;
   const projectDir = str(a, 'project', '.')!;
@@ -127,6 +131,53 @@ async function main(argv: string[]): Promise<Out> {
       else process.stdout.write(`AnimaGen Studio: ${url}\nprojects folder: ${root}\n(ctrl+c to stop)\n`);
       await new Promise(() => {});
       return {};
+    }
+    case 'generate': {
+      // Idea -> finished project, headless (the same pipeline as Studio's "Generate").
+      const planFile = str(a, 'plan');
+      const idea = [sub, ...rest].filter(Boolean).join(' ') || str(a, 'idea') || (planFile ? 'from plan' : '');
+      if (!idea) throw new CliError('generate "<idea>" [--brain claude|local|noai] [--seconds 60] [--aspect 16x9] [--palette vivid] [--no-voice] [--no-captions] [--plan-only] [--plan plan.json] [--out projects/<name>]');
+      const { makePlan } = await import('../gen/brains.js');
+      const { skeleton, buildScenes } = await import('../gen/build.js');
+      const { resolvePlan } = await import('../gen/resolve.js');
+      const brain = (str(a, 'brain', 'claude') as 'claude' | 'local' | 'noai');
+      const seconds = num(a, 'seconds', 60)!;
+      const o = { idea, brain, seconds, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart') };
+      const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
+`); };
+      const { normalizePlan } = await import('../gen/plan.js');
+      const plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds }, (m) => say(m));
+      if (a['plan-only']) return { ok: true, verb, plan };
+      const slugged = plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';
+      let dir = resolve(str(a, 'out') ?? join('projects', slugged));
+      for (let i = 2; existsSync(join(dir, 'project.json')) && !str(a, 'out'); i++) dir = resolve(join('projects', `${slugged}-${i}`));
+      const p0 = newProject({ id: basename(dir).replace(/[^A-Za-z0-9_.-]/g, '_'), title: plan.title, aspect: str(a, 'aspect'), fps: num(a, 'fps'), mode: 'autopilot' });
+      p0.extensions = { generator: { idea, options: { ...o, aspect: str(a, 'aspect', '16x9'), fps: num(a, 'fps', 30) }, plan, status: 'plan' } };
+      create(dir, p0);
+      for (const d of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, d), { recursive: true });
+      let l = load(dir);
+      l = save(l, skeleton(l.project, plan, o), who, 'patch', 'generated skeleton');
+      const graphics = resolvePlan(plan, { online: !a.offline });
+      if (o.voice) { say('Recording the narration…'); l = voiceover(l, { fit: true, voice: o.voiceName }, { who }).loaded; }
+      const resolved = await graphics;
+      say('Animating the scenes…');
+      l = save(l, buildScenes(l.project, plan, resolved, o), who, 'patch', 'generated scenes');
+      if (o.voice && o.captions) l = captions(l, { maxWords: 4 }, { who }).loaded;
+      const counts: Record<string, number> = {};
+      for (const r of resolved.values()) counts[r.source] = (counts[r.source] ?? 0) + 1;
+      return ok(verb, l, { project: dir, title: plan.title, scenes: plan.scenes.length, seconds: +(l.project.scenes.reduce((n, s) => n + s.durationFrames, 0) / l.project.timebase.fps).toFixed(1), graphics: counts, plan });
+    }
+    case 'graphics': {
+      // The built-in procedural illustration library.
+      const { GRAPHICS } = await import('../gen/graphics.js');
+      if (!sub || sub === 'list') return { ok: true, verb, graphics: Object.entries(GRAPHICS).map(([name, g]) => ({ name, tags: g.tags })) };
+      if (sub === 'sheet') {
+        const { sheet } = await import('../gen/sheet.js');
+        const out = resolve(str(a, 'out') ?? 'graphics-sheet.png');
+        await sheet(out, str(a, 'palette', 'vivid'));
+        return { ok: true, verb, file: out };
+      }
+      throw new CliError('graphics list | sheet [--palette vivid|sunset|clean|neon] [--out file.png]');
     }
     case 'schema': {
       return { ok: true, verb, schema: JSON.parse(readFileSync(new URL('./project.schema.json', import.meta.url), 'utf8')) };

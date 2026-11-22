@@ -35,6 +35,7 @@ export const PRESET_NAMES: Record<string, PresetName> = {
   'exit.default': { name: 'Shrink & fade out', cat: 'exit', blurb: 'Leaves faster than it arrived, shrinking slightly.' },
   'exit.text': { name: 'Words out', cat: 'exit', blurb: 'Text leaves word by word.' },
   'ambient.push': { name: 'Slow push-in', cat: 'camera', blurb: 'A slow, constant zoom that keeps a still moment alive.' },
+  'ambient.float': { name: 'Gentle float', cat: 'emphasis', blurb: 'A soft idle bob and sway that keeps an illustration alive.' },
   'move.camera': { name: 'Camera move', cat: 'camera', blurb: 'Pans, zooms or rotates the camera with a smooth ease.' },
   'hold.endCard': { name: 'End-card hold', cat: 'other', blurb: 'Marks the final hold (no motion).' },
 };

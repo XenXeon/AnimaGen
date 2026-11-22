@@ -1,0 +1,83 @@
+// Plan -> project. Two steps so the voice can be the clock:
+//   1. skeleton(): palette, story beats (one narration line per scene) and empty
+//      scenes with estimated lengths. The voiceover then fits scene lengths to speech.
+//   2. buildScenes(): every scene composed and choreographed by its recipe, with
+//      entrances timed to the words that mention each thing.
+import type { Project, Scene } from '../schema/types.js';
+import type { VideoPlan } from './plan.js';
+import { paletteTokens, PALETTES } from './palettes.js';
+import { buildScene, type WordT } from './recipes.js';
+import type { Resolved } from './resolve.js';
+import { Tokens } from '../core/tokens.js';
+
+export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds: number }
+
+const wps = 2.5;
+export function estimateFrames(narration: string, fps: number, layout: string): number {
+  const w = narration.split(/\s+/).filter(Boolean).length;
+  const min = layout === 'title' || layout === 'ending' ? 3.6 : 3;
+  return Math.round(Math.max(min, w / wps + (layout === 'ending' ? 2.6 : 1.1)) * fps);
+}
+
+/** Project skeleton: tokens, beats, scenes with estimated durations (no layers yet). */
+export function skeleton(p: Project, plan: VideoPlan, o: GenOptions): Project {
+  const fps = p.timebase.fps;
+  const next: Project = JSON.parse(JSON.stringify(p));
+  next.meta = { ...next.meta, title: plan.title };
+  next.tokens = { ...(next.tokens ?? {}), ...paletteTokens(o.palette) };
+  next.brief = { ...(next.brief ?? {}), oneTrueThing: plan.summary ?? plan.title, durationTargetSec: o.seconds, voice: o.voice ? 'tts' : 'music-only', wpm: 150 } as Project['brief'];
+  next.story = {
+    storylines: [], chosen: undefined,
+    beats: plan.scenes.map((s, i) => ({ id: `b${String(i + 1).padStart(2, '0')}`, intent: s.caption ?? s.narration.slice(0, 60), vo: s.narration })),
+  } as unknown as Project['story'];
+  next.scenes = plan.scenes.map((s, i): Scene => ({
+    id: `s${String(i + 1).padStart(2, '0')}`,
+    name: s.caption ?? `Scene ${i + 1}`,
+    beatIds: [`b${String(i + 1).padStart(2, '0')}`],
+    durationFrames: estimateFrames(s.narration, fps, s.layout),
+    background: '{color.bg}',
+    storyboard: { keyframes: [] },
+    layers: [],
+    motions: [],
+  }));
+  next.audio = { tracks: (next.audio?.tracks ?? []).filter((t) => t.id !== 'vo') };
+  if (next.cues) { delete next.cues.words; delete next.cues.visemes; }
+  next.pipeline = { ...next.pipeline, mode: 'autopilot' };
+  return next;
+}
+
+/** Composes every scene from its recipe. Durations and word timings come from the (fitted) project. */
+export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, Resolved>, o: GenOptions): Project {
+  const next: Project = JSON.parse(JSON.stringify(p));
+  const fps = next.timebase.fps;
+  const fmt = next.formats[0];
+  const words = next.cues?.words ?? [];
+  const tokens = Tokens.from(next.tokens as Record<string, unknown>);
+  const safeV = fmt.safe ? (tokens.resolve(fmt.safe) as { inset?: number[] } | undefined)?.inset : undefined;
+  const safe = (safeV && safeV.length === 4 ? safeV : [0.05, 0.05, 0.05, 0.05]) as [number, number, number, number];
+  let start = 0;
+  const starts = next.scenes.map((s) => { const v = start; start += s.durationFrames; return v; });
+  // The last scene holds for the end card after the last spoken word.
+  const last = next.scenes.length - 1;
+  if (words.length && last >= 0) {
+    const endWord = words[words.length - 1].f1;
+    const need = endWord - starts[last] + Math.round(2.6 * fps);
+    if (next.scenes[last].durationFrames < need) next.scenes[last].durationFrames = need;
+  }
+  const credits: { item: string; source: string; license: string; url?: string }[] = [];
+  next.scenes = next.scenes.map((sc, i) => {
+    const ps = plan.scenes[i];
+    if (!ps) return sc;
+    const local: WordT[] = words.filter((w) => w.f0 >= starts[i] - 2 && w.f0 < starts[i] + sc.durationFrames).map((w) => ({ text: w.text, f0: w.f0 - starts[i], f1: w.f1 - starts[i] }));
+    const graphics = ps.items.map((_, k) => resolved.get(`${i}:${k}`)!.layer);
+    for (let k = 0; k < ps.items.length; k++) { const c = resolved.get(`${i}:${k}`)?.credit; if (c && !credits.some((x) => x.source === c.source)) credits.push(c); }
+    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions: o.captions && o.voice, safe });
+    const scene: Scene = { ...sc, layers: out.layers, motions: out.motions, background: out.background };
+    if (out.transitionIn) scene.transitionIn = out.transitionIn; else delete scene.transitionIn;
+    // Storyboard: one keyframe per scene, at the moment everything is on screen.
+    scene.storyboard = { keyframes: [{ id: `k_${sc.id}`, frame: Math.max(0, Math.round(sc.durationFrames * 0.75)), title: ps.caption ?? ps.narration.slice(0, 40), reads: ps.narration }] };
+    return scene;
+  });
+  next.extensions = { ...(next.extensions ?? {}), generator: { ...((next.extensions ?? {}).generator as object ?? {}), status: 'built', credits, sources: plan.sources ?? [] } };
+  return next;
+}

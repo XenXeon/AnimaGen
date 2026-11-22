@@ -3,7 +3,7 @@
 // retime, drag the right edge to change length), camera and voice rows.
 import type { Layer, MotionInstance } from '../../schema/types.js';
 import { PRESETS } from '../../core/presets.js';
-import { S, currentScene, edit, redraw, sceneById } from './state.js';
+import { S, currentScene, edit, redraw, sceneById, motionsOf, isRig } from './state.js';
 import { CATEGORY, PRESET_NAMES, presetName, layerKindName, TRANSITION_NAMES } from './names.js';
 import { h, icon, fmtTime } from './ui.js';
 import { seek, select } from './editor.js';
@@ -83,12 +83,12 @@ export function renderTimeline(el: HTMLElement) {
 
   // Element tracks of the current scene (top of the list = drawn on top).
   const flat: { layer: Layer; depth: number }[] = [];
-  const walk = (ls: Layer[], d: number) => [...ls].reverse().forEach((l) => { flat.push({ layer: l, depth: d }); if (l.children && d < 2) walk(l.children, d + 1); });
-  walk(scene.layers, 0);
+  const walk = (ls: Layer[], d: number) => [...ls].reverse().forEach((l) => { flat.push({ layer: l, depth: d }); if (l.children && d < 2 && !isRig(l)) walk(l.children, d + 1); });
+  walk(scene.layers.filter((l) => l.role !== 'caption' && l.role !== 'ambient'), 0);
   for (const { layer, depth } of flat) {
     const track = h('div', { class: 'tl-track', style: `width:${trackW}px` });
     track.appendChild(h('div', { class: 'scene-span', style: `left:${ps.start * ppf}px;width:${scene.durationFrames * ppf}px` }));
-    const lanes = laneBars((scene.motions ?? []).filter((x) => x.target === layer.id), ps, track);
+    const lanes = laneBars(motionsOf(scene, layer.id), ps, track);
     track.style.height = `${lanes * 22 + 4}px`;
     track.addEventListener('mousedown', (e) => { if (e.target === track || (e.target as HTMLElement).classList.contains('scene-span')) { select(scene.id, layer.id); seek(Math.round(e.offsetX / ppf)); } });
     const selected = S.sel?.layerId === layer.id;
@@ -103,6 +103,19 @@ export function renderTimeline(el: HTMLElement) {
       h('span', { class: 'nm', title: layer.id }, layer.name ?? (layer.type === 'text' ? String(layer.props.text ?? layer.id).slice(0, 22) : layer.id)));
     label.addEventListener('click', () => { select(scene.id, layer.id); if (S.time < ps.start || S.time >= ps.start + scene.durationFrames) seek(ps.start + Math.min(scene.durationFrames - 1, Math.round(scene.durationFrames * 0.6))); });
     rows.appendChild(row(label, track, selected ? 'sel' : ''));
+  }
+  // Captions: one row, one block per caption (they are many small text layers).
+  const caps = scene.layers.filter((l) => l.role === 'caption');
+  if (caps.length) {
+    const ct = h('div', { class: 'tl-track', style: `width:${trackW}px` });
+    for (const c of caps) {
+      const m = (scene.motions ?? []).filter((x) => x.target === c.id);
+      const spans = m.map((x) => ps.expansions.get(x.id)?.exp.span).filter(Boolean) as [number, number][];
+      if (!spans.length) continue;
+      const a = Math.min(...spans.map((sp) => sp[0])), b2 = Math.max(...spans.map((sp) => sp[1]));
+      ct.appendChild(h('span', { class: 'cap-block', title: String(c.props.text ?? ''), style: `left:${(ps.start + a) * ppf}px;width:${Math.max(3, (b2 - a) * ppf - 1)}px`, onmousedown: (e: MouseEvent) => { e.stopPropagation(); select(scene.id, c.id); seek(ps.start + a + 2); } }, ppf * (b2 - a) > 40 ? String(c.props.text ?? '') : ''));
+    }
+    rows.appendChild(row(h('span', { class: 'lbl-main' }, icon('cc', 14), `Captions (${caps.length})`), ct, ''));
   }
   // Camera
   const camMotions = (scene.motions ?? []).filter((m) => m.target === 'camera');

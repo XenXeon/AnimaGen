@@ -1,6 +1,7 @@
 // AnimaGen Studio entry: hash router between the home page and the editor.
 import { showHome } from './home.js';
 import { showEditor } from './editor.js';
+import { showPlan } from './generate.js';
 import { S } from './state.js';
 import { drawAt } from './engine.js';
 import { evaluate } from '../../core/evaluate.js';
@@ -8,6 +9,8 @@ import { evaluate } from '../../core/evaluate.js';
 const root = document.getElementById('app')!;
 
 async function route() {
+  const pm = /^#\/plan\/([^/]+)/.exec(location.hash);
+  if (pm) { S.playing = false; document.title = 'AnimaGen Studio'; await showPlan(root, decodeURIComponent(pm[1])); return; }
   const m = /^#\/p\/([^/]+)/.exec(location.hash);
   if (m) { document.title = 'AnimaGen Studio'; await showEditor(root, decodeURIComponent(m[1])); }
   else {

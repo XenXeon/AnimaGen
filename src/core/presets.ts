@@ -582,6 +582,38 @@ def({
 });
 
 def({
+  id: 'ambient.float',
+  kind: 'ambient',
+  description: 'Gentle idle bob (and a slight sway) that keeps illustrations alive while the narration talks about them. Smooth in-out at every turn, so it never snaps.',
+  targets: 'any',
+  params: {
+    amp: { type: 'number', default: 10, min: 0, max: 80, description: 'how far it bobs, in px' },
+    period: { type: 'duration', default: '3s', description: 'one full up-and-down' },
+    sway: { type: 'number', default: 2, min: 0, max: 20, description: 'rotation swing in degrees' },
+    dur: { type: 'duration', default: null, description: 'null = until the scene end (and through the next transition)' },
+  },
+  expand(c) {
+    const s = c.start;
+    const end = c.params.dur === null || c.params.dur === undefined ? c.sceneFrames + 30 : s + frames(c, 'dur');
+    const half = Math.max(6, Math.round(frames(c, 'period') / 2));
+    const amp = num(c.params.amp, 10), sway = num(c.params.sway, 2);
+    const y0 = num(c.base.y, 0), r0 = num(c.base.rotation, 0);
+    const ease: EaseSpec = '{motion.ease.move}';
+    const ys: Keyframe[] = [], rs: Keyframe[] = [];
+    // Starts at rest and eases into the bob, so it can begin any time without a jump.
+    ys.push({ f: s, v: y0, ease }); rs.push({ f: s, v: r0, ease });
+    let i = 0;
+    for (let f = s + Math.round(half / 2); f < end; f += half, i++) {
+      ys.push({ f, v: y0 + (i % 2 ? amp : -amp), ease });
+      rs.push({ f: f + Math.round(half / 3), v: r0 + (i % 2 ? -sway : sway), ease });
+    }
+    const ch: Channel[] = [{ prop: 'y', keys: ys }];
+    if (sway) ch.push({ prop: 'rotation', keys: rs });
+    return { span: [s, Math.min(end, c.sceneFrames)], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease, dir: 'ambient' as const })) };
+  },
+});
+
+def({
   id: 'hold.endCard',
   kind: 'hold',
   description: 'Marks the final card hold. No motion; lint checks it lasts at least pace.endCard.',

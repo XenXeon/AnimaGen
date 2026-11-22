@@ -317,8 +317,10 @@ function sceneInspector(el: HTMLElement, scene: Scene) {
       const params = { ...(push.params ?? {}), zoomTo: v ?? 1.04 };
       edit(() => [{ op: 'add', path: `/scenes/${scene.id}/motions/${push.id}/params`, value: params }], { key: `${scene.id}/push`, local: () => { push.params = params; }, parts: ['canvas'] });
     })) : null));
-  const layers = scene.layers;
+  const layers = scene.layers.filter((l) => l.role !== 'caption' && l.role !== 'ambient');
+  const nCaps = scene.layers.filter((l) => l.role === 'caption').length;
   el.append(section('In this scene',
+    nCaps ? h('p', { class: 'hint' }, `${nCaps} caption${nCaps > 1 ? 's' : ''} (Sound panel to change or remove)`) : null,
     ...layers.slice().reverse().map((l) => h('button', { class: 'layer-item', onclick: () => import('./editor.js').then((e) => e.select(scene.id, l.id)) },
       h('span', { class: 'kind' }, layerKindName(l.type, l.role)), h('span', null, l.name ?? (l.type === 'text' ? String(l.props.text ?? l.id).slice(0, 30) : l.id)),
       h('span', { class: 'muted tiny' }, `${motionsOf(scene, l.id).length} anim.`)))));

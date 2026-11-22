@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node build.mjs && node --test test/contract.test.mjs test/motion.test.mjs test/studio.test.mjs"
+    "test": "node build.mjs && node --test test/contract.test.mjs test/motion.test.mjs test/studio.test.mjs test/generate.test.mjs"
   },
   "engines": {
     "node": ">=22"

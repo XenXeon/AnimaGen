@@ -82,6 +82,9 @@ export function cameraMatrix(cam: SceneFrame['camera'], W: number, H: number): M
 
 export interface PlacedBox { id: string; type: string; role?: string; box: Box; opacity: number; props: Props; depth: number }
 
+/** Layers drawn in screen space, unaffected by the camera (captions). */
+export const isScreenSpace = (n: Node) => n.layer.role === 'caption';
+
 /** Screen-space axis-aligned boxes for every visible node in a scene frame. */
 export function screenBoxes(sf: SceneFrame, W: number, H: number, m: Measurer, imageSize?: (asset: string) => [number, number] | undefined): PlacedBox[] {
   const out: PlacedBox[] = [];
@@ -99,7 +102,9 @@ export function screenBoxes(sf: SceneFrame, W: number, H: number, m: Measurer, i
       if (n.children) walk(n.children, mat, op, depth + 1);
     }
   };
-  walk(sf.nodes, cameraMatrix(sf.camera, W, H), 1, 0);
+  // Captions live in screen space: the camera never moves them (see drawScene).
+  walk(sf.nodes.filter((n) => !isScreenSpace(n)), cameraMatrix(sf.camera, W, H), 1, 0);
+  walk(sf.nodes.filter(isScreenSpace), [1, 0, 0, 1, 0, 0], 1, 0);
   return out;
 }
 

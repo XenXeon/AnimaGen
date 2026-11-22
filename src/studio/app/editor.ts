@@ -80,6 +80,7 @@ function renderTop(el: HTMLElement) {
     } }, p.meta.title),
     h('span', { class: 'muted small', title: `Version ${p.meta.rev}` }, `Saved · ${whoName(p.meta.updatedBy) === 'you' ? 'your edit' : `last change by ${whoName(p.meta.updatedBy)}`}`),
     h('div', { class: 'grow' }),
+    (p.extensions as { generator?: unknown } | undefined)?.generator ? h('a', { class: 'chip-btn', href: `#/plan/${encodeURIComponent(S.id)}`, title: 'The plan this video was generated from: edit it and rebuild' }, icon('sparkle', 14), 'Plan') : '',
     h('button', { class: 'icon-btn', title: 'Undo (Ctrl+Z)', onclick: undo }, icon('undo')),
     h('button', { class: 'icon-btn', title: 'Redo (Ctrl+Shift+Z)', onclick: redo }, icon('redo')),
     h('span', { class: 'sep' }),
@@ -209,6 +210,29 @@ function draw() {
   }
 }
 
+/**
+ * One box per top-level layer (groups = union of their parts), so a click selects
+ * the whole illustration, not one of its shapes, like groups in any design tool.
+ */
+function topBoxes() {
+  const sc = sceneAtTime(Math.floor(S.time)).scene;
+  const top = new Map<string, string>();
+  const walk = (l: { id: string; children?: { id: string; children?: unknown[] }[] }, root: string) => { top.set(l.id, root); (l.children as typeof l[]) ?.forEach((c) => walk(c, root)); };
+  for (const l of sc.layers) walk(l, l.id);
+  const out = new Map<string, ReturnType<typeof boxesNow>[number]>();
+  for (const b of boxesNow()) {
+    const t = top.get(b.id) ?? b.id;
+    const ex = out.get(t);
+    if (!ex) { out.set(t, { ...b, id: t, depth: 0, role: sc.layers.find((l) => l.id === t)?.role ?? b.role, type: sc.layers.find((l) => l.id === t)?.type ?? b.type }); continue; }
+    const x0 = Math.min(ex.box[0], b.box[0]), y0 = Math.min(ex.box[1], b.box[1]);
+    const x1 = Math.max(ex.box[0] + ex.box[2], b.box[0] + b.box[2]), y1 = Math.max(ex.box[1] + ex.box[3], b.box[1] + b.box[3]);
+    ex.box = [x0, y0, x1 - x0, y1 - y0];
+    ex.opacity = Math.max(ex.opacity, b.opacity);
+  }
+  // Keep draw order (later = on top).
+  return sc.layers.map((l) => out.get(l.id)).filter((b): b is NonNullable<typeof b> => !!b);
+}
+
 function boxesNow() {
   return screenBoxes(evaluate(S.prep, S.time).current, S.prep.format.w, S.prep.format.h, measurer, imageSize);
 }
@@ -229,7 +253,7 @@ function drawOverlay() {
   if (S.playing || S.noteMode) return;
   const sl = selectedLayer();
   if (!sl || !S.sel || sceneAtTime(Math.floor(S.time)).scene.id !== S.sel.sceneId) return;
-  const b = boxesNow().find((x) => x.id === S.sel!.layerId);
+  const b = topBoxes().find((x) => x.id === S.sel!.layerId) ?? boxesNow().find((x) => x.id === S.sel!.layerId);
   if (!b) return;
   let [x, y, w, hh] = b.box;
   // Keep the handles clear of tiny elements.
@@ -350,10 +374,11 @@ function designPoint(e: MouseEvent): [number, number] {
 function hitTest(x: number, y: number) {
   // 8 screen pixels of slack so small elements are easy to grab; the smallest box wins ties.
   const tol = 8 / cssScale;
-  const bs = boxesNow().filter((b) => b.opacity > 0.02 && x >= b.box[0] - tol && x <= b.box[0] + b.box[2] + tol && y >= b.box[1] - tol && y <= b.box[1] + b.box[3] + tol);
+  const bs = topBoxes().filter((b) => b.role !== 'ambient' && b.opacity > 0.02 && x >= b.box[0] - tol && x <= b.box[0] + b.box[2] + tol && y >= b.box[1] - tol && y <= b.box[1] + b.box[3] + tol);
   const exact = bs.filter((b) => x >= b.box[0] && x <= b.box[0] + b.box[2] && y >= b.box[1] && y <= b.box[1] + b.box[3]);
-  const pool = (exact.length ? exact : bs).filter((b) => b.type !== 'group');
-  return [...pool].reverse()[0] ?? [...bs].reverse()[0] ?? null;
+  // Smallest box under the pointer wins (a label over a big card), else the topmost.
+  const pool = exact.length ? exact : bs;
+  return [...pool].sort((p, q) => p.box[2] * p.box[3] - q.box[2] * q.box[3])[0] ?? null;
 }
 export function select(sceneId: string | null, layerId?: string) {
   S.sel = sceneId && layerId ? { sceneId, layerId } : null;
@@ -388,7 +413,7 @@ function wireStage() {
     const [x, y] = designPoint(e);
     const sl0 = selectedLayer();
     if (handle && sl0) {
-      const b = boxesNow().find((bb) => bb.id === S.sel!.layerId);
+      const b = topBoxes().find((bb) => bb.id === S.sel!.layerId);
       if (b) {
         const c: [number, number] = [b.box[0] + b.box[2] / 2, b.box[1] + b.box[3] / 2];
         drag = { kind: 'scale', start: [x, y], base: [0, 0], baseScale: Number(sl0.layer.props.scale ?? 1), zoom: 1, moved: false, center: c, startDist: Math.hypot(x - c[0], y - c[1]) || 1 };

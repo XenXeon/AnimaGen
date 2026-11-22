@@ -2,8 +2,9 @@
 import { h, icon, modal, toast, fmtAgo, whoName, confirmBox, fmtTime } from './ui.js';
 import { getJSON, postJSON } from './api.js';
 import { KIT_NAMES } from './names.js';
+import { generatorPanel } from './generate.js';
 
-interface Card { id: string; title: string; w: number; h: number; fps: number; seconds: number; scenes: number; rev: number; updatedAt?: string; updatedBy?: string; openNotes: number; renders: { name: string; size: number; mtime: number }[]; style?: string; error?: string }
+interface Card { gen?: string; idea?: string; id: string; title: string; w: number; h: number; fps: number; seconds: number; scenes: number; rev: number; updatedAt?: string; updatedBy?: string; openNotes: number; renders: { name: string; size: number; mtime: number }[]; style?: string; error?: string }
 
 let events: EventSource | null = null;
 
@@ -18,8 +19,9 @@ export async function showHome(root: HTMLElement) {
       h('button', { class: 'ghost', onclick: () => howItWorks() }, icon('help'), 'How it works'),
       h('button', { class: 'primary', onclick: () => newVideo() }, icon('plus'), 'New video')),
     h('main', { class: 'home-main' },
+      generatorPanel(),
       h('section', { class: 'starts' },
-        h('h2', null, 'Start something new'),
+        h('h2', null, 'Or start from scratch'),
         h('div', { class: 'start-row' },
           startTile('Landscape', '16:9 · YouTube, presentations', 16, 9, () => newVideo({ aspect: '16x9' })),
           startTile('Vertical', '9:16 · Shorts, Reels, TikTok', 9, 16, () => newVideo({ aspect: '9x16' })),
@@ -50,7 +52,8 @@ function startTile(title: string, sub: string, w: number, hh: number, on: () => 
 
 function card(c: Card, refresh: () => void) {
   if (c.error) return h('div', { class: 'card broken' }, h('b', null, c.id), h('p', { class: 'muted' }, `Can't open: ${c.error}`));
-  const open = () => { location.hash = `#/p/${encodeURIComponent(c.id)}`; };
+  const pending = c.gen && c.gen !== 'built';
+  const open = () => { location.hash = pending ? `#/plan/${encodeURIComponent(c.id)}` : `#/p/${encodeURIComponent(c.id)}`; };
   const portrait = c.h > c.w;
   const latest = c.renders[0];
   const img = h('img', { alt: '', loading: 'lazy', src: `/api/p/${encodeURIComponent(c.id)}/thumb.png?w=480&rev=${c.rev}` });
@@ -66,7 +69,8 @@ function card(c: Card, refresh: () => void) {
   return h('div', { class: 'card', tabindex: 0, onclick: open, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') open(); } },
     h('div', { class: `thumb${portrait ? ' portrait' : ''}`, style: `aspect-ratio:${portrait ? '16/9' : `${c.w}/${c.h}`}` }, img,
       c.openNotes ? h('span', { class: 'badge warn', title: 'Open notes for Claude' }, icon('note', 13), String(c.openNotes)) : null,
-      c.style ? h('span', { class: 'badge', title: 'Style' }, KIT_NAMES[c.style] ?? c.style) : null),
+      c.style ? h('span', { class: 'badge', title: 'Style' }, KIT_NAMES[c.style] ?? c.style) : null,
+      pending ? h('span', { class: 'badge gen' }, c.gen === 'planning' ? 'Writing the plan…' : c.gen === 'building' ? 'Building…' : c.gen === 'error' ? 'Needs attention' : 'Plan ready: review it') : null),
     h('div', { class: 'card-body' },
       h('b', { class: 'card-title' }, c.title),
       h('span', { class: 'muted small' }, `${fmtTime(c.seconds, false)} · ${c.w > c.h ? 'Landscape' : c.w < c.h ? 'Vertical' : 'Square'} · ${c.scenes} scene${c.scenes === 1 ? '' : 's'}`),

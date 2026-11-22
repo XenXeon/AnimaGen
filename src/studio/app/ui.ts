@@ -133,7 +133,7 @@ export const fmtAgo = (iso?: string) => {
   if (d < 86400) return `${Math.floor(d / 3600)} h ago`;
   return new Date(iso).toLocaleDateString();
 };
-export const whoName = (who?: string) => (!who ? '' : who.startsWith('human:') ? 'you' : who === 'claude' ? 'Claude' : who === 'init' ? 'new' : who === 'external' ? 'outside edit' : who);
+export const whoName = (who?: string) => (!who ? '' : who.startsWith('human:') ? 'you' : who === 'claude' ? 'Claude' : who === 'animagen-generator' ? 'the generator' : who === 'init' ? 'new' : who === 'external' ? 'outside edit' : who);
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 const timers = new Map<string, number>();

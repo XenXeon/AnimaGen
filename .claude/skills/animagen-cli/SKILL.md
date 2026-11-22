@@ -10,6 +10,7 @@ description: Reference for the AnimaGen CLI - every verb, JSON envelopes, error 
 ## Verbs
 | Verb | Use |
 |---|---|
+| `generate "<idea>" [--brain claude\|local\|noai] [--seconds 60] [--aspect 16x9\|9x16\|1x1] [--palette vivid\|sunset\|clean\|neon] [--no-voice] [--no-captions] [--plan plan.json] [--plan-only] [--offline] [--out dir]` | Idea → finished project: plan (or your own `--plan`), voice, captions, graphics, choreographed scenes. `--plan-only` returns just the plan. |
 | `init projects/<name> --title T --aspect 16x9\|9x16\|1x1 --fps 30` | New project (gated pipeline, default tokens). |
 | `validate` | Schema + id errors with JSON Pointers. |
 | `lint [--rule a,b]` | Findings `{code, severity, category, message, scene, target, frame, path, fix}`; `counts`. |

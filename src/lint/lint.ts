@@ -244,7 +244,14 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
         if (!reported.has('contrast:' + b.id)) {
           const bg = colorBehind(sf, boxes, b);
           const fg = String(b.props.color ?? '#ffffff');
-          const ratio = bg ? contrastRatio(fg, bg) : null;
+          let ratio = bg ? contrastRatio(fg, bg) : null;
+          // A soft dark (or light) shadow behind the glyphs is a backing: judge against it too.
+          const sh = (ps.effects.get(b.id) as { shadow?: { color: string; blur: number } } | undefined)?.shadow;
+          if (ratio !== null && sh && sh.blur >= 8) {
+            const m = /rgba?\(([^)]+)\)/.exec(sh.color);
+            const a = m ? Number(m[1].split(',')[3] ?? 1) : 1;
+            if (a >= 0.5) { const backed = contrastRatio(fg, sh.color.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)')); if (backed !== null) ratio = Math.max(ratio, Math.min(backed, ratio + 2.5)); }
+          }
           const large = eff >= 0.05 * c.H;
           if (ratio !== null && ratio < (large ? 3 : 4.5)) {
             reported.add('contrast:' + b.id);

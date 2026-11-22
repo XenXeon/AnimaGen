@@ -23,6 +23,7 @@ import { facesFor, faceByKey, registerProjectFonts, nodeGlyphText, systemFaces }
 import { exportVideo } from '../render/export.js';
 import { captions } from '../cli/audio.js';
 import type { Project, Scene } from '../schema/types.js';
+import { generateRoutes, GENERATOR } from './generate.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TYPES: Record<string, string> = {
@@ -109,7 +110,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         const rdir = join(dir, 'renders');
         const renders = existsSync(rdir) ? readdirSync(rdir).filter((f) => f.endsWith('.mp4')).map((f) => { const st = statSync(join(rdir, f)); return { name: f, size: st.size, mtime: st.mtimeMs }; }).sort((a, b) => b.mtime - a.mtime) : [];
         const openNotes = p.scenes.reduce((n, s) => n + (s.comments ?? []).filter((c) => c.status === 'open').length, 0);
-        return { id, title: p.meta.title, w: fmt.w, h: fmt.h, fps: p.timebase.fps, seconds: +(frames / p.timebase.fps).toFixed(2), scenes: p.scenes.length, rev: p.meta.rev, updatedAt: p.meta.updatedAt, updatedBy: p.meta.updatedBy, openNotes, renders, style: p.style?.kit };
+        const g = (p.extensions as { generator?: { status?: string; idea?: string } } | undefined)?.generator;
+        return { id, title: p.meta.title, w: fmt.w, h: fmt.h, fps: p.timebase.fps, seconds: +(frames / p.timebase.fps).toFixed(2), scenes: p.scenes.length, rev: p.meta.rev, updatedAt: p.meta.updatedAt, updatedBy: p.meta.updatedBy, openNotes, renders, style: p.style?.kit, gen: g?.status, idea: g?.idea };
       } catch (e) { return { id, error: (e as Error).message }; }
     }).sort((a, b) => String((b as { updatedAt?: string }).updatedAt ?? '').localeCompare(String((a as { updatedAt?: string }).updatedAt ?? '')));
   };
@@ -161,6 +163,14 @@ export async function startStudio(o: StudioOptions): Promise<string> {
     emit(j.project, 'job', j);
   };
 
+  const lastEmit = new Map<string, number>();
+  const progressJob = (j: Job, message: string, frac?: number) => {
+    j.message = message;
+    if (frac !== undefined) { j.done = Math.round(frac * 1000); j.total = 1000; }
+    const now = Date.now();
+    if (now - (lastEmit.get(j.id) ?? 0) > 300) { lastEmit.set(j.id, now); emit(j.project, 'job', j); }
+  };
+
   /** Runs a CLI verb as the human in a child process (keeps the server responsive during slow, synchronous work like TTS). */
   const runCli = (dir: string, args: string[]): Promise<Record<string, unknown>> => new Promise((res) => {
     const cli = join(here, 'cli.mjs');
@@ -172,6 +182,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
       try { res(JSON.parse(out.trim().split('\n').pop() ?? '{}')); } catch { res({ ok: false, error: { message: err.trim() || out.trim() || 'failed' } }); }
     });
   });
+
+  const gen = generateRoutes({ root, human, uniqueId: (b) => uniqueId(b), slug, dirOf, newJob, progress: progressJob, finish, runCli, body });
 
   const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840 };
 
@@ -370,6 +382,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=3600' });
           return res.end(readFileSync(face.file));
         }
+        const gg = await gen.get(path, url);
+        if (gg !== undefined) return send(res, 200, gg);
         const m = /^\/api\/p\/([^/]+)\/(.*)$/.exec(path);
         if (m) {
           const id = decodeURIComponent(m[1]);
@@ -422,6 +436,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         const origin = req.headers.origin;
         if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return send(res, 403, { error: 'cross-origin' });
         if (path === '/api/projects') return send(res, 200, createProject(await body(req)));
+        const gp = await gen.post(path, req);
+        if (gp !== undefined) return send(res, 200, gp);
         const m = /^\/api\/p\/([^/]+)\/([a-z-]+)$/.exec(path);
         if (m) {
           const r = await projectPost(decodeURIComponent(m[1]), m[2], req, url);

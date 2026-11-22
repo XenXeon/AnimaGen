@@ -287,7 +287,8 @@ export function evaluateScene(prep: Prepared, ps: PreparedScene, t: number): Sce
   return {
     sceneId: ps.scene.id,
     local: t,
-    background: typeof bg === 'string' && bg.startsWith('{') ? (tokens.resolve(bg) as string) : bg,
+    background: typeof bg === 'string' && bg.startsWith('{') ? (tokens.resolve(bg) as string)
+      : bg && typeof bg === 'object' ? { ...bg, stops: bg.stops.map(([o, c]) => [o, typeof c === 'string' && c.startsWith('{') ? String(tokens.resolve(c)) : c] as [number, string]) } : bg,
     camera: { x: Number(cam.x), y: Number(cam.y), zoom: Number(cam.zoom), rotation: Number(cam.rotation) },
     nodes: ps.scene.layers.filter((l) => !l.hidden).map(build),
   };

@@ -59,7 +59,10 @@ export function selectedLayer() {
   const s = sceneById(S.sel.sceneId);
   return s ? findLayer(s.layers, S.sel.layerId, `/scenes/${s.id}/layers`) : null;
 }
-export const motionsOf = (scene: Scene, target: string): MotionInstance[] => (scene.motions ?? []).filter((m) => m.target === target);
+/** Motions on a layer, including its inner artwork for generated graphics (outer group = moves, `_art` = idle float). */
+export const motionsOf = (scene: Scene, target: string): MotionInstance[] => (scene.motions ?? []).filter((m) => m.target === target || m.target === `${target}_art`);
+/** A generated graphic's rig: one visible layer whose single child is its artwork. */
+export const isRig = (l: Layer) => l.type === 'group' && l.children?.length === 1 && l.children[0].id === `${l.id}_art`;
 
 /** Optimistic local change so the frame updates instantly; the saved copy arrives via the change event. */
 export function applyLocal(mutate: () => void, parts: Part[] = ['canvas']) {
