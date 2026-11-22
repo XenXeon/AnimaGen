@@ -1,0 +1,441 @@
+// AnimaGen Studio server: the standalone app. Serves the studio page (home +
+// editor), a JSON API for every project under a root folder, live change events,
+// thumbnails, and background jobs (export, voiceover). Every write is the human's
+// and goes through the same rev-checked, validated patch path as the CLI.
+//
+// Single-project mode (`animagen review --project X`) also keeps the original
+// root-level endpoints (/project, /patch, /approve, ...) for that project.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFileSync, existsSync, watch, statSync, readdirSync, mkdirSync, writeFileSync, renameSync, cpSync, type FSWatcher } from 'node:fs';
+import { extname, join, normalize, dirname, resolve, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { userInfo } from 'node:os';
+import { spawn, execFile } from 'node:child_process';
+import { create, load, patchProject, readHistory, save, snapshot, type Loaded } from '../project/store.js';
+import { validateSchema } from '../project/validate.js';
+import { prepare } from '../core/evaluate.js';
+import type { PatchOp } from '../project/idpath.js';
+import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
+import { newProject } from '../project/template.js';
+import { lint } from '../lint/lint.js';
+import { nodeMeasurer, loadAssets, imageSizer, makeRenderer } from '../render/node.js';
+import { facesFor, faceByKey, registerProjectFonts, nodeGlyphText, systemFaces } from '../render/fonts-node.js';
+import { exportVideo } from '../render/export.js';
+import { captions } from '../cli/audio.js';
+import type { Project, Scene } from '../schema/types.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg', '.mp4': 'video/mp4', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2',
+};
+
+function rawBody(req: IncomingMessage, limit = 512 * 1024 * 1024): Promise<Buffer> {
+  return new Promise((res, rej) => {
+    const chunks: Buffer[] = [];
+    let n = 0;
+    req.on('data', (d: Buffer) => { n += d.length; if (n > limit) { rej(new Error('upload too large')); req.destroy(); } else chunks.push(d); });
+    req.on('end', () => res(Buffer.concat(chunks)));
+    req.on('error', rej);
+  });
+}
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const s = (await rawBody(req, 20 * 1024 * 1024)).toString('utf8');
+  return s ? JSON.parse(s) : {};
+}
+function send(res: ServerResponse, code: number, data: unknown, type = 'application/json') {
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(data) : (data as string | Buffer));
+}
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'video';
+
+export interface StudioOptions { root: string; port?: number; legacyDir?: string }
+
+interface Job { id: string; project: string; kind: string; status: 'running' | 'done' | 'error'; done: number; total: number; message: string; result?: unknown; startedAt: number }
+
+export async function startStudio(o: StudioOptions): Promise<string> {
+  const root = resolve(o.root);
+  mkdirSync(root, { recursive: true });
+  const human = `human:${userInfo().username}`;
+  const clients = new Map<string, Set<ServerResponse>>(); // project id -> SSE clients
+  const homeClients = new Set<ServerResponse>();
+  const watchers = new Map<string, FSWatcher>();
+  const lintCache = new Map<string, { rev: number; findings: unknown }>();
+  const thumbCache = new Map<string, Buffer>();
+  const jobs = new Map<string, Job>();
+  /** Per-project redo stack: revs whose content can be restored after an undo. */
+  const redo = new Map<string, { content: number; afterRev: number }[]>();
+
+  const legacyId = o.legacyDir ? basename(resolve(o.legacyDir)) : undefined;
+  const dirOf = (id: string): string => {
+    if (o.legacyDir && id === legacyId) return resolve(o.legacyDir);
+    if (!/^[A-Za-z0-9_.-]+$/.test(id) || id.startsWith('.')) throw new HttpError(400, 'bad project id');
+    const d = join(root, id);
+    if (!existsSync(join(d, 'project.json'))) throw new HttpError(404, `no project "${id}"`);
+    return d;
+  };
+
+  const emit = (id: string, event: string, data: unknown) => {
+    const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const c of clients.get(id) ?? []) c.write(line);
+    for (const c of homeClients) c.write(line);
+  };
+  const ensureWatch = (id: string) => {
+    if (watchers.has(id)) return;
+    let timer: NodeJS.Timeout | null = null;
+    try {
+      const w = watch(join(dirOf(id), 'project.json'), () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => emit(id, 'changed', { id }), 120);
+      });
+      // A project folder deleted or moved outside the app must never take the server down.
+      w.on('error', () => { w.close(); watchers.delete(id); emit(id, 'changed', { id }); });
+      watchers.set(id, w);
+    } catch { /* project vanished */ }
+  };
+
+  const listProjects = () => {
+    const ids = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && existsSync(join(root, d.name, 'project.json'))).map((d) => d.name);
+    if (o.legacyDir && legacyId && !ids.includes(legacyId)) ids.unshift(legacyId);
+    return ids.map((id) => {
+      try {
+        const dir = dirOf(id);
+        const p = load(dir).project;
+        const fmt = p.formats[0];
+        const frames = p.scenes.reduce((n, s) => n + s.durationFrames, 0);
+        const rdir = join(dir, 'renders');
+        const renders = existsSync(rdir) ? readdirSync(rdir).filter((f) => f.endsWith('.mp4')).map((f) => { const st = statSync(join(rdir, f)); return { name: f, size: st.size, mtime: st.mtimeMs }; }).sort((a, b) => b.mtime - a.mtime) : [];
+        const openNotes = p.scenes.reduce((n, s) => n + (s.comments ?? []).filter((c) => c.status === 'open').length, 0);
+        return { id, title: p.meta.title, w: fmt.w, h: fmt.h, fps: p.timebase.fps, seconds: +(frames / p.timebase.fps).toFixed(2), scenes: p.scenes.length, rev: p.meta.rev, updatedAt: p.meta.updatedAt, updatedBy: p.meta.updatedBy, openNotes, renders, style: p.style?.kit };
+      } catch (e) { return { id, error: (e as Error).message }; }
+    }).sort((a, b) => String((b as { updatedAt?: string }).updatedAt ?? '').localeCompare(String((a as { updatedAt?: string }).updatedAt ?? '')));
+  };
+
+  const runLint = async (id: string) => {
+    const l = load(dirOf(id));
+    const c = lintCache.get(id);
+    if (c && c.rev === l.project.meta.rev) return c.findings;
+    const images = await loadAssets(l.project, l.dir).catch(() => new Map());
+    const findings = lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images) });
+    lintCache.set(id, { rev: l.project.meta.rev, findings });
+    return findings;
+  };
+
+  const thumb = async (id: string, f: number | undefined, w: number) => {
+    const l = load(dirOf(id));
+    const key = `${id}|${l.project.meta.rev}|${f ?? 'auto'}|${w}`;
+    const hit = thumbCache.get(key);
+    if (hit) return hit;
+    const r = await makeRenderer(l.project, l.dir, { width: w });
+    // Auto: a moment where the first scene is fully built (70% in).
+    const first = r.prep.scenes[0];
+    const frame = f ?? Math.min(r.prep.total - 1, Math.round(first.start + first.scene.durationFrames * 0.7));
+    r.render(Math.max(0, Math.min(r.prep.total - 1, frame)));
+    const png = r.canvas.toBuffer('image/png') as Buffer;
+    if (thumbCache.size > 200) thumbCache.clear();
+    thumbCache.set(key, png);
+    return png;
+  };
+
+  /** Validated human patch (dry run first so nothing invalid ever hits disk). */
+  const humanPatch = (l: Loaded, ops: PatchOp[], note = 'edited in AnimaGen Studio') => {
+    const trial = patchProject(l, ops, { who: human, changeRequest: note, dryRun: true });
+    const bad = validateSchema(trial.next);
+    if (bad.length) throw new HttpError(422, `edit rejected: ${bad[0].path ?? ''} ${bad[0].message}`.trim());
+    const errs = prepare(trial.next).errors;
+    if (errs.length) throw new HttpError(422, `edit rejected: ${errs[0]}`);
+    return patchProject(l, ops, { who: human, changeRequest: note }).loaded;
+  };
+
+  const newJob = (project: string, kind: string, message: string): Job => {
+    const j: Job = { id: `${kind}-${Date.now().toString(36)}`, project, kind, status: 'running', done: 0, total: 0, message, startedAt: Date.now() };
+    jobs.set(j.id, j);
+    emit(project, 'job', j);
+    return j;
+  };
+  const finish = (j: Job, status: 'done' | 'error', message: string, result?: unknown) => {
+    Object.assign(j, { status, message, result });
+    emit(j.project, 'job', j);
+  };
+
+  /** Runs a CLI verb as the human in a child process (keeps the server responsive during slow, synchronous work like TTS). */
+  const runCli = (dir: string, args: string[]): Promise<Record<string, unknown>> => new Promise((res) => {
+    const cli = join(here, 'cli.mjs');
+    const p = spawn(process.execPath, [cli, ...args, '--project', dir, '--who', human, '--change-request', 'requested in AnimaGen Studio', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('close', () => {
+      try { res(JSON.parse(out.trim().split('\n').pop() ?? '{}')); } catch { res({ ok: false, error: { message: err.trim() || out.trim() || 'failed' } }); }
+    });
+  });
+
+  const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840 };
+
+  async function projectPost(id: string, action: string, req: IncomingMessage, url: URL): Promise<unknown> {
+    const dir = dirOf(id);
+    if (action === 'upload') {
+      // Raw file body; saved under assets/ (images, fonts) or audio/ (sound).
+      const name = basename(url.searchParams.get('name') ?? 'file').replace(/[^A-Za-z0-9_.-]/g, '_');
+      const ext = extname(name).toLowerCase();
+      const sub = ['.wav', '.mp3', '.m4a', '.ogg'].includes(ext) ? 'audio' : 'assets';
+      if (!TYPES[ext]) throw new HttpError(415, `unsupported file type ${ext}`);
+      mkdirSync(join(dir, sub), { recursive: true });
+      let file = name, i = 1;
+      while (existsSync(join(dir, sub, file))) file = name.replace(/(\.[^.]+)?$/, `-${i++}$1`);
+      writeFileSync(join(dir, sub, file), await rawBody(req));
+      return { ok: true, path: `${sub}/${file}` };
+    }
+    const b = await body(req);
+    const l = load(dir);
+    if (b.expectRev !== undefined && b.expectRev !== l.project.meta.rev) throw new HttpError(409, `the project changed (now version ${l.project.meta.rev}); reloaded`);
+    let out: Loaded | undefined;
+    switch (action) {
+      case 'patch': {
+        const before = l.project.meta.rev;
+        out = humanPatch(l, b.ops as PatchOp[]);
+        redo.set(id, []);
+        void before;
+        break;
+      }
+      case 'comment': out = addComment(l, String(b.sceneId), { author: human, text: String(b.text), frame: b.frame as number | undefined, box: b.box as [number, number, number, number] | undefined, at: new Date().toISOString() }).loaded; break;
+      case 'approve': out = approve(l, { stage: String(b.stage), who: human, via: 'review-page', note: b.note as string | undefined }); break;
+      case 'request-changes': out = requestChanges(l, { stage: String(b.stage), who: human, note: String(b.note ?? ''), sceneId: b.sceneId as string | undefined, frame: b.frame as number | undefined }); break;
+      case 'resolve': out = resolveComment(l, String(b.id), human, b.note as string | undefined); break;
+      case 'undo': {
+        const hist = readHistory(dir);
+        const undone = new Set(hist.filter((e) => e.kind === 'undo').map((e) => Number(/undo rev (\d+)/.exec(e.note ?? '')?.[1])));
+        const mineIdx = hist.map((e, i) => [e, i] as const).reverse().find(([e]) => e.kind === 'patch' && e.who === human && !undone.has(e.rev))?.[1];
+        if (mineIdx === undefined) throw new HttpError(409, 'nothing of yours to undo');
+        const mine = hist[mineIdx];
+        const other = hist.slice(mineIdx + 1).find((e) => e.who !== human && e.kind !== 'begin' && e.kind !== 'end');
+        if (other) throw new HttpError(409, `can't undo: ${other.who.startsWith('human:') ? 'someone' : 'Claude'} changed the project after your edit`);
+        const snap = snapshot(dir, mine.rev - 1);
+        if (!snap) throw new HttpError(409, 'no saved version to undo to');
+        out = save(l, snap, human, 'undo', `undo rev ${mine.rev}`);
+        redo.set(id, [...(redo.get(id) ?? []), { content: mine.rev, afterRev: out.project.meta.rev }]);
+        break;
+      }
+      case 'redo': {
+        const stack = redo.get(id) ?? [];
+        const top = stack[stack.length - 1];
+        if (!top || top.afterRev !== l.project.meta.rev) { redo.set(id, []); throw new HttpError(409, 'nothing to redo'); }
+        const snap = snapshot(dir, top.content);
+        if (!snap) throw new HttpError(409, 'that version is gone');
+        out = save(l, snap, human, 'patch', `redo rev ${top.content}`);
+        stack.pop();
+        if (stack.length) stack[stack.length - 1].afterRev = out.project.meta.rev;
+        redo.set(id, stack);
+        break;
+      }
+      case 'style': {
+        const base = b.scene ? `/scenes/${b.scene}/style` : '/style';
+        const has = b.scene ? !!l.project.scenes.find((s) => s.id === b.scene)?.style : !!l.project.style;
+        const ops: PatchOp[] = b.kit ? [{ op: 'add', path: base, value: { kit: String(b.kit), ...(b.params && Object.keys(b.params as object).length ? { params: b.params } : {}) } }] : has ? [{ op: 'remove', path: base }] : [];
+        out = ops.length ? humanPatch(l, ops) : l;
+        break;
+      }
+      case 'captions': {
+        out = captions(l, { maxWords: b.maxWords as number | undefined, position: b.position as 'bottom' | undefined, size: b.size as number | undefined, remove: !!b.remove }, { who: human, changeRequest: 'requested in AnimaGen Studio' }).loaded;
+        break;
+      }
+      case 'voiceover':
+      case 'align': {
+        const j = newJob(id, action, action === 'voiceover' ? 'Generating the voice… (about 2 s per second of speech)' : 'Aligning your recording to the script…');
+        const args = action === 'voiceover'
+          ? ['audio', 'voiceover', ...(b.script ? ['--script', String(b.script)] : []), '--voice', String(b.voice ?? 'af_heart'), '--speed', String(b.speed ?? 1), ...(b.fit ? ['--fit'] : [])]
+          : ['audio', 'align', '--file', join(dir, String(b.file)), ...(b.script ? ['--script', String(b.script)] : []), ...(b.fit ? ['--fit'] : [])];
+        void runCli(dir, args).then((r) => r.ok ? finish(j, 'done', `${action === 'voiceover' ? 'Voice ready' : 'Recording aligned'}: ${r.words ?? 0} words synced.`, r) : finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed')));
+        return { ok: true, job: j };
+      }
+      case 'render': {
+        const quality = b.quality === 'final' ? 'final' : 'draft';
+        if (quality === 'final' && !b.force) {
+          const errs = ((await runLint(id)) as { severity: string; message: string; code: string; frame?: number }[]).filter((f) => f.severity === 'error');
+          if (errs.length) return { ok: false, blocked: errs };
+        }
+        const fmt = l.project.formats[0];
+        const long = RES[String(b.res ?? '1080p')] ?? 1920;
+        const width = fmt.w >= fmt.h ? long : Math.round((long * 9) / 16);
+        const fps = Number(b.fps ?? l.project.timebase.fps);
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+        const out = join(dir, 'renders', `${quality === 'final' ? 'final' : 'preview'}-${b.res ?? '1080p'}-${fps}fps-${stamp}.mp4`);
+        mkdirSync(dirname(out), { recursive: true });
+        const j = newJob(id, 'render', quality === 'final' ? 'Rendering the final video (with motion blur)…' : 'Rendering a quick preview…');
+        let last = 0;
+        exportVideo({ project: l.project, dir, out, quality, width, fps, audio: b.audio !== false, motionBlur: b.motionBlur ?? quality === 'final',
+          onProgress: (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } } })
+          .then((r) => finish(j, 'done', `Saved ${basename(r.file)} (${r.width}×${r.height}, ${r.fps} fps).`, { ...r, url: `/api/p/${id}/files/renders/${basename(r.file)}`, name: basename(r.file) }))
+          .catch((e: Error) => finish(j, 'error', e.message));
+        return { ok: true, job: j };
+      }
+      case 'reveal': {
+        const f = b.file ? join(dir, 'renders', basename(String(b.file))) : dir;
+        if (process.platform === 'win32') execFile('explorer.exe', b.file ? [`/select,${f}`] : [f]);
+        else execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [b.file ? dirname(f) : f]);
+        return { ok: true };
+      }
+      case 'duplicate': {
+        const nid = uniqueId(slug(`${l.project.meta.title} copy`));
+        cpSync(dir, join(root, nid), { recursive: true, filter: (src) => !/[\\/](renders|\.animagen)([\\/]|$)/.test(src.slice(dir.length)) });
+        const p = JSON.parse(readFileSync(join(root, nid, 'project.json'), 'utf8')) as Project;
+        p.id = nid; p.meta = { ...p.meta, title: `${p.meta.title} (copy)`, rev: 1, updatedBy: human, updatedAt: new Date().toISOString() };
+        create(join(root, nid), p);
+        return { ok: true, id: nid };
+      }
+      case 'trash': {
+        if (o.legacyDir && id === legacyId) throw new HttpError(400, 'this project was opened directly; close it first');
+        const tdir = join(root, '.trash');
+        mkdirSync(tdir, { recursive: true });
+        watchers.get(id)?.close(); watchers.delete(id);
+        renameSync(dir, join(tdir, `${id}-${Date.now()}`));
+        return { ok: true, trashed: id, where: tdir };
+      }
+      default: throw new HttpError(404, 'unknown action');
+    }
+    return { ok: true, rev: out.project.meta.rev };
+  }
+
+  const uniqueId = (base: string) => { let id = base, i = 2; while (existsSync(join(root, id))) id = `${base}-${i++}`; return id; };
+
+  /** New project from the home page: blank, from a script (one scene per paragraph), or a copy. */
+  function createProject(b: Record<string, unknown>) {
+    const title = String(b.title ?? '').trim() || 'Untitled video';
+    const id = uniqueId(slug(title));
+    const dir = join(root, id);
+    const p = newProject({ id, title, aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30), mode: 'autopilot' });
+    p.meta.updatedBy = human;
+    const script = String(b.script ?? '').trim();
+    if (b.start === 'script' && script) {
+      const paras = script.split(/\n\s*\n/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40);
+      const wpm = 150;
+      p.story = { storylines: [], beats: paras.map((t, i) => ({ id: `b${String(i + 1).padStart(2, '0')}`, intent: t.slice(0, 80), vo: t })) } as Project['story'];
+      p.scenes = paras.map((t, i): Scene => {
+        const words = t.split(' ').length;
+        const secs = Math.max(2.5, (words / wpm) * 60 + 1.2);
+        const n = String(i + 1).padStart(2, '0');
+        const fmt = p.formats[0];
+        const unit = Math.min(fmt.w, fmt.h);
+        return {
+          id: `s${n}`, name: t.split(' ').slice(0, 4).join(' '), durationFrames: Math.round(secs * p.timebase.fps), background: '{color.bg}', beatIds: [`b${n}`],
+          ...(i > 0 ? { transitionIn: { preset: 'cut.crossfade' } } : {}),
+          storyboard: { keyframes: [] },
+          // Ids are unique across the whole project (scene-suffixed).
+          layers: [{ id: `line${n}`, type: 'text', anchor: 'center', props: { text: t, size: Math.round(unit * (words > 14 ? 0.05 : 0.068)), weight: 650, color: '{color.fg}', font: '{type.family.display}', maxWidth: Math.round(fmt.w * 0.72) } }],
+          motions: [{ id: `m_line${n}_in`, preset: 'enter.perWord', target: `line${n}`, at: 4 }, { id: `m_push${n}`, preset: 'ambient.push', target: 'camera', at: 0, params: { zoomTo: 1.03 } }],
+        } as Scene;
+      });
+    }
+    create(dir, p);
+    for (const d of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, d), { recursive: true });
+    return { ok: true, id };
+  }
+
+  const legacyPaths = new Set(['/project', '/lint', '/events', '/comment', '/approve', '/request-changes', '/resolve', '/patch', '/undo', '/redo']);
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    let path = url.pathname;
+    // Legacy single-project endpoints map onto the opened project.
+    if (legacyId && (legacyPaths.has(path) || path.startsWith('/files/'))) path = `/api/p/${legacyId}${path}`;
+    try {
+      if (req.method === 'GET') {
+        if (path === '/' || path === '/index.html') return send(res, 200, readFileSync(join(here, 'studio.html'), 'utf8'), TYPES['.html']);
+        if (path === '/studio.js') return send(res, 200, readFileSync(join(here, 'studio.js'), 'utf8'), TYPES['.js']);
+        if (path === '/api/config') return send(res, 200, { human, root, openProject: legacyId ?? null });
+        if (path === '/api/projects') return send(res, 200, listProjects());
+        if (path === '/api/events') {
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+          res.write(': hi\n\n');
+          homeClients.add(res);
+          req.on('close', () => homeClients.delete(res));
+          return;
+        }
+        if (path === '/fonts/list') {
+          const fams = new Map<string, number>();
+          for (const f of systemFaces()) fams.set(f.family, (fams.get(f.family) ?? 0) + 1);
+          return send(res, 200, [...fams.entries()].filter(([n]) => n && !/^(Marlett|Webdings|Wingdings.*|Symbol|MT Extra|HoloLens.*|Segoe MDL2.*|Segoe Fluent.*)$/i.test(n)).sort((a, b) => a[0].localeCompare(b[0])).map(([family, faces]) => ({ family, faces })));
+        }
+        if (path === '/fonts/family') {
+          const pid = url.searchParams.get('project');
+          if (pid) { try { const d = dirOf(pid); registerProjectFonts(load(d).project, d); } catch { /* ignore */ } }
+          return send(res, 200, facesFor(url.searchParams.get('name') ?? '').map(({ file: _f, ...info }) => info));
+        }
+        if (path === '/fonts/file') {
+          const face = faceByKey(url.searchParams.get('key') ?? '');
+          if (!face) return send(res, 404, { error: 'unknown font' });
+          res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=3600' });
+          return res.end(readFileSync(face.file));
+        }
+        const m = /^\/api\/p\/([^/]+)\/(.*)$/.exec(path);
+        if (m) {
+          const id = decodeURIComponent(m[1]);
+          const rest = m[2];
+          const dir = dirOf(id);
+          if (rest === 'project') { ensureWatch(id); return send(res, 200, { project: load(dir).project, human, id, jobs: [...jobs.values()].filter((j) => j.project === id && (j.status === 'running' || Date.now() - j.startedAt < 60_000)) }); }
+          if (rest === 'lint') return send(res, 200, await runLint(id));
+          if (rest === 'history') return send(res, 200, readHistory(dir).slice(-Number(url.searchParams.get('last') ?? 50)));
+          if (rest === 'thumb.png') {
+            const f = url.searchParams.get('f');
+            return send(res, 200, await thumb(id, f ? Number(f) : undefined, Math.min(960, Number(url.searchParams.get('w') ?? 480))), 'image/png');
+          }
+          if (rest === 'events') {
+            ensureWatch(id);
+            res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+            res.write(': hi\n\n');
+            if (!clients.has(id)) clients.set(id, new Set());
+            clients.get(id)!.add(res);
+            req.on('close', () => clients.get(id)?.delete(res));
+            return;
+          }
+          if (rest === 'renders') {
+            const rdir = join(dir, 'renders');
+            const list = existsSync(rdir) ? readdirSync(rdir).filter((f) => f.endsWith('.mp4')).map((f) => { const st = statSync(join(rdir, f)); return { name: f, size: st.size, mtime: st.mtimeMs, url: `/api/p/${id}/files/renders/${f}` }; }).sort((a, b) => b.mtime - a.mtime) : [];
+            return send(res, 200, list);
+          }
+          if (rest.startsWith('files/')) {
+            const rel = normalize(decodeURIComponent(rest.slice(6))).replace(/^[/\\]+/, '');
+            const file = join(dir, rel);
+            if (rel.includes('..') || !file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: 'not found' });
+            const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+            const size = statSync(file).size;
+            // Range requests so <video>/<audio> can seek.
+            const range = /bytes=(\d*)-(\d*)/.exec(String(req.headers.range ?? ''));
+            if (range) {
+              const start = range[1] ? Number(range[1]) : 0;
+              const end = range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+              res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 });
+              const { createReadStream } = await import('node:fs');
+              return void createReadStream(file, { start, end }).pipe(res);
+            }
+            res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size, 'cache-control': 'no-store' });
+            return res.end(readFileSync(file));
+          }
+        }
+        return send(res, 404, { error: 'not found' });
+      }
+      if (req.method === 'POST') {
+        // Writes are the human's. Same-origin only.
+        const origin = req.headers.origin;
+        if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return send(res, 403, { error: 'cross-origin' });
+        if (path === '/api/projects') return send(res, 200, createProject(await body(req)));
+        const m = /^\/api\/p\/([^/]+)\/([a-z-]+)$/.exec(path);
+        if (m) {
+          const r = await projectPost(decodeURIComponent(m[1]), m[2], req, url);
+          return send(res, 200, r);
+        }
+        return send(res, 404, { error: 'not found' });
+      }
+      send(res, 405, { error: 'method' });
+    } catch (e) {
+      const err = e as Error & { status?: number; code?: string };
+      const status = err.status ?? (err.code === 'E_STALE_REV' ? 409 : err.code === 'E_LOCKED' ? 423 : 500);
+      if (!res.headersSent) send(res, status, { error: err.message, code: err.code });
+    }
+  });
+  await new Promise<void>((r, rej) => { server.once('error', rej); server.listen(o.port ?? 5180, '127.0.0.1', r); });
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+}

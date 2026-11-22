@@ -9,8 +9,8 @@ mkdirSync('dist', { recursive: true });
 await Promise.all([
   build({ ...node, entryPoints: ['src/cli/main.ts'], outfile: 'dist/cli.mjs' }),
   build({ ...node, entryPoints: ['src/render/render-worker.ts'], outfile: 'dist/render-worker.mjs' }),
-  build({ bundle: true, platform: 'browser', format: 'esm', target: 'es2022', entryPoints: ['src/review/app.ts'], outfile: 'dist/review-app.js', loader: { '.json': 'json' }, logLevel: 'warning' }),
+  build({ bundle: true, platform: 'browser', format: 'esm', target: 'es2022', entryPoints: ['src/studio/app/main.ts'], outfile: 'dist/studio.js', loader: { '.json': 'json' }, logLevel: 'warning' }),
 ]);
-copyFileSync('src/review/review.html', 'dist/review.html');
+copyFileSync('src/studio/studio.html', 'dist/studio.html');
 copyFileSync('src/schema/project.schema.json', 'dist/project.schema.json');
 console.log('built dist/');

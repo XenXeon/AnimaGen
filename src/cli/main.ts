@@ -1,7 +1,8 @@
 // animagen CLI. Every verb accepts --json and returns {ok, verb, rev, ...}.
 // Default project directory is the current directory (or --project <dir>).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { userInfo } from 'node:os';
 import { parseArgs, str, num, type Args } from './args.js';
@@ -62,7 +63,8 @@ Editing (shared with the review GUI)
   comments list [--open] | resolve <id> [--note text]
   tokens list [--filter s] | export [file] | import <file>
   preset list | show <id> | bake <motionId>
-  review [--port 5180]             open the review page (live preview, board, comments, approve)
+  studio [--root projects] [--port 5180] [--open]   the standalone app: home page + editor for every project
+  review [--port 5180] [--open]    open the studio straight on this project
 `;
 
 function ok(verb: string, l: Loaded | null, data: Out): Out { return { ok: true, verb, rev: l?.project.meta.rev, ...data }; }
@@ -113,6 +115,18 @@ async function main(argv: string[]): Promise<Out> {
       create(dir, p);
       for (const d of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, d), { recursive: true });
       return { ok: true, verb, rev: 1, project: join(dir, 'project.json') };
+    }
+    case 'studio': {
+      // The standalone app: home page + editor for every project under --root.
+      const { startStudio } = await import('../studio/server.js');
+      const here = dirname(fileURLToPath(import.meta.url));
+      const root = resolve(str(a, 'root') ?? (existsSync(resolve('projects')) ? 'projects' : join(here, '..', 'projects')));
+      const url = await startStudio({ root, port: num(a, 'port', 5180) });
+      if (a.open) openBrowser(url);
+      if (a.json) process.stdout.write(JSON.stringify({ ok: true, verb, url, root }) + '\n');
+      else process.stdout.write(`AnimaGen Studio: ${url}\nprojects folder: ${root}\n(ctrl+c to stop)\n`);
+      await new Promise(() => {});
+      return {};
     }
     case 'schema': {
       return { ok: true, verb, schema: JSON.parse(readFileSync(new URL('./project.schema.json', import.meta.url), 'utf8')) };
@@ -456,17 +470,24 @@ async function main(argv: string[]): Promise<Out> {
       throw new CliError(`unknown preset subcommand "${sub}"`);
     }
     case 'review': {
-      const { startReview } = await import('../review/server.js');
+      // The studio, opened straight on this project (its folder's siblings show on the home page).
+      const { startStudio } = await import('../studio/server.js');
       const port = num(a, 'port', 5180)!;
-      const url = await startReview(l.dir, port);
+      const url = await startStudio({ root: resolve(l.dir, '..'), port, legacyDir: l.dir });
+      if (a.open) openBrowser(url);
       if (a.json) process.stdout.write(JSON.stringify({ ok: true, verb, url }) + '\n');
-      else process.stdout.write(`review page: ${url}\n(ctrl+c to stop)\n`);
+      else process.stdout.write(`AnimaGen Studio: ${url}\n(ctrl+c to stop)\n`);
       await new Promise(() => {});
       return {};
     }
     default:
       throw new CliError(`unknown verb "${verb}". Run "animagen --help".`);
   }
+}
+
+function openBrowser(url: string) {
+  const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  import('node:child_process').then(({ spawn }) => spawn(cmd[0] as string, cmd[1] as string[], { detached: true, stdio: 'ignore' }).unref());
 }
 
 const argv = process.argv.slice(2);

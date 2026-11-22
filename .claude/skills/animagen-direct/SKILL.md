@@ -5,7 +5,7 @@ description: Direct a new AnimaGen video from a one-sentence idea, a script or a
 
 # Directing a video (gated pipeline)
 
-Taste lives in decisions made **before** animating. Removing the planning stage roughly halves output quality (Code2Video), so never skip to building. Each stage ends with `stage submit <stage>` and a request for the user to approve in the review page. If `pipeline.mode` is `autopilot`, keep going without stopping, but still record every stage.
+Taste lives in decisions made **before** animating. Removing the planning stage roughly halves output quality (Code2Video), so never skip to building. Each stage ends with `stage submit <stage>` and a request for the user to approve in Studio (Claude panel → Checkpoints). If `pipeline.mode` is `autopilot`, keep going without stopping, but still record every stage.
 
 | # | Stage | You produce (in project.json) | Show the user | Then |
 |---|---|---|---|---|

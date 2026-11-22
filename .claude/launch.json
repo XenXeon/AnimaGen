@@ -2,6 +2,17 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "studio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "bin/animagen.mjs",
+        "studio",
+        "--port",
+        "5182"
+      ],
+      "port": 5182
+    },
+    {
       "name": "review-demo",
       "runtimeExecutable": "node",
       "runtimeArgs": [

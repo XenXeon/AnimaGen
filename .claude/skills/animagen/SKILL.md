@@ -1,11 +1,13 @@
 ---
 name: animagen
-description: Make or edit an AnimaGen motion-graphics video (explainer, brand intro, kinetic type, promo) as a JSON project rendered locally to MP4. Use for any request to create, change, review or render a video/animation in this repo, or when the user mentions AnimaGen, a storyboard, a scene, the review page, or "render".
+description: Make or edit an AnimaGen motion-graphics video (explainer, brand intro, kinetic type, promo) as a JSON project rendered locally to MP4. Use for any request to create, change, review or render a video/animation in this repo, or when the user mentions AnimaGen, AnimaGen Studio, a storyboard, a scene, notes, or "render".
 ---
 
 # AnimaGen (read first)
 
-AnimaGen renders a JSON project file (`projects/<name>/project.json`) to MP4 on the CPU. The user edits the same file in the review page; you edit it through the CLI. You are equals on content. **Only the user approves.**
+AnimaGen renders a JSON project file (`projects/<name>/project.json`) to MP4 on the CPU. The user edits the same file in **AnimaGen Studio**, the standalone app (home page, canvas, timeline, inspector). You edit it through the CLI. You are equals on content. **Only the user approves.**
+
+The user's **notes** are comments pinned to a moment, shown in Studio's Claude panel. They are a to-do list for you and change nothing until the user asks you to act ("address my notes"). Then resolve each one with `comments resolve <id> --note "what changed"`.
 
 CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name> --json`. Every verb returns `{ok, rev, ...}` or `{ok:false, error:{code,message}}`.
 
@@ -18,7 +20,7 @@ CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name
 6. `history end --who claude`.
 
 ## Hard rules
-- Never write `/approvals` or set a stage to `approved` (the CLI refuses with `E_HUMAN_ONLY`). Submit with `stage submit <stage>` and ask the user to approve in the review page.
+- Never write `/approvals` or set a stage to `approved` (the CLI refuses with `E_HUMAN_ONLY`). Submit with `stage submit <stage>` and ask the user to approve in Studio (Claude panel → Checkpoints).
 - Approved stages lock paths. If the user asks for a change there, pass `--change-request "<user's words>"`.
 - `render --quality final` only after the user says "go". Use `render --quality draft` freely.
 - Use tokens (`{color.accent}`, `{motion.ease.enter}`, `{motion.spring.heavy}`...) and presets, not raw numbers, unless the user asks for a specific value.
@@ -34,4 +36,8 @@ CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name
 | Token values and sources | `node bin/animagen.mjs tokens list --json` |
 | Presets and their params | `preset list` / `preset show <id>` |
 
-Start the review page for the user with `.\animagen.cmd review --project projects/<name>` (they run it, or use the Browser pane's launch config `review-demo`).
+Open Studio for the user with `.\animagen.cmd studio --open` (all projects) or `.\animagen.cmd review --project projects/<name> --open` (straight into one). The Browser pane has the launch config `studio`, and double-clicking `AnimaGen Studio.cmd` does the same.
+
+When talking to the user, use Studio's names, not engine ids:
+- Presets have friendly names: `enter.trackIn` = "Letters close in", `accent.pop` = "Pop", `ambient.push` = "Slow push-in". The full list is in `src/studio/app/names.ts`.
+- Checkpoints are Brief, Story, Look, Storyboard, Timing, Animation, Review and Final video.

@@ -1,6 +1,6 @@
 ---
 name: animagen-review
-description: Review and polish an AnimaGen project - run lint and the review sheet, write prioritized notes, fix issues via patches, answer the user's review-page comments, and record lessons. Use after building, before submitting a stage, or when the user leaves comments or says something looks off.
+description: Review and polish an AnimaGen project - run lint and the review sheet, write prioritized notes, fix issues via patches, answer the user's notes from AnimaGen Studio, and record lessons. Use after building, before submitting a stage, or when the user leaves notes, asks you to address them, or says something looks off.
 ---
 
 # Reviewing a project
