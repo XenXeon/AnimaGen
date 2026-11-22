@@ -1,0 +1,834 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "voice-demo",
+  "meta": {
+    "title": "Cells — voice demo",
+    "rev": 8,
+    "updatedBy": "claude",
+    "updatedAt": "2026-11-22T07:17:21.407Z"
+  },
+  "timebase": {
+    "fps": 30
+  },
+  "formats": [
+    {
+      "id": "main",
+      "w": 1920,
+      "h": 1080,
+      "safe": "{layout.safe.16x9}"
+    }
+  ],
+  "pipeline": {
+    "mode": "autopilot",
+    "order": [
+      "brief",
+      "story",
+      "look",
+      "storyboard",
+      "animatic",
+      "build",
+      "review",
+      "export"
+    ],
+    "stages": {
+      "brief": {
+        "status": "not_started",
+        "locks": [
+          "/brief/durationTargetSec",
+          "/brief/mandatoryCopy",
+          "/formats"
+        ],
+        "approvals": []
+      },
+      "story": {
+        "status": "not_started",
+        "locks": [
+          "/story/chosen",
+          "/story/beats"
+        ],
+        "approvals": []
+      },
+      "look": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "storyboard": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/storyboard"
+        ],
+        "approvals": []
+      },
+      "animatic": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/durationFrames"
+        ],
+        "approvals": []
+      },
+      "build": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "review": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "export": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      }
+    }
+  },
+  "brief": {
+    "wpm": 150,
+    "voice": "tts",
+    "tone": [],
+    "mandatoryCopy": [],
+    "references": [],
+    "openQuestions": []
+  },
+  "story": {
+    "storylines": [],
+    "beats": [
+      {
+        "id": "b01",
+        "role": "hook",
+        "intent": "The viewer is surprised by the scale of the number.",
+        "vo": "Your body contains about thirty seven trillion cells."
+      },
+      {
+        "id": "b02",
+        "role": "reveal",
+        "intent": "The viewer pictures each cell as a working factory.",
+        "vo": "Every single one of them is a tiny factory."
+      },
+      {
+        "id": "b03",
+        "role": "end",
+        "intent": "The viewer feels the quiet wonder of it.",
+        "vo": "And most of the time, you never notice."
+      }
+    ]
+  },
+  "lookframes": [],
+  "scenes": [
+    {
+      "id": "s01",
+      "beatIds": [
+        "b01"
+      ],
+      "durationFrames": 108,
+      "background": {
+        "gradient": "radial",
+        "stops": [
+          [
+            0,
+            "#101a2e"
+          ],
+          [
+            1,
+            "#07090f"
+          ]
+        ]
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k1",
+            "frame": 60,
+            "title": "The number",
+            "reads": "37 trillion"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "membrane",
+          "type": "ellipse",
+          "anchor": "center",
+          "role": "atmosphere",
+          "props": {
+            "w": 900,
+            "h": 900,
+            "fill": "none",
+            "stroke": "#1f3b5c",
+            "strokeWidth": 3,
+            "opacity": 0.6
+          }
+        },
+        {
+          "id": "num",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "y": -60,
+            "text": "37 trillion",
+            "size": 150,
+            "weight": 700,
+            "color": "#7fd1ff"
+          },
+          "effects": {
+            "glow": {
+              "color": "#3aa0ff",
+              "blur": 30,
+              "opacity": 0.5
+            }
+          }
+        },
+        {
+          "id": "cell1",
+          "type": "ellipse",
+          "anchor": "B5",
+          "props": {
+            "w": 70,
+            "h": 70,
+            "fill": "none",
+            "stroke": "#7fd1ff",
+            "strokeWidth": 5
+          }
+        },
+        {
+          "id": "cell2",
+          "type": "ellipse",
+          "anchor": "E5",
+          "props": {
+            "w": 90,
+            "h": 90,
+            "fill": "none",
+            "stroke": "#7fd1ff",
+            "strokeWidth": 5
+          }
+        },
+        {
+          "id": "cap_s01_1",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "Your body contains about",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        },
+        {
+          "id": "cap_s01_2",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "thirty seven trillion cells.",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_num",
+          "preset": "enter.scaleSettle",
+          "target": "num",
+          "at": {
+            "cue": "word:thirty",
+            "offset": -4
+          },
+          "params": {
+            "spring": "{motion.spring.premium}",
+            "fromScale": 0.6
+          }
+        },
+        {
+          "id": "m_c1",
+          "preset": "enter.popIn",
+          "target": "cell1",
+          "at": {
+            "cue": "word:cells",
+            "offset": -2
+          }
+        },
+        {
+          "id": "m_c2",
+          "preset": "enter.popIn",
+          "target": "cell2",
+          "at": {
+            "cue": "m_c1",
+            "offset": 4
+          }
+        },
+        {
+          "id": "m_push",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.05
+          }
+        },
+        {
+          "id": "m_cap_s01_1_in",
+          "preset": "text.speak",
+          "target": "cap_s01_1",
+          "at": 0,
+          "params": {
+            "fromWord": 0
+          }
+        },
+        {
+          "id": "m_cap_s01_1_out",
+          "preset": "exit.default",
+          "target": "cap_s01_1",
+          "at": 38,
+          "params": {
+            "dur": 4,
+            "toScale": 1
+          }
+        },
+        {
+          "id": "m_cap_s01_2_in",
+          "preset": "text.speak",
+          "target": "cap_s01_2",
+          "at": 0,
+          "params": {
+            "fromWord": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "beatIds": [
+        "b02"
+      ],
+      "durationFrames": 84,
+      "background": "#0a0d14",
+      "transitionIn": {
+        "preset": "cut.zoomThrough"
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k2",
+            "frame": 50,
+            "title": "Factory",
+            "reads": "a tiny factory"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "fac",
+          "type": "rect",
+          "anchor": "center",
+          "props": {
+            "y": -80,
+            "w": 260,
+            "h": 160,
+            "radius": 18,
+            "fill": "#16202f",
+            "stroke": "#7fd1ff",
+            "strokeWidth": 4
+          }
+        },
+        {
+          "id": "gear",
+          "type": "ellipse",
+          "anchor": "center",
+          "props": {
+            "y": -80,
+            "w": 60,
+            "h": 60,
+            "fill": "none",
+            "stroke": "#ffcf5a",
+            "strokeWidth": 8
+          }
+        },
+        {
+          "id": "cap_s02_3",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "Every single one",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        },
+        {
+          "id": "cap_s02_4",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "of them is",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        },
+        {
+          "id": "cap_s02_5",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "a tiny factory.",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_fac",
+          "preset": "enter.drop",
+          "target": "fac",
+          "at": {
+            "cue": "word:factory",
+            "offset": -8
+          }
+        },
+        {
+          "id": "m_gear",
+          "preset": "accent.wiggle",
+          "target": "gear",
+          "at": {
+            "cue": "m_fac.end",
+            "offset": -6
+          },
+          "params": {
+            "degrees": 25
+          }
+        },
+        {
+          "id": "m_push2",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.04
+          }
+        },
+        {
+          "id": "m_cap_s02_3_in",
+          "preset": "text.speak",
+          "target": "cap_s02_3",
+          "at": 0,
+          "params": {
+            "fromWord": 8
+          }
+        },
+        {
+          "id": "m_cap_s02_3_out",
+          "preset": "exit.default",
+          "target": "cap_s02_3",
+          "at": 27,
+          "params": {
+            "dur": 2,
+            "toScale": 1
+          }
+        },
+        {
+          "id": "m_cap_s02_4_in",
+          "preset": "text.speak",
+          "target": "cap_s02_4",
+          "at": 0,
+          "params": {
+            "fromWord": 11
+          }
+        },
+        {
+          "id": "m_cap_s02_4_out",
+          "preset": "exit.default",
+          "target": "cap_s02_4",
+          "at": 42,
+          "params": {
+            "dur": 3,
+            "toScale": 1
+          }
+        },
+        {
+          "id": "m_cap_s02_5_in",
+          "preset": "text.speak",
+          "target": "cap_s02_5",
+          "at": 0,
+          "params": {
+            "fromWord": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "beatIds": [
+        "b03"
+      ],
+      "durationFrames": 140,
+      "background": "#07090f",
+      "transitionIn": {
+        "preset": "cut.crossfade"
+      },
+      "storyboard": {
+        "keyframes": [
+          {
+            "id": "k3",
+            "frame": 60,
+            "title": "Wonder",
+            "reads": "you never notice"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "end",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "y": -40,
+            "text": "You never notice.",
+            "size": 96,
+            "weight": 650,
+            "color": "#f4f1ea"
+          }
+        },
+        {
+          "id": "cap_s03_6",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "And most of the time,",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        },
+        {
+          "id": "cap_s03_7",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 389,
+            "text": "you never notice.",
+            "size": 48,
+            "weight": 650,
+            "color": "{color.fg}",
+            "font": "{type.family.body}",
+            "maxWidth": 1536
+          },
+          "effects": {
+            "shadow": {
+              "color": "rgba(0,0,0,0.65)",
+              "blur": 14,
+              "y": 2
+            }
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_end",
+          "preset": "text.speak",
+          "target": "end",
+          "at": 0
+        },
+        {
+          "id": "m_push3",
+          "preset": "ambient.push",
+          "target": "camera",
+          "at": 0,
+          "params": {
+            "zoomTo": 1.03
+          }
+        },
+        {
+          "id": "m_cap_s03_6_in",
+          "preset": "text.speak",
+          "target": "cap_s03_6",
+          "at": 0,
+          "params": {
+            "fromWord": 17
+          }
+        },
+        {
+          "id": "m_cap_s03_6_out",
+          "preset": "exit.default",
+          "target": "cap_s03_6",
+          "at": 38,
+          "params": {
+            "dur": 4,
+            "toScale": 1
+          }
+        },
+        {
+          "id": "m_cap_s03_7_in",
+          "preset": "text.speak",
+          "target": "cap_s03_7",
+          "at": 0,
+          "params": {
+            "fromWord": 22
+          }
+        },
+        {
+          "id": "m_cap_s03_7_out",
+          "preset": "exit.default",
+          "target": "cap_s03_7",
+          "at": 89,
+          "params": {
+            "dur": 4,
+            "toScale": 1
+          }
+        }
+      ]
+    }
+  ],
+  "assets": {
+    "vo": {
+      "path": "audio/vo.wav",
+      "kind": "audio"
+    }
+  },
+  "cues": {
+    "markers": [],
+    "words": [
+      {
+        "text": "Your",
+        "f0": 9,
+        "f1": 13.2,
+        "p": 0.86
+      },
+      {
+        "text": "body",
+        "f0": 13.2,
+        "f1": 21.6,
+        "p": 1
+      },
+      {
+        "text": "contains",
+        "f0": 21.6,
+        "f1": 36,
+        "p": 1
+      },
+      {
+        "text": "about",
+        "f0": 36,
+        "f1": 43.8,
+        "p": 1
+      },
+      {
+        "text": "thirty",
+        "f0": 43.8,
+        "f1": 54.9,
+        "p": 0.98
+      },
+      {
+        "text": "seven",
+        "f0": 54.9,
+        "f1": 66,
+        "p": 0.98
+      },
+      {
+        "text": "trillion",
+        "f0": 66,
+        "f1": 80.4,
+        "p": 0.99
+      },
+      {
+        "text": "cells.",
+        "f0": 80.4,
+        "f1": 95.4,
+        "p": 1
+      },
+      {
+        "text": "Every",
+        "f0": 114,
+        "f1": 121.8,
+        "p": 1
+      },
+      {
+        "text": "single",
+        "f0": 121.8,
+        "f1": 132.6,
+        "p": 1
+      },
+      {
+        "text": "one",
+        "f0": 132.6,
+        "f1": 139.2,
+        "p": 1
+      },
+      {
+        "text": "of",
+        "f0": 139.2,
+        "f1": 142.2,
+        "p": 1
+      },
+      {
+        "text": "them",
+        "f0": 142.2,
+        "f1": 147.6,
+        "p": 1
+      },
+      {
+        "text": "is",
+        "f0": 147.6,
+        "f1": 154.8,
+        "p": 1
+      },
+      {
+        "text": "a",
+        "f0": 154.8,
+        "f1": 158.4,
+        "p": 1
+      },
+      {
+        "text": "tiny",
+        "f0": 158.4,
+        "f1": 168.6,
+        "p": 1
+      },
+      {
+        "text": "factory.",
+        "f0": 168.6,
+        "f1": 181.8,
+        "p": 0.99
+      },
+      {
+        "text": "And",
+        "f0": 198,
+        "f1": 204.6,
+        "p": 0.99
+      },
+      {
+        "text": "most",
+        "f0": 204.6,
+        "f1": 211.2,
+        "p": 0.99
+      },
+      {
+        "text": "of",
+        "f0": 211.2,
+        "f1": 216,
+        "p": 1
+      },
+      {
+        "text": "the",
+        "f0": 216,
+        "f1": 218.4,
+        "p": 1
+      },
+      {
+        "text": "time,",
+        "f0": 218.4,
+        "f1": 227.4,
+        "p": 1
+      },
+      {
+        "text": "you",
+        "f0": 235.8,
+        "f1": 240.6,
+        "p": 1
+      },
+      {
+        "text": "never",
+        "f0": 240.6,
+        "f1": 246.6,
+        "p": 1
+      },
+      {
+        "text": "notice.",
+        "f0": 246.6,
+        "f1": 256.8,
+        "p": 1
+      }
+    ]
+  },
+  "audio": {
+    "tracks": [
+      {
+        "id": "vo",
+        "path": "audio/vo.wav",
+        "startFrame": 9
+      }
+    ]
+  },
+  "tokens": {},
+  "presets": {},
+  "review": {
+    "banned": [
+      "fade-slide-up-everywhere",
+      "everything-centred"
+    ],
+    "styleLifts": []
+  },
+  "approvals": [],
+  "extensions": {}
+}

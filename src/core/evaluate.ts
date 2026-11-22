@@ -1,6 +1,7 @@
 // The evaluator: frame N is a pure function of (project, N). No wall-clock,
 // no unseeded randomness. Output is a resolved display list the renderer draws.
 import type { CueRef, EaseSpec, Format, Keyframe, Layer, MotionInstance, Project, Scene } from '../schema/types.js';
+import { findWord } from './words.js';
 import { resolveEase } from './easing.js';
 import { isColorString, lerpColor } from './color.js';
 import { PRESETS, presetParams, TRANSITIONS, type Channel, type Expansion, type TextReveal } from './presets.js';
@@ -131,6 +132,12 @@ export function resolveCue(prep: Prepared, ps: PreparedScene, at: CueRef, seen =
   if (cue === 'scene.end') return ps.scene.durationFrames + off;
   const marker = prep.project.cues?.markers?.find((m) => m.id === cue);
   if (marker) return marker.frame - ps.start + off;
+  const word = /^word:(.+?)(\.end)?$/.exec(cue);
+  if (word) {
+    const w = findWord(prep.project.cues?.words ?? [], word[1]);
+    if (!w) throw new Error(`cue "${cue}": no such word in cues.words`);
+    return Math.round((word[2] ? w.f1 : w.f0) - ps.start) + off;
+  }
   const beat = /^beat:(\d+(?:\.\d+)?)$/.exec(cue);
   if (beat) {
     const bpm = prep.project.story?.bpm;
@@ -172,6 +179,7 @@ export function expandMotion(prep: Prepared, ps: PreparedScene, m: MotionInstanc
   const start = resolveCue(prep, ps, m.at, seen);
   const exp = p.expand({
     start, fps: prep.fps, tokens: prep.tokens, base, targetType: isCam ? 'camera' : target!.layer.type, sceneFrames: ps.scene.durationFrames,
+    sceneStart: ps.start, words: prep.project.cues?.words ?? [],
     params: presetParams(p, m, prep.project.presets),
     units: target?.layer.type === 'text' ? unitCounts(prep, base) : undefined,
   });

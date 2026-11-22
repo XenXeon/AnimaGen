@@ -159,6 +159,8 @@ export interface Story {
 
 export interface Format { id: Id; w: number; h: number; safe?: TokenRef }
 
+export interface Word { text: string; f0: number; f1: number; p?: number }
+
 export interface Project {
   schemaVersion: string;
   id: Id;
@@ -175,7 +177,13 @@ export interface Project {
   lookframes?: { id: Id; sceneId: Id; frame: number; note?: string }[];
   scenes: Scene[];
   assets?: Record<Id, { path: string; sha256?: string; kind?: 'image' | 'audio' | 'font' }>;
-  cues?: { markers?: { id: Id; frame: number; label?: string }[] };
+  cues?: {
+    markers?: { id: Id; frame: number; label?: string }[];
+    /** Spoken words with global frame times (from `audio voiceover|align`). Cue as "word:N", "word:N.end" or "word:text". */
+    words?: Word[];
+    /** Mouth shapes (Rhubarb A-H, X) with global frame times. */
+    visemes?: { f0: number; f1: number; v: string }[];
+  };
   audio?: { tracks: { id: Id; path: string; gainDb?: number; startFrame?: number }[]; target?: { lufs: number; truePeakDb: number } };
   tokens?: Record<string, unknown> & { $extends?: string };
   presets?: Record<string, { params?: Record<string, { default?: unknown }> }>;

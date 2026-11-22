@@ -179,7 +179,12 @@
       }
     },
     "assets": { "type": "object", "additionalProperties": { "type": "object", "required": ["path"], "properties": { "path": { "type": "string" }, "sha256": { "type": "string" }, "kind": { "enum": ["image", "audio", "font"] } } } },
-    "cues": { "type": "object", "properties": { "markers": { "type": "array", "items": { "type": "object", "required": ["id", "frame"], "properties": { "id": { "type": "string" }, "frame": { "$ref": "#/definitions/frame" }, "label": { "type": "string" } } } } } },
+    "cues": { "type": "object", "additionalProperties": false, "properties": {
+      "markers": { "type": "array", "items": { "type": "object", "required": ["id", "frame"], "properties": { "id": { "type": "string" }, "frame": { "$ref": "#/definitions/frame" }, "label": { "type": "string" } } } },
+      "words": { "type": "array", "items": { "type": "object", "required": ["text", "f0", "f1"], "additionalProperties": false,
+        "properties": { "text": { "type": "string" }, "f0": { "type": "number", "minimum": 0 }, "f1": { "type": "number", "minimum": 0 }, "p": { "type": "number" } } } },
+      "visemes": { "type": "array", "items": { "type": "object", "required": ["f0", "f1", "v"], "properties": { "f0": { "type": "number" }, "f1": { "type": "number" }, "v": { "type": "string" } } } }
+    } },
     "audio": { "type": "object", "properties": {
       "tracks": { "type": "array", "items": { "type": "object", "required": ["id", "path"], "properties": { "id": { "type": "string" }, "path": { "type": "string" }, "gainDb": { "type": "number" }, "startFrame": { "$ref": "#/definitions/frame" } } } },
       "target": { "type": "object" } } },

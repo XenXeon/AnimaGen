@@ -65,12 +65,13 @@ export function motionPx(prep: Prepared, t0: number, t1: number, scale: number, 
         const lt0 = t0 - prep.scenes.find((s) => s.scene.id === b.current.sceneId)!.start;
         const lt1 = lt0 + (t1 - t0);
         // Only real units: the last one starts at end - dur.
-        const units = spec.stagger > 0 ? Math.round((spec.end - spec.start - spec.dur) / spec.stagger) + 1 : 1;
-        for (let i = 0; i < Math.min(units, 200); i++) {
-          const u0 = Math.max(0, Math.min(1, (lt0 - spec.start - i * spec.stagger) / Math.max(1, spec.dur)));
-          const u1 = Math.max(0, Math.min(1, (lt1 - spec.start - i * spec.stagger) / Math.max(1, spec.dur)));
+        const units = spec.starts?.length ?? (spec.stagger > 0 ? Math.round((spec.end - spec.start - spec.dur) / spec.stagger) + 1 : 1);
+        for (let i = 0; i < Math.min(units, 400); i++) {
+          const s0 = spec.starts?.[i] ?? spec.start + i * spec.stagger;
+          if (s0 > lt1) { if (!spec.starts) break; continue; }
+          const u0 = Math.max(0, Math.min(1, (lt0 - s0) / Math.max(1, spec.dur)));
+          const u1 = Math.max(0, Math.min(1, (lt1 - s0) / Math.max(1, spec.dur)));
           px = Math.max(px, Math.abs(fn(u1) - fn(u0)) * travel * scale * Number(n.props.scale ?? 1));
-          if (spec.start + i * spec.stagger > lt1) break;
         }
       }
       if (n.children) walk(n.children);

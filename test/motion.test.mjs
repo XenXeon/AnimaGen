@@ -79,4 +79,32 @@ test('characters missing from the font fall back to canvas text and are reported
   assert.equal(s.files.length, 1);
 });
 
+test('voice sync: word cues, text.speak reveals each word on time, phrase-based captions', () => {
+  const words = 'Every single one of them is a tiny factory. And you never notice.'.split(' ')
+    .map((text, i) => ({ text, f0: 5 + i * 6, f1: 5 + i * 6 + 5 }));
+  patch([
+    { op: 'add', path: '/cues/words', value: words },
+    { op: 'replace', path: '/scenes/s01/layers/txt/props/text', value: 'a tiny factory.' },
+    { op: 'add', path: '/scenes/s01/motions/-', value: { id: 'speak', preset: 'text.speak', target: 'txt', at: 0 } },
+    { op: 'add', path: '/scenes/s01/motions/-', value: { id: 'cueTest', preset: 'accent.wiggle', target: 'icon', at: { cue: 'word:factory' } } },
+  ]);
+  assert.equal(ag(['validate']).valid, true);
+  // "factory." is word 8 -> f0 = 53; wiggle starts there.
+  const before = ag(['inspect', '--frame', '52']).layers.find((l) => l.id === 'icon').props.rotation;
+  const during = ag(['inspect', '--frame', '57']).layers.find((l) => l.id === 'icon').props.rotation;
+  assert.equal(before, 0);
+  assert.notEqual(during, 0);
+  const cap = ag(['captions']);
+  assert.ok(cap.groups >= 3);
+  const p = JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8'));
+  const caps = p.scenes.flatMap((s) => s.layers).filter((l) => l.id.startsWith('cap_')).map((l) => l.props.text);
+  assert.ok(caps.every((t) => t.split(' ').length <= 5), `balanced captions: ${JSON.stringify(caps)}`);
+  assert.ok(caps.some((t) => t.endsWith('factory.')), 'phrases end at punctuation');
+  const lint = ag(['lint']);
+  assert.equal(lint.counts.error, 0);
+  ag(['captions', '--remove']);
+  const p2 = JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8'));
+  assert.ok(!p2.scenes.some((s) => s.layers.some((l) => l.id.startsWith('cap_'))), 'captions --remove cleans up');
+});
+
 test('cleanup', () => rmSync(dir, { recursive: true, force: true }));

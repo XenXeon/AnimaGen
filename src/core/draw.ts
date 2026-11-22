@@ -113,7 +113,8 @@ function drawText(ctx: Ctx, n: Node, o: DrawOpts) {
     : spec.unit === 'word' ? lay.words : lay.letters;
   setLS(spec.unit === 'letter' ? 0 : lay.letterSpacing);
   units.forEach((u, i) => {
-    const raw = (t - spec.start - i * spec.stagger) / Math.max(1, spec.dur);
+    const s0 = spec.starts?.[i] ?? spec.start + i * spec.stagger;
+    const raw = (t - s0) / Math.max(1, spec.dur);
     const e = ease(Math.max(0, Math.min(1, raw)));
     const k = spec.mode === 'in' ? 1 - e : e; // 1 = fully in the "from" state
     const line = lay.lines[u.line];

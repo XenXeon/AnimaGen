@@ -68,10 +68,22 @@ function pipelineRules(c: Ctx) {
   const wpm = Number(c.prep.tokens.resolve(p.brief?.wpm ?? '{pace.wpm}'));
   for (const s of p.scenes) {
     for (const k of s.storyboard?.keyframes ?? []) if (!k.reads?.trim()) add(c, { code: 'beat-intent', severity: 'warn', category: 'pipeline', message: `storyboard keyframe ${k.id} has no "reads"`, scene: s.id, path: `/scenes/${s.id}/storyboard/keyframes/${k.id}` }, s);
+    if (p.cues?.words?.length) continue; // real word timings: checked by vo-cut below
     const words = (s.beatIds ?? []).map((id) => p.story?.beats?.find((b) => b.id === id)?.vo ?? '').join(' ').split(/\s+/).filter(Boolean).length;
     const need = (words / wpm) * 60, have = s.durationFrames / c.prep.fps;
     if (words && need > have) add(c, { code: 'vo-overrun', severity: 'warn', category: 'timing', scene: s.id, message: `scene ${s.id}: ${words} VO words need ~${need.toFixed(1)}s at ${wpm} wpm but the scene is ${have.toFixed(1)}s`, path: `/scenes/${s.id}/durationFrames`, fix: `durationFrames >= ${Math.ceil(need * c.prep.fps)}` }, s);
   }
+  // With real word timings: a cut in the middle of a spoken word feels like a stumble.
+  const words = p.cues?.words ?? [];
+  for (const ps of c.prep.scenes.slice(1)) {
+    const cut = ps.start;
+    const w = words.find((x) => x.f0 < cut - 1 && x.f1 > cut + 1);
+    if (w) add(c, { code: 'vo-cut', severity: 'warn', category: 'timing', scene: ps.scene.id, frame: cut, path: `/scenes/${c.prep.scenes[ps.index - 1].scene.id}/durationFrames`,
+      message: `the cut into ${ps.scene.id} (f${cut}) lands inside the spoken word "${w.text}" (f${w.f0.toFixed(0)}-${w.f1.toFixed(0)})`, fix: `Move the cut to a pause, e.g. after f${Math.ceil(w.f1)} (audio voiceover --fit does this).` }, ps.scene);
+  }
+  const end = c.prep.total;
+  const late = words.filter((x) => x.f1 > end);
+  if (late.length) add(c, { code: 'vo-overrun', severity: 'warn', category: 'timing', message: `${late.length} spoken word(s) run past the end of the video (last ends f${late[late.length - 1].f1.toFixed(0)}, video ends f${end})`, fix: 'Lengthen the last scene.' });
 }
 
 // ---- motion rules (from expansions) -----------------------------------------
@@ -90,8 +102,8 @@ function motionRules(c: Ctx, ps: PreparedScene) {
     for (const e of exp.eases) {
       const r = resolveEase(e.ease, tokens);
       const prop = e.prop.split('.')[0];
-      // Style consistency is about spatial eases; fades and ambient drift don't count.
-      if (e.dir !== 'ambient' && !EFFECT_PROPS.has(prop)) labels.add(r.label);
+      // Style consistency is about spatial eases; fades, ambient drift and the caption track don't count.
+      if (e.dir !== 'ambient' && !EFFECT_PROPS.has(prop) && target?.role !== 'caption') labels.add(r.label);
       if (r.kind === 'linear' && !ambient && (SPATIAL.has(prop) || e.prop.startsWith('reveal'))) {
         add(c, { code: 'linear-spatial', severity: 'error', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: linear ease on ${e.prop} reads mechanical`, fix: 'Use {motion.ease.enter} for arrivals, {motion.ease.move} for moves, or tag role "ambient".' }, s);
       }
@@ -173,7 +185,8 @@ function motionRules(c: Ctx, ps: PreparedScene) {
  *  ambient push doesn't count as "change" for holds; layer geometry is taken
  *  in layer space (pre-camera) for the same reason. */
 function signature(sf: ReturnType<typeof evaluateScene>): string {
-  const walk = (ns: typeof sf.nodes): unknown[] => ns.map((n) => [n.id, Object.values(n.props).map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)), n.reveal ? Math.max(0, Math.min(1, (n.reveal.t - n.reveal.spec.start) / Math.max(1, n.reveal.spec.end - n.reveal.spec.start))) : 0, n.children ? walk(n.children) : 0]);
+  // Captions are an overlay track; their comings and goings don't make a scene "alive".
+  const walk = (ns: typeof sf.nodes): unknown[] => ns.filter((n) => n.layer.role !== 'caption').map((n) => [n.id, Object.values(n.props).map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)), n.reveal ? Math.max(0, Math.min(1, (n.reveal.t - n.reveal.spec.start) / Math.max(1, n.reveal.spec.end - n.reveal.spec.start))) : 0, n.children ? walk(n.children) : 0]);
   return JSON.stringify(walk(sf.nodes));
 }
 
@@ -212,7 +225,8 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
       if (b.type !== 'text') continue;
       const node = findNode(sf.nodes, b.id);
       const rv = node?.reveal;
-      const done = !rv || (rv.spec.mode === 'in' ? t >= rv.spec.end : t < rv.spec.start);
+      // Voice-synced text (explicit word starts) is read as it's spoken: readable from the first word.
+      const done = !rv || (rv.spec.mode === 'in' ? (rv.spec.starts ? t >= rv.spec.start : t >= rv.spec.end) : t < rv.spec.start);
       if (b.opacity >= 0.9 && done) {
         const list = readable.get(b.id) ?? [];
         list.push(t);
@@ -241,7 +255,7 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
       }
     }
     if (sampleOverlap.has(t)) {
-      const vis = boxes.filter((b) => b.opacity > 0.3 && (b.type === 'text' || b.type === 'image'));
+      const vis = boxes.filter((b) => b.opacity > 0.3 && shown(b) && (b.type === 'text' || b.type === 'image'));
       for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
         const a = vis[i], b = vis[j];
         if (a.type !== 'text' && b.type !== 'text') continue;
@@ -269,8 +283,9 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
     let best = 0, run = 0;
     for (let i = 0; i < frames.length; i++) { run = i && frames[i] === frames[i - 1] + 1 ? run + 1 : 1; best = Math.max(best, run); }
     const continues = isLast ? false : frames.includes(s.durationFrames - 1);
-    const need = words <= 2 ? Math.round(0.4 * fps) : Math.round(0.75 * (base + per * words));
-    if (best < need && !continues) add(c, { code: 'line-unread', severity: 'warn', category: 'timing', scene: s.id, target: id, path: `/scenes/${s.id}/layers/${id}`, message: `${id} (${words} words) is readable for ${(best / fps).toFixed(2)}s; needs ~${(need / fps).toFixed(2)}s`, fix: 'Hold longer before it exits, or cut words.' }, s);
+    // Captions are heard while read: they can only stay as long as their words are spoken, so flag flashes only.
+    const need = node?.role === 'caption' ? Math.round(0.4 * fps) : words <= 2 ? Math.round(0.4 * fps) : Math.round(0.75 * (base + per * words));
+    if (best < need && !continues) add(c, { code: 'line-unread', severity: 'warn', category: 'timing', scene: s.id, target: id, path: `/scenes/${s.id}/layers/${id}`, message: `${id} (${words} words) is readable for ${(best / fps).toFixed(2)}s; needs ~${(need / fps).toFixed(2)}s`, fix: node?.role === 'caption' ? 'Merge this caption with its neighbour (captions --max-words 5).' : 'Hold longer before it exits, or cut words.' }, s);
     if (node && words > Number(tokens.get('type.titleMaxWords')) && node.role !== 'body') {
       const longest = Math.max(...String(node.props.text).split('\n').map((l) => l.split(/\s+/).filter(Boolean).length));
       if (longest > 6) add(c, { code: 'title-length', severity: 'info', category: 'layout', scene: s.id, target: id, message: `${id}: a line has ${longest} words (titles read best at 6 or fewer)` }, s);
@@ -339,7 +354,7 @@ function lookRules(c: Ctx) {
     if (ups.length >= 3) add(c, { code: 'banned-default', severity: 'info', category: 'look', message: `fade-and-slide-up used ${ups.length} times (${ups.slice(0, 4).join(', ')}): reads as a generated default` });
   }
   if (banned.has('everything-centred') && !lifted.has('everything-centred')) {
-    const texts = p.scenes.flatMap((s) => s.layers.filter((l) => l.type === 'text'));
+    const texts = p.scenes.flatMap((s) => s.layers.filter((l) => l.type === 'text' && l.role !== 'caption'));
     if (texts.length >= 4 && texts.every((l) => (l.anchor ?? 'center') === 'center' || l.anchor === 'C3' || l.anchor === 'D3' || l.anchor === 'C4' || l.anchor === 'D4')) {
       add(c, { code: 'banned-default', severity: 'info', category: 'look', message: 'every text block is centred; vary composition with the anchor grid' });
     }

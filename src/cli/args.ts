@@ -1,7 +1,7 @@
 // Tiny argv parser: positionals plus --key value / --key=value / --flag.
 export interface Args { _: string[]; [k: string]: string | boolean | string[] }
 
-const BOOL = new Set(['json', 'force', 'dry-run', 'open', 'help', 'no-audio', 'labels', 'all']);
+const BOOL = new Set(['json', 'force', 'dry-run', 'open', 'help', 'no-audio', 'labels', 'all', 'fit', 'remove']);
 
 export function parseArgs(argv: string[]): Args {
   const out: Args = { _: [] };

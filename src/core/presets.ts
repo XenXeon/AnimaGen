@@ -2,7 +2,8 @@
 // a target, a start cue and typed params; at evaluation time it expands into
 // keyframe "channels" (and, for text, a per-unit reveal). Instances stay live;
 // `bake` writes the expansion into raw tracks.
-import type { EaseSpec, Keyframe, MotionInstance, SpringSpec } from '../schema/types.js';
+import type { EaseSpec, Keyframe, MotionInstance, SpringSpec, Word } from '../schema/types.js';
+import { findWordRun, normWord } from './words.js';
 import type { Tokens } from './tokens.js';
 import { toFrames } from './tokens.js';
 import { springSettle, impulseDuration } from './easing.js';
@@ -18,6 +19,8 @@ export interface TextReveal {
   /** Frame when the last unit finishes. */
   end: number;
   stagger: number; // frames between units
+  /** Explicit per-unit start frames (scene-relative), e.g. word times from the voiceover. Overrides start + i*stagger. */
+  starts?: number[];
   dur: number; // frames per unit
   ease: EaseSpec;
   mode: 'in' | 'out';
@@ -44,6 +47,10 @@ export interface ExpandCtx {
   params: Record<string, unknown>;
   /** Length of the scene the motion lives in (frames). */
   sceneFrames: number;
+  /** Global frame where the scene starts. */
+  sceneStart: number;
+  /** Spoken words (global frames), for voice-synced presets. */
+  words: Word[];
   /** Units count for text targets (letters/words/lines), filled by the evaluator when available. */
   units?: { letter: number; word: number; line: number };
 }
@@ -165,6 +172,51 @@ function textReveal(id: string, unit: 'letter' | 'word' | 'line', description: s
 textReveal('enter.maskUp', 'line', 'Each line rises from behind its own clip mask. Premium default for titles and statements.', { stagger: '{motion.stagger.line}', dur: '{motion.duration.textIn}', dy: 0, mask: true });
 textReveal('enter.perWord', 'word', 'Words arrive one after another with a short rise. Good for sentences synced to voice.', { stagger: '{motion.stagger.word}', dur: '{motion.duration.textIn}', dy: 24 });
 textReveal('enter.perLetter', 'letter', 'Letters arrive one by one. Short words and logos only (lint warns over 12 characters).', { stagger: '{motion.stagger.letter}', dur: '{motion.duration.textIn}', dy: 18 });
+
+def({
+  id: 'text.speak',
+  kind: 'enter',
+  description: 'Each word appears exactly when it is spoken (needs cues.words from `audio voiceover` or `audio align`). Voice-synced statements and captions.',
+  targets: 'text',
+  params: {
+    fromWord: { type: 'number', default: null, description: 'index into cues.words of the first word; null = find this text in the transcript' },
+    lead: { type: 'duration', default: 2, description: 'show each word this many frames before it is heard' },
+    dur: { type: 'duration', default: '250ms' },
+    ease: { type: 'ease', default: '{motion.ease.enter}' },
+    dy: { type: 'number', default: 18 },
+  },
+  expand(c) {
+    const words = String(c.base.text ?? '').split(/\s+/).filter(Boolean);
+    let i0 = c.params.fromWord === null || c.params.fromWord === undefined ? -1 : num(c.params.fromWord);
+    if (i0 < 0) {
+      // Find the text in the transcript: try the first 3 words, then 2, then 1, preferring matches inside this scene.
+      const sceneFirst = c.words.findIndex((w) => w.f1 >= c.sceneStart);
+      for (const n of [3, 2, 1]) {
+        i0 = findWordRun(c.words, words.slice(0, n), Math.max(0, sceneFirst));
+        if (i0 < 0) i0 = findWordRun(c.words, words.slice(0, n));
+        if (i0 >= 0) break;
+      }
+    }
+    if (i0 < 0 || !c.words.length) throw new Error(`text.speak: "${words.slice(0, 3).join(' ')}…" not found in cues.words (run "audio voiceover" or "audio align", or set fromWord)`);
+    const lead = frames(c, 'lead'), dur = frames(c, 'dur');
+    const starts: number[] = [];
+    words.forEach((w, k) => {
+      const cue = c.words[i0 + k];
+      const usable = cue && normWord(cue.text) === normWord(w);
+      if (cue && (usable || k === 0)) starts.push(Math.round(cue.f0 - c.sceneStart) - lead);
+      else starts.push((starts[k - 1] ?? 0) + Math.max(3, Math.round(c.fps * 0.25))); // transcript ran out / mismatch: keep a natural pace
+    });
+    for (let k = 1; k < starts.length; k++) starts[k] = Math.max(starts[k], starts[k - 1]);
+    const ease = c.params.ease as EaseSpec;
+    const end = starts[starts.length - 1] + dur;
+    return {
+      span: [starts[0], end],
+      channels: [],
+      reveal: { unit: 'word', start: starts[0], end, stagger: 0, starts, dur, ease, mode: 'in', from: { opacity: 0, dy: num(c.params.dy, 18) } },
+      eases: [{ prop: 'reveal.word', ease, dir: 'in' }],
+    };
+  },
+});
 
 def({
   id: 'enter.trackIn',
