@@ -5,6 +5,7 @@ import type { FrameState, Node, SceneFrame } from './evaluate.js';
 import { anchorPoint } from './geometry.js';
 import { layoutText, glyphMeasurer, type Measurer, type TextUnit } from './text.js';
 import type { GlyphText } from './fonts.js';
+import { cachedPlan, flatten, morphPathData, parsePath, planMorph, type Cmd } from './morph.js';
 import { resolveEase } from './easing.js';
 import { withAlpha } from './color.js';
 import type { Tokens } from './tokens.js';
@@ -65,12 +66,23 @@ function shapePath(n: Node, o: DrawOpts): Path2D | null {
     path.ellipse(0, 0, Number(p.w ?? 100) / 2, Number(p.h ?? 100) / 2, 0, 0, Math.PI * 2);
     return path;
   }
-  if (n.type === 'path') return new o.Path2D(String(p.d ?? ''));
+  if (n.type === 'path') {
+    const mt = Number(p.morph ?? 0);
+    if (typeof p.morphTo === 'string' && mt > 0) {
+      const fromD = String(p.morphFrom ?? p.d ?? ''), toD = p.morphTo;
+      if (mt >= 1) return new o.Path2D(toD);
+      const plan = cachedPlan(`p|${fromD}|${toD}`, () => planMorph(flatten(parsePath(fromD)), flatten(parsePath(toD))));
+      return new o.Path2D(morphPathData(plan, mt));
+    }
+    return new o.Path2D(String(p.d ?? ''));
+  }
   return null;
 }
 
 function fillStroke(ctx: Ctx, path: Path2D, p: Node['props']) {
-  if (p.fill !== undefined && p.fill !== 'none') { ctx.fillStyle = String(p.fill); ctx.fill(path); }
+  // Mid-morph shapes are rebuilt from rings: even-odd keeps holes correct.
+  const rule: CanvasFillRule = typeof p.morphTo === 'string' && Number(p.morph ?? 0) > 0 && Number(p.morph) < 1 ? 'evenodd' : ((p.fillRule as CanvasFillRule) ?? 'nonzero');
+  if (p.fill !== undefined && p.fill !== 'none') { ctx.fillStyle = String(p.fill); ctx.fill(path, rule); }
   const sw = Number(p.strokeWidth ?? 0);
   if (p.stroke && sw > 0) {
     ctx.strokeStyle = String(p.stroke);
@@ -81,8 +93,93 @@ function fillStroke(ctx: Ctx, path: Path2D, p: Node['props']) {
   }
 }
 
+/** Text morph: glyph outlines of `text` and `morphTo`, laid out identically, blended by `morph`. */
+function drawTextMorph(ctx: Ctx, n: Node, o: DrawOpts, t: number): boolean {
+  const p = n.props;
+  if (!o.glyphs) return false;
+  const m = glyphMeasurer(o.glyphs, ctxMeasurer(ctx));
+  const cmdsFor = (props: Record<string, unknown>) => {
+    const lay = layoutText(m, props);
+    const all: Cmd[] = [];
+    for (const l of lay.lines) {
+      const c = o.glyphs!.runCommands(l.text, l.x, l.y, lay.spec, lay.letterSpacing);
+      if (!c) return null;
+      all.push(...c);
+    }
+    return all;
+  };
+  const from = { ...p, text: p.morphFrom ?? p.text };
+  const to = { ...p, text: p.morphTo };
+  const key = `t|${JSON.stringify([from.text, to.text, p.size, p.weight, p.font, p.italic, p.letterSpacing, p.lineHeight, p.maxWidth, p.align])}`;
+  let plan;
+  try {
+    plan = cachedPlan(key, () => {
+      const a = cmdsFor(from), b = cmdsFor(to);
+      if (!a || !b) throw new Error('no glyphs');
+      return planMorph(flatten(a), flatten(b));
+    });
+  } catch { return false; }
+  ctx.fillStyle = String(p.color ?? '#ffffff');
+  ctx.fill(new o.Path2D(morphPathData(plan, t)), 'evenodd');
+  return true;
+}
+
+/**
+ * "Magic move" text morph: letters shared by both strings (longest common
+ * subsequence) glide to their new places; the rest shrink out / grow in.
+ */
+function drawTextMagic(ctx: Ctx, n: Node, o: DrawOpts, t: number) {
+  const p = n.props;
+  const m = o.glyphs ? glyphMeasurer(o.glyphs, ctxMeasurer(ctx)) : ctxMeasurer(ctx);
+  const A = layoutText(m, { ...p, text: p.morphFrom ?? p.text }), B = layoutText(m, { ...p, text: p.morphTo });
+  const la = A.letters, lb = B.letters;
+  // LCS on characters.
+  const dp: number[][] = Array.from({ length: la.length + 1 }, () => new Array(lb.length + 1).fill(0));
+  for (let i = la.length - 1; i >= 0; i--) for (let j = lb.length - 1; j >= 0; j--) dp[i][j] = la[i].text === lb[j].text ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const pairA = new Map<number, number>();
+  for (let i = 0, j = 0; i < la.length && j < lb.length;) {
+    if (la[i].text === lb[j].text) { pairA.set(i, j); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
+  }
+  const pairedB = new Set(pairA.values());
+  const fill = String(p.color ?? '#ffffff');
+  const letter = (u: TextUnit, lay: typeof A, x: number, y: number, alpha: number, scale: number) => {
+    if (alpha <= 0.001) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    const cx = x + u.w / 2;
+    ctx.translate(cx, y);
+    ctx.scale(scale, scale);
+    if (!o.glyphs?.draw(ctx, u.text, -u.w / 2, 0, lay.spec, 0, { fill })) {
+      ctx.font = lay.font; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = fill; ctx.fillText(u.text, -u.w / 2, 0);
+    }
+    ctx.restore();
+  };
+  const outT = Math.min(1, t * 2), inT = Math.max(0, t * 2 - 1);
+  la.forEach((u, i) => {
+    const j = pairA.get(i);
+    const ya = A.lines[u.line].y;
+    if (j === undefined) letter(u, A, u.x, ya - 0.15 * A.size * outT, 1 - outT, 1 - 0.35 * outT);
+    else { const v = lb[j]; letter(u, A, u.x + (v.x - u.x) * t, ya + (B.lines[v.line].y - ya) * t, 1, 1); }
+  });
+  lb.forEach((v, j) => { if (!pairedB.has(j)) letter(v, B, v.x, B.lines[v.line].y + 0.15 * B.size * (1 - inT), inT, 0.65 + 0.35 * inT); });
+}
+
 function drawText(ctx: Ctx, n: Node, o: DrawOpts) {
   const p = n.props;
+  const mt = Number(p.morph ?? 0);
+  if (typeof p.morphTo === 'string' && mt > 0) {
+    if (mt >= 1 && !p.morphFrom) { drawText(ctx, { ...n, props: { ...p, text: p.morphTo, morph: 0 }, reveal: undefined }, o); return; }
+    if (p.morphMode !== 'outline') { drawTextMagic(ctx, n, o, Math.min(1, mt)); return; }
+    if (drawTextMorph(ctx, n, o, Math.min(1, mt))) return;
+    // Fallback (font lacks glyphs): crossfade.
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * (1 - Math.min(1, mt));
+    drawText(ctx, { ...n, props: { ...p, morph: 0 } }, o);
+    ctx.globalAlpha = a * Math.min(1, mt);
+    drawText(ctx, { ...n, props: { ...p, text: p.morphTo, morph: 0 }, reveal: undefined }, o);
+    ctx.globalAlpha = a;
+    return;
+  }
   const lay = layoutText(o.glyphs ? glyphMeasurer(o.glyphs, ctxMeasurer(ctx)) : ctxMeasurer(ctx), p);
   const fill = String(p.color ?? '#ffffff');
   const stroke = p.stroke && Number(p.strokeWidth ?? 0) > 0 ? { stroke: String(p.stroke), strokeWidth: Number(p.strokeWidth) } : {};

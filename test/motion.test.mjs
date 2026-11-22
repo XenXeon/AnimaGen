@@ -128,4 +128,24 @@ test('style kits: deterministic, restyle without touching scenes, scene override
   assert.equal(JSON.parse(readFileSync(join(proj, 'project.json'), 'utf8')).style, undefined);
 });
 
+test('morph.to: shapes and text morph smoothly and land exactly on the target', () => {
+  const star = 'M0,-60 C10,-15 15,-10 60,0 C15,10 10,15 0,60 C-10,15 -15,10 -60,0 C-15,-10 -10,-15 0,-60 Z';
+  // Quiet window in s01 (after the icon's pop settles): frames 38-58.
+  patch([
+    { op: 'add', path: '/scenes/s01/layers/-', value: { id: 'blob', type: 'path', anchor: 'E2', props: { d: 'M-50,-50 L50,-50 L50,50 L-50,50 Z', fill: '#ff4d2e' } } },
+    { op: 'add', path: '/scenes/s01/layers/-', value: { id: 'word', type: 'text', anchor: 'D5', props: { text: 'Idea', size: 90, color: '#ffffff' } } },
+    { op: 'add', path: '/scenes/s01/motions/-', value: { id: 'mp', preset: 'morph.to', target: 'blob', at: 38, params: { to: star, dur: 18 } } },
+    { op: 'add', path: '/scenes/s01/motions/-', value: { id: 'mt', preset: 'morph.to', target: 'word', at: 38, params: { to: 'Video', dur: 18 } } },
+  ]);
+  assert.equal(ag(['validate']).valid, true);
+  const mid = ag(['inspect', '--frame', '47']).layers.find((l) => l.id === 'blob').props;
+  assert.ok(mid.morph > 0 && mid.morph < 1, `mid-morph (${mid.morph})`);
+  const end = ag(['inspect', '--frame', '58']).layers.find((l) => l.id === 'blob').props;
+  assert.equal(end.morph, 1);
+  assert.equal(end.morphTo, star);
+  const s = ag(['smooth', '--range', '37:59']).reports[0];
+  assert.equal(s.jumps.length, 0, `no pops during the morph ${JSON.stringify(s.jumps)}`);
+  assert.equal(ag(['still', '--at', '40,47,55', '--out', join(dir, 'morph')]).files.length, 3);
+});
+
 test('cleanup', () => rmSync(dir, { recursive: true, force: true }));

@@ -8,7 +8,7 @@ import type { Tokens } from './tokens.js';
 import { toFrames } from './tokens.js';
 import { springSettle, impulseDuration } from './easing.js';
 
-export type ParamType = 'number' | 'duration' | 'ease' | 'spring' | 'enum' | 'color' | 'boolean';
+export type ParamType = 'number' | 'duration' | 'ease' | 'spring' | 'enum' | 'color' | 'boolean' | 'string';
 export interface ParamDef { type: ParamType; default: unknown; min?: number; max?: number; options?: string[]; description?: string }
 
 export interface Channel { prop: string; keys: Keyframe[] }
@@ -263,6 +263,33 @@ def({
       ],
       eases: [{ prop: 'glowOpacity', ease, dir: 'in' }],
     };
+  },
+});
+
+def({
+  id: 'morph.to',
+  kind: 'move',
+  description: 'Morphs a path into another shape (`to` = SVG path data) or a text into another text (`to` = the new words), outline to outline. For chains, set `from` to the previous target.',
+  targets: 'any',
+  params: {
+    to: { type: 'string', default: '', description: 'target path data (path layers) or text (text layers)' },
+    from: { type: 'string', default: null, description: 'optional start shape/text (defaults to the layer\'s own)' },
+    mode: { type: 'enum', default: 'magic', options: ['magic', 'outline'], description: 'text only: magic = shared letters glide, others shrink/grow (clean); outline = glyph outlines melt' },
+    dur: { type: 'duration', default: '{motion.duration.heroReveal}' },
+    ease: { type: 'ease', default: '{motion.ease.move}' },
+  },
+  expand(c) {
+    if (c.targetType !== 'path' && c.targetType !== 'text') throw new Error('morph.to needs a path or text layer');
+    const to = String(c.params.to ?? '');
+    if (!to) throw new Error('morph.to needs params.to (path data or text)');
+    const s = c.start, dur = frames(c, 'dur'), ease = c.params.ease as EaseSpec;
+    const ch: Channel[] = [
+      { prop: 'morphTo', keys: [{ f: s, v: to, ease: 'hold' }] },
+      { prop: 'morph', keys: [{ f: s, v: 0, ease }, { f: s + dur, v: 1 }] },
+    ];
+    if (c.targetType === 'text' && c.params.mode === 'outline') ch.push({ prop: 'morphMode', keys: [{ f: s, v: 'outline', ease: 'hold' }] });
+    if (c.params.from) ch.push({ prop: 'morphFrom', keys: [{ f: s, v: String(c.params.from), ease: 'hold' }] });
+    return { span: [s, s + dur], channels: ch, eases: [{ prop: 'morph', ease, dir: 'move' }] };
   },
 });
 

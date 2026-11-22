@@ -136,6 +136,24 @@ export class GlyphText {
     return p;
   }
 
+  /** Absolute outline commands for a run (same placement as draw), for morphing. Null if no usable face. */
+  runCommands(text: string, x: number, y: number, spec: FontSpec, letterSpacingPx: number): { type: 'M' | 'L' | 'C' | 'Q' | 'Z'; x?: number; y?: number; x1?: number; y1?: number; x2?: number; y2?: number }[] | null {
+    const shaped = this.shape(text, spec, letterSpacingPx);
+    if (!shaped) return null;
+    const { face, glyphs } = shaped;
+    const font = face.font;
+    const k = spec.size / font.unitsPerEm;
+    const baseline = y + ((font.ascender + font.descender) / 2) * k;
+    const opt = face.wght ? { variation: { wght: Math.max(face.wght[0], Math.min(face.wght[1], spec.weight)) } } : undefined;
+    const out: ReturnType<GlyphText['runCommands']> & object = [];
+    for (const g of glyphs) {
+      if (g.glyph.unicode === 32) continue;
+      const p = (g.glyph.getPath as (x: number, y: number, size: number, o?: unknown, f?: Font) => { commands: unknown[] })(x + g.x, baseline, spec.size, opt, font);
+      out.push(...(p.commands as typeof out));
+    }
+    return out;
+  }
+
   /**
    * Draws a run so the middle of its em box sits on y (like textBaseline
    * "middle"), left edge at x. Returns false if the font isn't available.
