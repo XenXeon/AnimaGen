@@ -20,6 +20,13 @@ Double-click **`AnimaGen Studio.cmd`**, or run `node bin/animagen.mjs studio --o
    - adds captions
 6. The editor opens. Change anything, then **Export** (720p–4K, 30 or 60 fps).
 
+Scenes that explain something are drawn as **animated diagrams**, not just icons:
+- orbits, tilt angles with axis and degree arc, light rays, waves, force arrows, labelled parts
+- bar, line and pie charts; function graphs; equations
+- code with line-by-line highlights; flowcharts; timelines; counters
+
+You can change any diagram on the plan page before building.
+
 Illustrations come from four sources:
 - a built-in library of 55 procedurally drawn graphics (`animagen graphics sheet`)
 - drawings the AI makes for the video

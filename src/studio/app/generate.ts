@@ -3,6 +3,9 @@
 import type { Project } from '../../schema/types.js';
 import { prepare } from '../../core/evaluate.js';
 import { LAYOUTS, LAYOUT_INFO, type VideoPlan, type PlanScene, type LayoutId } from '../../gen/plan.js';
+import { DIAGRAMS, DIAGRAM_INFO } from '../../gen/diagrams.js';
+
+const DIAGRAM_NAMES: Record<string, string> = { orbit: 'Orbit', angle: 'Angle / tilt', rays: 'Light rays', wave: 'Waves', forces: 'Forces', annotate: 'Labelled parts', chart: 'Chart', graph: 'Graph y = f(x)', equation: 'Equation', code: 'Code', flow: 'Flowchart', timeline: 'Timeline', counter: 'Counter' };
 import { paletteTokens } from '../../gen/palettes.js';
 import { h, icon, toast, confirmBox } from './ui.js';
 import { getJSON, postJSON } from './api.js';
@@ -177,7 +180,25 @@ export async function showPlan(root: HTMLElement, id: string) {
     cap.addEventListener('input', () => { s.caption = cap.value; save(); });
     const lay = h('select', { class: 'mini' }, LAYOUTS.map((l) => h('option', { value: l, selected: l === s.layout }, LAYOUT_INFO[l].name)));
     lay.title = LAYOUT_INFO[s.layout].use;
-    lay.addEventListener('change', () => { s.layout = lay.value as LayoutId; const [mn] = LAYOUT_INFO[s.layout].items; while (s.items.length < mn) s.items.push({ visual: 'idea', label: 'Idea' }); save(); render(); });
+    lay.addEventListener('change', () => {
+      s.layout = lay.value as LayoutId;
+      if (s.layout === 'diagram' && !s.diagram) s.diagram = JSON.parse(DIAGRAM_INFO.chart.example);
+      if (s.layout !== 'diagram') delete s.diagram;
+      const [mn] = LAYOUT_INFO[s.layout].items; while (s.items.length < mn) s.items.push({ visual: 'idea', label: 'Idea' }); save(); render();
+    });
+    // Diagram: type + its fields as editable JSON (each type starts from a working example).
+    const diag = s.diagram ? (() => {
+      const typeSel = h('select', { class: 'mini', title: 'Diagram type' }, DIAGRAMS.map((t) => h('option', { value: t, selected: t === s.diagram!.type }, DIAGRAM_NAMES[t] ?? t)));
+      const { type: _t, ...rest } = s.diagram!;
+      const ta = h('textarea', { rows: Math.min(8, 2 + JSON.stringify(rest).length / 70), class: 'mono', value: JSON.stringify(rest) });
+      const err = h('span', { class: 'muted tiny' }, DIAGRAM_INFO[s.diagram!.type].use);
+      typeSel.addEventListener('change', () => { s.diagram = JSON.parse(DIAGRAM_INFO[typeSel.value as keyof typeof DIAGRAM_INFO].example); save(); render(); });
+      ta.addEventListener('input', () => {
+        try { const v = JSON.parse(ta.value); s.diagram = { ...v, type: s.diagram!.type }; err.textContent = DIAGRAM_INFO[s.diagram!.type].use; err.classList.remove('bad'); save(); }
+        catch { err.textContent = 'Not valid JSON yet: keep editing'; err.classList.add('bad'); }
+      });
+      return h('div', { class: 'pc-diagram' }, h('div', { class: 'row2' }, h('span', { class: 'muted small' }, 'Diagram'), typeSel, err), ta);
+    })() : null;
     const items = h('div', { class: 'items' });
     s.items.forEach((it, k) => {
       const c = cpuCanvas(72, 72);
@@ -203,6 +224,7 @@ export async function showPlan(root: HTMLElement, id: string) {
             h('button', { class: 'icon-btn', title: 'Move down', disabled: i === plan.scenes.length - 1, onclick: () => { [plan.scenes[i + 1], plan.scenes[i]] = [plan.scenes[i], plan.scenes[i + 1]]; save(); render(); } }, icon('down', 14)),
             h('button', { class: 'icon-btn danger', title: 'Delete scene', disabled: plan.scenes.length <= 2, onclick: () => { plan.scenes.splice(i, 1); save(); render(); } }, icon('trash', 14)))),
         h('label', { class: 'pc-narr' }, h('span', null, 'Narration ', words), narr),
+        diag,
         h('div', { class: 'pc-items' }, h('span', { class: 'muted small' }, 'Shows'), items)));
   };
 

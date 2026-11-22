@@ -36,6 +36,45 @@ export function parsePath(d: string): Cmd[] {
   return out;
 }
 
+/** One open polyline through a path's commands (subpaths joined), for motion along a path. */
+export function polyline(cmds: Cmd[], step = 4): Pt[] {
+  const out: Pt[] = [];
+  let x = 0, y = 0, sx = 0, sy = 0;
+  for (const c of cmds) {
+    if (c.type === 'M') { x = sx = c.x!; y = sy = c.y!; out.push([x, y]); continue; }
+    if (c.type === 'Z') { out.push([sx, sy]); x = sx; y = sy; continue; }
+    if (c.type === 'L') { x = c.x!; y = c.y!; out.push([x, y]); continue; }
+    const n = Math.max(4, Math.ceil((Math.hypot(c.x! - x, c.y! - y) + Math.hypot(c.x1! - x, c.y1! - y)) / step));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      out.push(c.type === 'C'
+        ? [u * u * u * x + 3 * u * u * t * c.x1! + 3 * u * t * t * c.x2! + t * t * t * c.x!, u * u * u * y + 3 * u * u * t * c.y1! + 3 * u * t * t * c.y2! + t * t * t * c.y!]
+        : [u * u * x + 2 * u * t * c.x1! + t * t * c.x!, u * u * y + 2 * u * t * c.y1! + t * t * c.y!]);
+    }
+    x = c.x!; y = c.y!;
+  }
+  return out;
+}
+
+/** Point (and heading in degrees) at fraction u of a polyline's length. */
+export function pointAt(pts: Pt[], u: number): [number, number, number] {
+  if (pts.length < 2) return [pts[0]?.[0] ?? 0, pts[0]?.[1] ?? 0, 0];
+  let total = 0;
+  const seg: number[] = [];
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); total += l; }
+  let target = ((u % 1) + 1) % 1 * total;
+  if (u >= 1 && u % 1 === 0) target = total;
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i] || i === seg.length - 1) {
+      const k = seg[i] ? Math.min(1, target / seg[i]) : 0;
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+      return [ax + (bx - ax) * k, ay + (by - ay) * k, (Math.atan2(by - ay, bx - ax) * 180) / Math.PI];
+    }
+    target -= seg[i];
+  }
+  return [pts[pts.length - 1][0], pts[pts.length - 1][1], 0];
+}
+
 /** Flattens commands into closed polylines (rings). */
 export function flatten(cmds: Cmd[], tol = 0.5): Ring[] {
   const rings: Ring[] = [];

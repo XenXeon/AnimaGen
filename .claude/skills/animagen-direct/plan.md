@@ -1,0 +1,62 @@
+# Video plan format (the cheap, polished path)
+
+A whole video is one small JSON plan, typically 1–2k tokens:
+
+```
+node bin/animagen.mjs generate --plan plan.json --out projects/<name> --json [--no-voice] [--aspect 9x16]
+```
+
+The tool turns the plan into the full project:
+- voice (the clock)
+- captions
+- procedural illustrations
+- diagrams that draw, rotate and count
+- transitions and polish
+
+Never hand-write layers for a new video. Patch afterwards only for specific fixes the user asks for.
+
+```json
+{ "plan": { "title": "Why We Have Seasons", "summary": "one sentence", "scenes": [
+  { "narration": "Spoken text, 1-2 short sentences.", "caption": "Specific headline",
+    "layout": "diagram", "items": [{ "visual": "earth", "label": "Earth", "word": "Earth" }, { "visual": "sun", "label": "Sun" }],
+    "action": "none", "diagram": { "type": "orbit", "labels": ["Closest: January", "Farthest: July"] } }
+] } }
+```
+
+## Scene fields
+- **`narration`:** what the voice says. Visuals sync to its words.
+- **`caption`:** a 2–5 word headline, specific to this scene. Not "Takeaway".
+- **`layout`:**
+  - `title`: the first scene.
+  - `ending`: the last scene.
+  - `diagram`: set `diagram` (below).
+  - Icon layouts: `hero`, `steps`, `compare`, `interaction` (with an `action`: attack, enter, bind, destroy, protect, produce, recognize or transform), `multiply`, `stat`, `list`, `cycle`, `zoom`.
+- **`items`:** concrete drawable things.
+  - `visual`: a noun. Library names are best; see `animagen graphics list`.
+  - `label`: the on-screen name.
+  - `word`: the narration word at which it appears.
+  - Optional `svg`: a custom flat drawing, `viewBox 0 0 200 200`.
+
+## Diagrams: use them for every mechanism, quantity, process, formula, data or code
+
+| type | fields | items |
+|---|---|---|
+| `orbit` | `labels` ["Closest: Jan","Farthest: Jul"], `steps` (named positions), `degrees` (tilt on the body) | [body, centre] |
+| `angle` | `degrees`, `labels` [axis, reference] | [object] |
+| `rays` | `degrees` (slant), `labels` [direct, slanted] | [source] |
+| `wave` | `labels` (names, colour words), `values` (relative wavelengths) | – |
+| `forces` | `steps` ["up: Lift", "45: Push"], `values` (sizes) | [object] |
+| `annotate` | `notes` ["top-right: Spike protein", "left: Membrane"] | [object] |
+| `chart` | `chart` bar\|line\|pie, `labels`, `values`, `unit`, `axes` [x, y] | – |
+| `graph` | `expr` (in x), `range` [a, b], `axes`, `notes` ["x=10: doubles"] | – |
+| `equation` | `tex` (simple TeX), `steps` (later forms), `notes` ["m: mass"] | – |
+| `code` | `code` (with \n), `language`, `notes` ["3: adds each n"], `output` | – |
+| `flow` | `steps` (nodes; "?" prefix = decision), `links` ["1>2", "2>3 yes", "2>4 no"] | – |
+| `timeline` | `steps` ["1796: First vaccine", …] | – |
+| `counter` | `values` [37], `unit` " trillion", `labels` [what it counts] | [optional icon] |
+
+Rules of thumb:
+- **Diagram share:** at least half the middle scenes are diagrams.
+- **Accuracy:** keep facts and numbers accurate. The diagrams draw exactly what you give them.
+- **Pacing:** one idea per scene, 10–30 spoken words.
+- **Length:** roughly scenes = seconds ÷ 6.5.

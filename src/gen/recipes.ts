@@ -2,9 +2,10 @@
 // the frame shape; every entrance is timed to the narration (the word that
 // mentions the thing), secondary motion is offset, idle things float, and each
 // layout has its own choreography (interactions actually interact).
-import type { Layer, MotionInstance, Scene } from '../schema/types.js';
+import type { Keyframe, Layer, MotionInstance, Scene } from '../schema/types.js';
 import type { PlanScene, ActionId } from './plan.js';
 import { arrowPath, makeGraphic, tokenColor as T } from './graphics.js';
+import { buildDiagram } from './diagrams.js';
 
 export interface WordT { text: string; f0: number; f1: number }
 export interface RecipeCtx {
@@ -24,14 +25,17 @@ export interface RecipeCtx {
   captions: boolean;
   /** Safe-area insets as fractions [top, right, bottom, left] (vertical formats keep clear of app UI). */
   safe: [number, number, number, number];
+  /** Text width in px (real font metrics when available). */
+  measure?: (text: string, size: number, o?: { weight?: number; font?: string; italic?: boolean }) => number;
 }
-export interface RecipeOut { layers: Layer[]; motions: MotionInstance[]; transitionIn?: Scene['transitionIn']; background: Scene['background'] }
+export interface RecipeOut { layers: Layer[]; motions: MotionInstance[]; tracks: Record<string, Keyframe[]>; transitionIn?: Scene['transitionIn']; background: Scene['background'] }
 
 const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-class Builder {
+export class Builder {
   layers: Layer[] = [];
   motions: MotionInstance[] = [];
+  tracks: Record<string, Keyframe[]> = {};
   private n = 0;
   constructor(public c: RecipeCtx) {}
   id(k: string) { return `${this.c.sid}_${k}`; }
@@ -49,6 +53,61 @@ class Builder {
     const bot = H / 2 - H * this.c.safe[2] - (this.c.captions ? this.U * (this.portrait ? 0.1 : 0.12) : this.U * 0.02);
     return [top, bot];
   }
+  /** Raw keyframes for any prop (draw-on trim, counters, bar heights…). */
+  track(id: string, prop: string, keys: [number, number][], ease = '{motion.ease.move}') {
+    const k = this.tracks[`${id}.${prop}`] ?? [];
+    for (const [f, v] of keys) k.push({ f: Math.max(0, Math.round(f)), v, ease });
+    k.sort((a, b) => a.f - b.f);
+    this.tracks[`${id}.${prop}`] = k;
+  }
+  /** Width of a text run in px. */
+  measure(text: string, size: number, o: { weight?: number; font?: string; italic?: boolean } = {}) {
+    return this.c.measure ? this.c.measure(text, size, o) : text.length * size * 0.55;
+  }
+  /** A stroked path (absolute centre-relative coordinates in `d`). */
+  line(key: string, d: string, o: { stroke?: string; width?: number; dash?: number; opacity?: number; fill?: string; cap?: string } = {}): string {
+    const id = this.id(key);
+    this.layers.push({ id, type: 'path', anchor: 'center', props: { x: 0, y: 0, d, fill: o.fill ?? 'none', stroke: o.stroke ?? '{color.fg}', strokeWidth: o.width ?? Math.max(2, Math.round(this.U * 0.004)), lineCap: o.cap ?? 'round', lineJoin: 'round', ...(o.dash ? { dash: o.dash } : {}), ...(o.opacity !== undefined ? { opacity: o.opacity } : {}) } });
+    return id;
+  }
+  /** Reveals a stroke along its length from frame `at` over `dur` frames. */
+  drawOn(id: string, at: number, dur = 18) {
+    const l = this.layers.find((x) => x.id === id);
+    if (l) l.props.trim = 0;
+    this.track(id, 'trim', [[at, 0], [at + dur, 1]], '{motion.ease.move}');
+  }
+  /** A line with an arrowhead that draws on, then the head pops. */
+  arrow(key: string, x1: number, y1: number, x2: number, y2: number, at: number, o: { stroke?: string; width?: number; dur?: number; head?: number } = {}) {
+    const w = o.width ?? Math.max(3, Math.round(this.U * 0.005));
+    const hs = o.head ?? w * 3.2;
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    const ex = x2 - Math.cos(a) * hs * 0.6, ey = y2 - Math.sin(a) * hs * 0.6;
+    const ln = this.line(key, `M${f1(x1)},${f1(y1)} L${f1(ex)},${f1(ey)}`, { stroke: o.stroke, width: w });
+    this.drawOn(ln, at, o.dur ?? 14);
+    const hid = this.id(`${key}h`);
+    const p = (r: number, t: number): [number, number] => [x2 + Math.cos(a + t) * r, y2 + Math.sin(a + t) * r];
+    const [ax, ay] = p(0, 0), [bx, by] = p(hs, Math.PI - 0.45), [cx2, cy2] = p(hs, Math.PI + 0.45);
+    this.layers.push({ id: hid, type: 'path', anchor: 'center', props: { x: 0, y: 0, d: `M${f1(ax)},${f1(ay)} L${f1(bx)},${f1(by)} L${f1(cx2)},${f1(cy2)} Z`, fill: o.stroke ?? '{color.fg}', opacity: 0 } });
+    this.track(hid, 'opacity', [[at + (o.dur ?? 14) - 3, 0], [at + (o.dur ?? 14) + 1, 1]], 'linear');
+    return ln;
+  }
+  /** A number that counts from `from` to `to` (format like "{n}%"). */
+  counter(key: string, from: number, to: number, format: string, x: number, y: number, size: number, at: number, o: { color?: string; decimals?: number; dur?: number; weight?: number; align?: string } = {}) {
+    const id = this.text(key, '', x, y, size, { color: o.color, weight: o.weight ?? 800, align: o.align });
+    const l = this.layers.find((q) => q.id === id)!;
+    Object.assign(l.props, { count: from, format, decimals: o.decimals ?? 0 });
+    delete l.props.text;
+    this.track(id, 'count', [[at, from], [at + (o.dur ?? Math.round(this.c.fps * 1.3)), to]], '{motion.ease.enter}');
+    this.motion('enter.popIn', id, at - 2);
+    return id;
+  }
+  /** Fade a layer in (opacity only, never bouncy). */
+  fadeIn(id: string, at: number, dur = 8) {
+    const l = this.layers.find((x) => x.id === id);
+    if (l) l.props.opacity = 0;
+    this.track(id, 'opacity', [[at, 0], [at + dur, 1]], 'linear');
+  }
+
   /** Frame when `word` is spoken (a bit before), else a fraction of the scene. */
   at(word: string | undefined, frac: number, lead = 4): number {
     const w = word ? norm(word.split(/\s+/)[0]) : '';
@@ -76,9 +135,9 @@ class Builder {
     this.layers.push({ id, type: 'group', anchor: 'center', role: 'illustration', name: it?.label || it?.visual || id, props: { x: Math.round(x), y: Math.round(y), scale: +(size / 200).toFixed(3) }, children: [art] });
     return id;
   }
-  text(key: string, text: string, x: number, y: number, size: number, o: { color?: string; weight?: number; maxWidth?: number; align?: string; role?: string } = {}): string {
+  text(key: string, text: string, x: number, y: number, size: number, o: { color?: string; weight?: number; maxWidth?: number; align?: string; role?: string; font?: string } = {}): string {
     const id = this.id(key);
-    this.layers.push({ id, type: 'text', anchor: 'center', ...(o.role ? { role: o.role } : {}), props: { x: Math.round(x), y: Math.round(y), text, size: Math.round(size), weight: o.weight ?? 650, color: o.color ?? '{color.fg}', font: '{type.family.display}', ...(o.maxWidth ? { maxWidth: Math.round(o.maxWidth) } : {}), ...(o.align ? { align: o.align } : {}) } });
+    this.layers.push({ id, type: 'text', anchor: 'center', ...(o.role ? { role: o.role } : {}), props: { x: Math.round(x), y: Math.round(y), text, size: Math.round(size), weight: o.weight ?? 650, color: o.color ?? '{color.fg}', font: o.font ?? '{type.family.display}', ...(o.maxWidth ? { maxWidth: Math.round(o.maxWidth) } : {}), ...(o.align ? { align: o.align } : {}) } });
     return id;
   }
   label(i: number, x: number, y: number, at: number, size?: number): string | null {
@@ -124,6 +183,8 @@ function decor(b: Builder) {
     b.motion('ambient.push', id, at, { zoomTo: 1, dx: Math.round((rnd() - 0.5) * 60), dy: Math.round(-20 - rnd() * 40), ...(b.still < b.c.dur ? { dur: b.still - at } : {}) });
   }
 }
+const f1 = (v: number) => (Math.round(v * 10) / 10).toString();
+export { f1 };
 function mulberry(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** Positions for n items across the content band (row in landscape, column in portrait). */
@@ -504,7 +565,8 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   const b = new Builder(c);
   decor(b);
   const s = c.scene;
-  switch (s.layout) {
+  switch (s.diagram ? 'diagram' : s.layout) {
+    case 'diagram': buildDiagram(b, s.diagram!); break;
     case 'title': title(b); break;
     case 'steps': steps(b); break;
     case 'compare': compare(b); break;
@@ -520,14 +582,17 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   // Centre the composition in the safe area (vertical formats are asymmetric).
   if (b.cx) {
     for (const l of b.layers) if (l.role !== 'ambient') l.props.x = Math.round(Number(l.props.x ?? 0) + b.cx);
-    for (const m of b.motions) if (m.target !== 'camera' && typeof m.params?.x === 'number') m.params.x = Math.round(m.params.x + b.cx);
+    for (const m of b.motions) {
+      if (m.target !== 'camera' && typeof m.params?.x === 'number') m.params.x = Math.round(m.params.x + b.cx);
+      if (typeof m.params?.path === 'string') m.params.path = m.params.path.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_: string, x: string, y: string) => `${Math.round((Number(x) + b.cx) * 10) / 10},${y}`);
+    }
   }
   // Keep the still moments alive (zoom scenes drive the camera themselves).
   if (s.layout !== 'zoom') b.motion('ambient.push', 'camera', 0, { zoomTo: 1.035, ...(b.still < c.dur ? { dur: b.still } : {}) });
   const prevZoom = false;
   const transitionIn = c.index === 0 ? undefined : s.layout === 'ending' ? { preset: 'cut.dip' } : prevZoom ? { preset: 'cut.zoomThrough' } : TRANSITIONS[(c.index - 1) % TRANSITIONS.length];
   const background = { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
-  return { layers: b.layers, motions: b.motions, transitionIn, background };
+  return { layers: b.layers, motions: b.motions, tracks: b.tracks, transitionIn, background };
 }
 
 export { T };

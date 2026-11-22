@@ -79,7 +79,7 @@ function shapePath(n: Node, o: DrawOpts): Path2D | null {
   return null;
 }
 
-function fillStroke(ctx: Ctx, path: Path2D, p: Node['props']) {
+function fillStroke(ctx: Ctx, path: Path2D, p: Node['props'], n?: Node) {
   // Mid-morph shapes are rebuilt from rings: even-odd keeps holes correct.
   const rule: CanvasFillRule = typeof p.morphTo === 'string' && Number(p.morph ?? 0) > 0 && Number(p.morph) < 1 ? 'evenodd' : ((p.fillRule as CanvasFillRule) ?? 'nonzero');
   if (p.fill !== undefined && p.fill !== 'none') { ctx.fillStyle = String(p.fill); ctx.fill(path, rule); }
@@ -89,8 +89,51 @@ function fillStroke(ctx: Ctx, path: Path2D, p: Node['props']) {
     ctx.lineWidth = sw;
     ctx.lineCap = (p.lineCap as CanvasLineCap) ?? 'round';
     ctx.lineJoin = (p.lineJoin as CanvasLineJoin) ?? 'round';
+    // Draw-on: `trim` 0..1 reveals the stroke along its length (lines, arcs, axes, arrows).
+    const trim = p.trim === undefined ? 1 : Math.max(0, Math.min(1, Number(p.trim)));
+    const dash = Number(p.dash ?? 0);
+    if (trim < 1 && n) {
+      if (trim <= 0.0005) return;
+      const len = strokeLength(n);
+      ctx.setLineDash([len * trim, len * 2]);
+      ctx.lineDashOffset = 0;
+    } else if (dash > 0) ctx.setLineDash([dash, Number(p.gap ?? dash * 0.8)]);
     ctx.stroke(path);
+    ctx.setLineDash([]);
   }
+}
+
+/** Stroke length of a shape node (cached), for draw-on reveals. */
+const lengthCache = new Map<string, number>();
+function strokeLength(n: Node): number {
+  const p = n.props;
+  const key = n.type === 'path' ? `p|${p.d}` : `${n.type}|${p.w}|${p.h}|${p.radius ?? 0}`;
+  let len = lengthCache.get(key);
+  if (len === undefined) {
+    if (n.type === 'ellipse') { const a = Number(p.w ?? 100) / 2, b = Number(p.h ?? 100) / 2; len = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); }
+    else if (n.type === 'rect') len = 2 * (Number(p.w ?? 100) + Number(p.h ?? 100));
+    else len = pathLength(parsePath(String(p.d ?? '')));
+    if (lengthCache.size > 2000) lengthCache.clear();
+    lengthCache.set(key, len);
+  }
+  return len;
+}
+function pathLength(cmds: Cmd[]): number {
+  let x = 0, y = 0, sx = 0, sy = 0, len = 0;
+  for (const c of cmds) {
+    if (c.type === 'M') { x = sx = c.x!; y = sy = c.y!; continue; }
+    if (c.type === 'Z') { len += Math.hypot(sx - x, sy - y); x = sx; y = sy; continue; }
+    if (c.type === 'L') { len += Math.hypot(c.x! - x, c.y! - y); x = c.x!; y = c.y!; continue; }
+    let px = x, py = y;
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, u = 1 - t;
+      const qx = c.type === 'C' ? u * u * u * x + 3 * u * u * t * c.x1! + 3 * u * t * t * c.x2! + t * t * t * c.x! : u * u * x + 2 * u * t * c.x1! + t * t * c.x!;
+      const qy = c.type === 'C' ? u * u * u * y + 3 * u * u * t * c.y1! + 3 * u * t * t * c.y2! + t * t * t * c.y! : u * u * y + 2 * u * t * c.y1! + t * t * c.y!;
+      len += Math.hypot(qx - px, qy - py); px = qx; py = qy;
+    }
+    x = c.x!; y = c.y!;
+  }
+  return len;
 }
 
 /** Text morph: glyph outlines of `text` and `morphTo`, laid out identically, blended by `morph`. */
@@ -278,7 +321,7 @@ function drawNode(ctx: Ctx, n: Node, o: DrawOpts, W: number, H: number, top: boo
       } else for (const ch of n.children ?? []) drawNode(ctx, ch, o, W, H, false, devScale);
     } else {
       const path = shapePath(n, o);
-      if (path) fillStroke(ctx, path, p);
+      if (path) fillStroke(ctx, path, p, n);
     }
   };
 

@@ -142,6 +142,25 @@ function captionOf(s: string): string {
   return cap(ws.slice(0, 3).join(' '));
 }
 
+/** Patterns a sentence can show as a diagram without understanding it. */
+function diagramOf(s: string, visuals: string[]): PlanScene['diagram'] | undefined {
+  const years = [...s.matchAll(/\b(1[0-9]\d\d|20\d\d)\b/g)];
+  if (years.length >= 2) {
+    const clauses = s.split(/[,;]|\band\b/).map((c) => c.trim()).filter(Boolean);
+    const steps = years.map((y) => {
+      const c = clauses.find((x) => x.includes(y[1])) ?? s;
+      const what = c.replace(y[1], '').replace(/\b(in|by|around|until|from|since|of)\s*$/i, '').replace(/^\W+|\W+$/g, '').split(/\s+/).slice(0, 5).join(' ');
+      return `${y[1]}: ${what || 'event'}`;
+    });
+    return { type: 'timeline', steps };
+  }
+  const deg = /(\d+(?:\.\d+)?)\s*(?:°|degrees?)/i.exec(s);
+  if (deg && visuals.length) return { type: 'angle', degrees: Math.min(80, Number(deg[1])) };
+  const pcts = [...s.matchAll(/([A-Za-z][A-Za-z ]{0,24}?)\s*(?:\(|about|around|is|of|at)?\s*(\d+(?:\.\d+)?)\s*(?:%|percent)/g)];
+  if (pcts.length >= 2) return { type: 'chart', chart: 'bar', labels: pcts.map((m) => m[1].trim().split(/\s+/).slice(-2).join(' ')), values: pcts.map((m) => Number(m[2])), unit: '%' };
+  return undefined;
+}
+
 export async function planNoAI(req: PlanRequest, progress: Progress): Promise<VideoPlan> {
   progress('Looking the topic up on Wikipedia…', 0.1);
   const art = await findArticle(req.idea);
@@ -185,6 +204,8 @@ export async function planNoAI(req: PlanRequest, progress: Progress): Promise<Vi
     } else if (/\b(cop(y|ies)|multipl|million|billion|spread|grow|many)\b/i.test(s) && vis.length === 1) layout = 'multiply';
     else if (/\b(first|then|next|finally|after)\b/i.test(s) && vis.length >= 2) layout = 'steps';
     const caption = vis.length ? vis.filter((v) => v.visual !== topic.join(' ')).slice(0, 2).map((v) => v.label).join(' & ') || captionOf(s) : captionOf(s);
+    const diagram = diagramOf(s, vis.map((v) => v.visual));
+    if (diagram) { scenes.push({ narration: s, caption, layout: 'diagram', items: vis.length ? vis.slice(0, 1) : [heroVis], action: 'none', diagram }); continue; }
     scenes.push({ narration: s, caption, layout, items: vis.length ? vis : [heroVis], action, ...(layout === 'stat' && num ? { number: num[1].trim() } : {}) });
   }
   scenes.push({ narration: `And that is ${title.toLowerCase()}, in a nutshell.`, caption: title, layout: 'ending', items: [heroVis], action: 'none' });

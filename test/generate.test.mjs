@@ -18,7 +18,7 @@ const ag = (args) => { const j = JSON.parse(execFileSync('node', [CLI, ...args, 
 let gen;
 test('setup: bundle the generator modules', async () => {
   const out = join(dir, 'gen.mjs');
-  writeFileSync(join(dir, 'entry.ts'), `export * from ${JSON.stringify(resolve('src/gen/plan.ts'))};\nexport * from ${JSON.stringify(resolve('src/gen/svg.ts'))};\nexport * from ${JSON.stringify(resolve('src/gen/graphics.ts'))};`);
+  writeFileSync(join(dir, 'entry.ts'), ['plan', 'svg', 'graphics', 'mathexpr', 'tex', 'code'].map((m) => `export * from ${JSON.stringify(resolve(`src/gen/${m}.ts`))};`).join('\n'));
   await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
   gen = await import(pathToFileURL(out).href);
 });
@@ -107,6 +107,74 @@ test('every layout and action builds into a valid, lint-clean project (offline, 
     const frames = p.scenes.map((s, i) => starts[i] + s.storyboard.keyframes[0].frame);
     const st = ag(['still', '--project', out, '--at', frames.join(','), '--scale', '0.25']);
     assert.equal(st.files.length, frames.length);
+  }
+});
+
+test('maths, TeX and code helpers', () => {
+  const f = gen.evalExpr('1000*1.07^x');
+  assert.ok(Math.abs(f(10) - 1967.15) < 0.1);
+  assert.equal(gen.evalExpr('2x + 3')(4), 11, 'implicit multiplication');
+  assert.ok(Math.abs(gen.evalExpr('sin(pi/2) + sqrt(16)')(0) - 5) < 1e-9);
+  assert.ok(Number.isNaN(gen.evalExpr('alert(1)')(0)), 'no arbitrary code');
+  const m = (t, s) => t.length * s * 0.5;
+  const box = gen.layoutTex('E = mc^2', 100, m);
+  const texts = box.items.filter((i) => i.kind === 'text').map((i) => i.text);
+  assert.deepEqual(texts, ['E', '=', 'm', 'c', '2']);
+  const sup = box.items.find((i) => i.text === '2');
+  assert.ok(sup.size < 100 && sup.y < 0, 'superscript is smaller and raised');
+  const frac = gen.layoutTex('\\frac{a}{b}', 100, m);
+  assert.ok(frac.items.some((i) => i.kind === 'rule'), 'fraction bar');
+  assert.ok(frac.items.find((i) => i.text === 'a').y < 0 && frac.items.find((i) => i.text === 'b').y > 0);
+  const toks = gen.tokenizeCode('for n in nums:  # loop', 'python');
+  assert.equal(toks.find((t) => t.text === 'for').kind, 'keyword');
+  assert.equal(toks.at(-1).kind, 'comment');
+  assert.equal(gen.tokenizeCode('print("hi")', 'python').find((t) => t.text === 'print').kind, 'func');
+});
+
+test('diagram specs are repaired or dropped', () => {
+  assert.equal(gen.normalizeDiagram({ type: 'chart' }), undefined, 'a chart without values is dropped');
+  assert.equal(gen.normalizeDiagram({ type: 'teleport' }), undefined);
+  const d = gen.normalizeDiagram({ type: 'angle', degrees: '23.5', labels: ['Axis', 7], junk: 1 });
+  assert.deepEqual(d, { type: 'angle', labels: ['Axis', '7'], degrees: 23.5 });
+  const p = gen.normalizePlan({ scenes: [{ narration: 'a', layout: 'title', items: [{ visual: 'x' }] }, { narration: 'b', layout: 'hero', items: [], diagram: { type: 'counter', values: [3] } }, { narration: 'c', layout: 'ending', items: [{ visual: 'y' }] }] }, 'T');
+  assert.equal(p.scenes[1].layout, 'diagram', 'a valid diagram makes the scene a diagram scene');
+});
+
+test('every diagram type builds into a valid, lint-clean project (landscape + vertical)', () => {
+  const d = (type, diagram, items = []) => ({ narration: `This scene shows a ${type} diagram in action right now.`, caption: `The ${type}`, layout: 'diagram', items: items.map((v) => ({ visual: v, label: v })), action: 'none', diagram: { type, ...diagram } });
+  const plan = { title: 'Diagrams', scenes: [
+    { narration: 'Diagrams everywhere.', caption: 'Diagrams', layout: 'title', items: [{ visual: 'idea', label: 'Idea' }], action: 'none' },
+    d('orbit', { labels: ['Closest: January', 'Farthest: July'] }, ['earth', 'sun']),
+    d('orbit', { degrees: 23.5, steps: ['June', 'September', 'December', 'March'] }, ['earth', 'sun']),
+    d('angle', { degrees: 23.5, labels: ['Spin axis', 'Vertical'] }, ['earth']),
+    d('rays', { degrees: 30 }, ['sun']),
+    d('wave', { labels: ['Blue light', 'Red light'], values: [1, 1.7] }),
+    d('forces', { steps: ['up: Lift', 'down: Weight', 'right: Thrust', 'left: Drag'] }, ['rocket']),
+    d('annotate', { notes: ['top-right: Spike', 'left: Membrane', 'bottom-right: RNA'] }, ['virus']),
+    d('chart', { chart: 'bar', labels: ['A', 'B', 'C'], values: [3, 7, 12], unit: '%' }),
+    d('chart', { chart: 'line', labels: ['1990', '2000', '2010', '2020'], values: [1, 3, 9, 27] }),
+    d('chart', { chart: 'pie', labels: ['Ocean', 'Land'], values: [71, 29] }),
+    d('graph', { expr: '2^x', range: [0, 8], axes: ['x', 'y'], notes: ['x=4: sixteen'] }),
+    d('equation', { tex: 'F = ma', notes: ['F: force', 'm: mass', 'a: acceleration'] }),
+    d('code', { language: 'python', code: 'total = 0\nfor n in [1, 2, 3]:\n    total += n\nprint(total)', notes: ['2: each number', '3: add it'], output: '6' }),
+    d('flow', { steps: ['Start', '? Even?', 'Halve', 'Triple + 1'], links: ['1>2', '2>3 yes', '2>4 no', '3>2', '4>2'] }),
+    d('timeline', { steps: ['1796: First vaccine', '1885: Rabies', '1955: Polio', '2020: mRNA'] }),
+    d('counter', { values: [37], unit: ' trillion', labels: ['cells'] }, ['cell']),
+    d('counter', { values: [71], unit: '%', labels: ['ocean'] }),
+    { narration: 'That is all.', caption: 'Done', layout: 'ending', items: [{ visual: 'star', label: 'Star' }], action: 'none' },
+  ] };
+  const pf = join(dir, 'diagrams.json');
+  writeFileSync(pf, JSON.stringify({ plan }));
+  for (const aspect of ['16x9', '9x16']) {
+    const out = join(dir, `d-${aspect}`);
+    ag(['generate', '--plan', pf, '--no-voice', '--offline', '--aspect', aspect, '--out', out, '--project', out]);
+    assert.equal(ag(['validate', '--project', out]).valid, true);
+    const l = ag(['lint', '--project', out]);
+    assert.equal(l.counts.error, 0, `${aspect}: ${JSON.stringify(l.findings.filter((f) => f.severity === 'error').slice(0, 4))}`);
+    const p = JSON.parse(readFileSync(join(out, 'project.json'), 'utf8'));
+    for (const s of p.scenes.slice(1, -1)) assert.ok(s.layers.length >= 4 && (s.motions.length + Object.keys(s.tracks ?? {}).length) >= 3, `${s.id} is drawn and animated`);
+    const starts = []; let acc = 0; for (const s of p.scenes) { starts.push(acc); acc += s.durationFrames; }
+    assert.equal(ag(['still', '--project', out, '--at', p.scenes.map((s, i) => starts[i] + s.storyboard.keyframes[0].frame).join(','), '--scale', '0.25']).files.length, p.scenes.length);
   }
 });
 

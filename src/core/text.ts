@@ -20,6 +20,19 @@ export interface TextLayout {
   height: number;
 }
 
+/**
+ * The text to show. Counters: a numeric `count` (animatable) formatted with
+ * `format` ("{n}%", "{n} trillion") and `decimals`, grouped with commas.
+ */
+export function textOf(p: Record<string, unknown>): string {
+  if (typeof p.count === 'number' && typeof p.format === 'string') {
+    const d = Number(p.decimals ?? 0);
+    const n = p.count.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return p.format.replace('[n]', n);
+  }
+  return String(p.text ?? '');
+}
+
 export function fontString(p: Record<string, unknown>): string {
   const s = specOf(p);
   return `${s.italic ? 'italic ' : ''}${s.weight} ${s.size}px "${s.family}"`;
@@ -41,7 +54,7 @@ export function layoutText(m: Measurer, p: Record<string, unknown>): TextLayout 
 
   // Wrap: explicit newlines first, then greedy word wrap against maxWidth.
   const rawLines: string[] = [];
-  for (const para of String(p.text ?? '').split('\n')) {
+  for (const para of textOf(p).split('\n')) {
     const words = para.split(/\s+/).filter(Boolean);
     if (!words.length) { rawLines.push(''); continue; }
     let cur = words[0];

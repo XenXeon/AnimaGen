@@ -9,6 +9,9 @@ import { paletteTokens, PALETTES } from './palettes.js';
 import { buildScene, type WordT } from './recipes.js';
 import type { Resolved } from './resolve.js';
 import { Tokens } from '../core/tokens.js';
+import { glyphMeasurer, approxMeasurer } from '../core/text.js';
+import { nodeGlyphText } from '../render/fonts-node.js';
+import { parseFamily } from '../core/fonts.js';
 
 export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds: number }
 
@@ -55,6 +58,12 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
   const tokens = Tokens.from(next.tokens as Record<string, unknown>);
   const safeV = fmt.safe ? (tokens.resolve(fmt.safe) as { inset?: number[] } | undefined)?.inset : undefined;
   const safe = (safeV && safeV.length === 4 ? safeV : [0.05, 0.05, 0.05, 0.05]) as [number, number, number, number];
+  // Real font metrics, so equations and code line up exactly as drawn.
+  const gm = glyphMeasurer(nodeGlyphText(), approxMeasurer);
+  const measure = (text: string, size: number, o: { weight?: number; font?: string; italic?: boolean } = {}) => {
+    const fam = parseFamily(String(o.font?.startsWith('{') ? tokens.resolve(o.font) : o.font ?? tokens.resolve('{type.family.display}')));
+    return gm.measure(text, { family: fam, weight: o.weight ?? 600, italic: !!o.italic, size });
+  };
   let start = 0;
   const starts = next.scenes.map((s) => { const v = start; start += s.durationFrames; return v; });
   // The last scene holds for the end card after the last spoken word.
@@ -71,8 +80,9 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
     const local: WordT[] = words.filter((w) => w.f0 >= starts[i] - 2 && w.f0 < starts[i] + sc.durationFrames).map((w) => ({ text: w.text, f0: w.f0 - starts[i], f1: w.f1 - starts[i] }));
     const graphics = ps.items.map((_, k) => resolved.get(`${i}:${k}`)!.layer);
     for (let k = 0; k < ps.items.length; k++) { const c = resolved.get(`${i}:${k}`)?.credit; if (c && !credits.some((x) => x.source === c.source)) credits.push(c); }
-    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions: o.captions && o.voice, safe });
+    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions: o.captions && o.voice, safe, measure });
     const scene: Scene = { ...sc, layers: out.layers, motions: out.motions, background: out.background };
+    if (Object.keys(out.tracks).length) scene.tracks = out.tracks; else delete scene.tracks;
     if (out.transitionIn) scene.transitionIn = out.transitionIn; else delete scene.transitionIn;
     // Storyboard: one keyframe per scene, at the moment everything is on screen.
     scene.storyboard = { keyframes: [{ id: `k_${sc.id}`, frame: Math.max(0, Math.round(sc.durationFrames * 0.75)), title: ps.caption ?? ps.narration.slice(0, 40), reads: ps.narration }] };

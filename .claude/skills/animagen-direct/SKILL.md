@@ -18,6 +18,8 @@ Taste lives in decisions made **before** animating. Removing the planning stage 
 | 6 | build | Motions, transitions, polish; zero lint errors. Voice-synced visuals: `word:` cues and `text.speak`; `captions` if wanted. `smooth` shows no unintended jumps | `sheet --review` + `render --quality draft` | `stage submit build` |
 | 7 | export | — | Final render only after "go" | `render --quality final --fps 60 [--res 4k]` |
 
+**Default for new videos: write a plan, not layers.** See `plan.md`. It is the cheapest path in tokens and gives the most polished result: diagrams, voice sync and captions are all generated. Use the gated stages below only when the user wants to approve each stage.
+
 **Fast path (one prompt → full video).** When the user wants a complete video quickly, or pipeline mode is `autopilot`:
 1. Write the plan yourself as JSON. The format is `VideoPlan` in `src/gen/plan.ts`: per scene `narration`, `caption`, `layout`, `items[{visual, label, word}]`, `action`, `number`.
 2. Run `generate --plan plan.json --out projects/<name>`. That adds the voice, captions, graphics and animation.

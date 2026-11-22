@@ -7,6 +7,7 @@ import { findWordRun, normWord } from './words.js';
 import type { Tokens } from './tokens.js';
 import { toFrames } from './tokens.js';
 import { springSettle, impulseDuration } from './easing.js';
+import { parsePath, polyline, pointAt } from './morph.js';
 
 export type ParamType = 'number' | 'duration' | 'ease' | 'spring' | 'enum' | 'color' | 'boolean' | 'string';
 export interface ParamDef { type: ParamType; default: unknown; min?: number; max?: number; options?: string[]; description?: string }
@@ -610,6 +611,40 @@ def({
     const ch: Channel[] = [{ prop: 'y', keys: ys }];
     if (sway) ch.push({ prop: 'rotation', keys: rs });
     return { span: [s, Math.min(end, c.sceneFrames)], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease, dir: 'ambient' as const })) };
+  },
+});
+
+def({
+  id: 'move.along',
+  kind: 'move',
+  description: 'Travels along a path (SVG path data in the layer coordinates): orbits, routes, flows. Even speed; optional laps and facing the direction of travel.',
+  targets: 'any',
+  params: {
+    path: { type: 'string', default: 'M-300,0 C-100,-200 100,-200 300,0', description: 'SVG path data, same coordinates as the layer x/y' },
+    dur: { type: 'duration', default: '4s' },
+    laps: { type: 'number', default: 1, min: 0.05, max: 20 },
+    from: { type: 'number', default: 0, min: 0, max: 1, description: 'start point along the path (0-1)' },
+    orient: { type: 'boolean', default: false, description: 'rotate to face the direction of travel' },
+    ease: { type: 'ease', default: 'linear' },
+  },
+  expand(c) {
+    const s = c.start, dur = Math.max(2, frames(c, 'dur'));
+    const pts = polyline(parsePath(String(c.params.path ?? '')));
+    const laps = num(c.params.laps, 1), u0 = num(c.params.from, 0);
+    const ease: EaseSpec = (c.params.ease as EaseSpec) ?? 'linear';
+    const xs: Keyframe[] = [], ys: Keyframe[] = [], rs: Keyframe[] = [];
+    // Dense keys (every 2 frames) so even a linear interpolation reads as a smooth curve.
+    const n = Math.max(2, Math.ceil(dur / 2));
+    for (let i = 0; i <= n; i++) {
+      const f = s + (dur * i) / n;
+      const [x, y, a] = pointAt(pts, u0 + laps * (i / n));
+      const k = i === 0 ? ease : 'linear';
+      xs.push({ f: Math.round(f * 100) / 100, v: x, ease: k }); ys.push({ f: Math.round(f * 100) / 100, v: y, ease: k }); rs.push({ f: Math.round(f * 100) / 100, v: a, ease: k });
+    }
+    const ch: Channel[] = [{ prop: 'x', keys: xs }, { prop: 'y', keys: ys }];
+    if (c.params.orient) ch.push({ prop: 'rotation', keys: rs });
+    // Constant-speed travel (orbits, routes) is ambient motion, not a mechanical ease.
+    return { span: [s, s + dur], channels: ch, eases: ch.map((x) => ({ prop: x.prop, ease: ease, dir: ease === 'linear' ? 'ambient' as const : 'move' as const })) };
   },
 });
 

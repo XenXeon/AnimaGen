@@ -104,7 +104,7 @@ function motionRules(c: Ctx, ps: PreparedScene) {
       const prop = e.prop.split('.')[0];
       // Style consistency is about spatial eases; fades, ambient drift and the caption track don't count.
       if (e.dir !== 'ambient' && !EFFECT_PROPS.has(prop) && target?.role !== 'caption') labels.add(r.label);
-      if (r.kind === 'linear' && !ambient && (SPATIAL.has(prop) || e.prop.startsWith('reveal'))) {
+      if (r.kind === 'linear' && !ambient && e.dir !== 'ambient' && (SPATIAL.has(prop) || e.prop.startsWith('reveal'))) {
         add(c, { code: 'linear-spatial', severity: 'error', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: linear ease on ${e.prop} reads mechanical`, fix: 'Use {motion.ease.enter} for arrivals, {motion.ease.move} for moves, or tag role "ambient".' }, s);
       }
       if (r.kind === 'bezier') {

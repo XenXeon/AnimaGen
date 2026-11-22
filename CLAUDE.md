@@ -11,6 +11,12 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
 - Idea → video: `node bin/animagen.mjs generate "<idea>" --brain claude|local|noai [--seconds 60] [--aspect 9x16] [--plan plan.json]`, or the Generate panel on Studio's home page. Code: `src/gen`.
   - A brain writes only a small plan: narration, caption, layout and items per scene (`plan.ts`).
   - Code does the rest: procedural graphics (`graphics.ts`), SVG import (`svg.ts`), online open-source icons (`resolve.ts`) and choreographed layouts (`recipes.ts`). The voiceover is the clock.
+  - Diagrams (`diagrams.ts`, plus `tex.ts`, `mathexpr.ts`, `code.ts`) are the explanation, not decoration:
+    - science: orbit, angle, rays, wave, forces, annotate
+    - data and maths: chart, graph, equation, counter
+    - code and process: code, flow, timeline
+  - Any brain asks for a diagram with one small JSON object. That is also how Claude saves tokens: write the plan (`.claude/skills/animagen-direct/plan.md`), not layers.
+  - Engine primitives that diagrams rely on: stroke `trim` (draw-on), `dash`, counters (`count` + `format` with `[n]`), the `move.along` path motion, and screen-space captions.
   - The built-in model lives in `models/` (gitignored). Wikipedia and icon fetches are cached in `~/.animagen`.
 - Background: `reports/` (research) and `spikes/RESULTS.md` (measured decisions).
 - Audio helper: `audio/animagen_audio.py`. It uses the venv and models in `spikes/audio/` (or `ANIMAGEN_PY` / `ANIMAGEN_MODELS`).
