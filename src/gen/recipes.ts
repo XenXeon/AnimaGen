@@ -73,7 +73,7 @@ class Builder {
     const art = retag(src, `${id}_art`);
     art.props = { ...art.props, x: 0, y: 0 };
     const it = this.c.scene.items[i];
-    this.layers.push({ id, type: 'group', anchor: 'center', name: it?.label || it?.visual || id, props: { x: Math.round(x), y: Math.round(y), scale: +(size / 200).toFixed(3) }, children: [art] });
+    this.layers.push({ id, type: 'group', anchor: 'center', role: 'illustration', name: it?.label || it?.visual || id, props: { x: Math.round(x), y: Math.round(y), scale: +(size / 200).toFixed(3) }, children: [art] });
     return id;
   }
   text(key: string, text: string, x: number, y: number, size: number, o: { color?: string; weight?: number; maxWidth?: number; align?: string; role?: string } = {}): string {

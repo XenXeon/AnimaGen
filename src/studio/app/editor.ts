@@ -214,7 +214,7 @@ function draw() {
  * One box per top-level layer (groups = union of their parts), so a click selects
  * the whole illustration, not one of its shapes, like groups in any design tool.
  */
-function topBoxes() {
+export function topBoxes() {
   const sc = sceneAtTime(Math.floor(S.time)).scene;
   const top = new Map<string, string>();
   const walk = (l: { id: string; children?: { id: string; children?: unknown[] }[] }, root: string) => { top.set(l.id, root); (l.children as typeof l[]) ?.forEach((c) => walk(c, root)); };

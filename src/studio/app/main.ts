@@ -1,6 +1,6 @@
 // AnimaGen Studio entry: hash router between the home page and the editor.
 import { showHome } from './home.js';
-import { showEditor } from './editor.js';
+import { showEditor, topBoxes } from './editor.js';
 import { showPlan } from './generate.js';
 import { S } from './state.js';
 import { drawAt } from './engine.js';
@@ -37,4 +37,5 @@ void (async () => {
   get state() { return S; },
   drawTo: (c: HTMLCanvasElement, t: number) => drawAt(c, S.prep, t, { style: false }),
   evaluate: (t: number) => evaluate(S.prep, t),
+  topBoxes,
 };

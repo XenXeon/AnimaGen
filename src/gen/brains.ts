@@ -81,7 +81,8 @@ async function ensureServer(progress: Progress): Promise<number> {
   const port = 8131;
   const threads = Math.max(2, Math.min(8, cpus().length));
   progress('Starting the built-in model…', 0.02);
-  const proc = spawn(exe, ['-m', model, '--port', String(port), '--host', '127.0.0.1', '-c', '8192', '-t', String(threads), '--no-webui', '-np', '1'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const proc = spawn(exe, ['-m', model, '--port', String(port), '--host', '127.0.0.1', '-c', '8192', '-t', String(threads), '--no-webui', '-np', '1'], { stdio: 'ignore', windowsHide: true });
+  proc.unref(); // never keeps the CLI/server process alive on its own
   server = { proc, port, model };
   proc.on('exit', () => { if (server?.proc === proc) server = null; });
   process.on('exit', () => { try { proc.kill(); } catch { /* ignore */ } });
