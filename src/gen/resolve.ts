@@ -57,7 +57,12 @@ export async function fetchIcon(query: string): Promise<{ svg: string; set: type
     const words = q.split(' ');
     icons.sort((a, b) => score(b) - score(a));
     function score(n: string) { const nm = n.split(':')[1] ?? n; return words.filter((w) => nm.includes(w)).length * 10 - nm.length / 10; }
-    for (const full of icons.slice(0, 3)) {
+    // Only icons whose name really contains the word (search also returns loose matches,
+    // e.g. "dot" -> "dotted-face"): a wrong picture is worse than a plain generated one.
+    const sing = (w: string) => w.replace(/(ies)$/, 'y').replace(/(ses|xes|ches|shes)$/, (m) => m.slice(0, -2)).replace(/([^s])s$/, '$1');
+    const want = words.map(sing);
+    const good = icons.filter((full) => { const toks = (full.split(':')[1] ?? '').split('-').map(sing); return want.every((w) => toks.includes(w)); });
+    for (const full of good.slice(0, 3)) {
       const name = full.split(':')[1];
       const svg = await fetchText(`https://api.iconify.design/${set.prefix}/${name}.svg`);
       if (!svg || !svg.includes('<svg')) continue;

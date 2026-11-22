@@ -85,9 +85,9 @@ Rules:
 - Vary layouts. Pick the layout that best SHOWS the narration:
 ${Object.entries(LAYOUT_INFO).map(([k, v]) => `  - ${k}: ${v.use} (${v.items[0]}-${v.items[1]} items)`).join('\n')}
 - "items" are the concrete things to draw, in order. For interaction: item 1 acts on item 2, and set "action" (${ACTIONS.filter((a) => a !== 'none').join(', ')}). Other layouts use action "none".
-- "visual" must be a concrete, drawable noun (1-3 words). Prefer these built-in drawings when they fit: ${lib}.
+- "visual" must be a concrete, physical, drawable thing (a noun you could photograph: "sun", "air molecule", "eye"), never a verb, adjective, color or idea ("scatters", "blue", "dot", "science"). Prefer these built-in drawings when they fit: ${lib}.
 - "label" is the short on-screen name (1-3 words). "word" is a word that appears in that scene's narration, when the item should pop in.
-- "caption" is a short on-screen headline for the scene (2-5 words), not a full sentence.
+- "caption" is a short on-screen headline for the scene (2-5 words), specific to what this scene says (e.g. "Antibodies lock on"), never generic like "The Big Question", "Takeaway", "The Science" or "Introduction".
 - "number" only for layout "stat" (e.g. "37 trillion", "95%").
 - Narration is spoken aloud: plain words, no lists, no markdown, no emojis, numbers written so they read naturally.${o.svg ? `
 - Optional "svg" on an item: ONLY when nothing in the built-in list fits. A simple flat drawing: <svg viewBox="0 0 200 200">, 3-14 shapes, solid fills, bold readable silhouette, no text, no gradients, centred.` : ''}
