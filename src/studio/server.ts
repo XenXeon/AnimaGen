@@ -49,6 +49,12 @@ async function saveUpload(req: IncomingMessage, file: string, limit: number): Pr
   req.on('data', (d: Buffer) => { n += d.length; if (n > limit) req.destroy(new Error('upload too large')); });
   try { await pipeline(req, createWriteStream(file)); } catch (e) { rmSync(file, { force: true }); throw e; }
 }
+/** Deletes a file, retrying for a few seconds while another process still holds it (Windows). */
+async function removeSoon(file: string) {
+  for (let i = 0; i < 20; i++) {
+    try { rmSync(file, { force: true }); return; } catch { await new Promise((r) => setTimeout(r, 200)); }
+  }
+}
 /** Plain words for an export that failed. */
 function exportError(msg: string): string {
   if (/alloc|out of memory|heap|ENOMEM|bad_alloc/i.test(msg)) return 'The export ran out of memory. Close other programs or choose a lower resolution and try again. Studio itself is fine. (' + msg.slice(0, 160) + ')';
@@ -73,7 +79,7 @@ const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]
 
 export interface StudioOptions { root: string; port?: number; legacyDir?: string }
 
-interface Job { id: string; project: string; kind: string; status: 'running' | 'done' | 'error'; done: number; total: number; message: string; result?: unknown; startedAt: number }
+interface Job { id: string; project: string; kind: string; status: 'running' | 'done' | 'error'; done: number; total: number; message: string; result?: unknown; startedAt: number; endedAt?: number }
 
 export async function startStudio(o: StudioOptions): Promise<string> {
   const root = resolve(o.root);
@@ -222,7 +228,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
     return j;
   };
   const finish = (j: Job, status: 'done' | 'error', message: string, result?: unknown) => {
-    Object.assign(j, { status, message, result });
+    Object.assign(j, { status, message, result, endedAt: Date.now() });
     emit(j.project, 'job', j);
   };
 
@@ -387,7 +393,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           ...(b.audio === false ? ['--no-audio'] : []), ...(alpha ? ['--alpha', alpha] : [])];
         runCli(dir, args, (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } }, j.id)
           .then(async (rr) => {
-            if ((j as Job & { stopped?: boolean }).stopped) { rmSync(out, { force: true }); return finish(j, 'error', 'Export stopped.'); }
+            // A killed ffmpeg can hold the half-written file for a moment on Windows: retry the delete.
+            if ((j as Job & { stopped?: boolean }).stopped) { await removeSoon(out); return finish(j, 'error', 'Export stopped.'); }
             if (!rr.ok) throw new Error(exportError(String((rr.error as { message?: string })?.message ?? 'the export failed')));
             const r = rr as unknown as { file: string; width: number; height: number; fps: number };
             // A caption file beside it, and the finished file measured for where it's going.
@@ -615,7 +622,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           const id = decodeURIComponent(m[1]);
           const rest = m[2];
           const dir = dirOf(id);
-          if (rest === 'project') { ensureWatch(id); return send(res, 200, { project: load(dir).project, human, id, jobs: [...jobs.values()].filter((j) => j.project === id && (j.status === 'running' || Date.now() - j.startedAt < 60_000)) }); }
+          if (rest === 'project') { ensureWatch(id); return send(res, 200, { project: load(dir).project, human, id, jobs: [...jobs.values()].filter((j) => j.project === id && (j.status === 'running' || Date.now() - (j.endedAt ?? j.startedAt) < 60_000)) }); }
           if (rest === 'lint') return send(res, 200, await runLint(id));
           if (rest === 'sound') {
             // Sound bytes for the editor's Web Audio mixer. Deliberately not an audio URL or type:

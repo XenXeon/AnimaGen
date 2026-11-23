@@ -33,7 +33,7 @@ export interface GenDeps {
   body: (req: IncomingMessage) => Promise<Record<string, unknown>>;
 }
 
-type Gen = { idea: string; options: GenOptions & { aspect: string; fps: number; host?: string; channel?: string }; plan?: VideoPlan; status: 'planning' | 'plan' | 'building' | 'built' | 'error'; error?: string; credits?: unknown[]; sources?: string[] };
+type Gen = { idea: string; options: GenOptions & { aspect: string; fps: number; host?: string; channel?: string; model?: string; review?: boolean }; plan?: VideoPlan; status: 'planning' | 'plan' | 'building' | 'built' | 'error'; error?: string; credits?: unknown[]; sources?: string[] };
 const genOf = (p: Project): Gen | undefined => (p.extensions as { generator?: Gen } | undefined)?.generator;
 
 function writeGen(l: Loaded, patch: Partial<Gen>, who: string, note: string): Loaded {
@@ -51,7 +51,7 @@ export function generateRoutes(d: GenDeps) {
     const j = d.newJob(id, 'plan', 'Writing the plan…');
     running.add(id);
     try {
-      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds, lengthNote: g.options.length, presenter: !!g.options.host && g.options.host !== 'none' }, (m, f) => d.progress(j, m, f));
+      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds, lengthNote: g.options.length, presenter: !!g.options.host && g.options.host !== 'none', model: g.options.model, review: g.options.review !== false }, (m, f) => d.progress(j, m, f));
       writeGen(load(dir), { plan, status: 'plan', options: { ...g.options, brain } }, GENERATOR, `plan written (${brain})`);
       const l = load(dir);
       if (l.project.meta.title !== plan.title) { const p = { ...l.project, meta: { ...l.project.meta, title: plan.title } }; save(l, p, GENERATOR, 'patch', 'title from plan'); }
@@ -153,6 +153,7 @@ export function generateRoutes(d: GenDeps) {
         const options = {
           idea, brain, ...(() => { const L = parseLength((b.length as string | undefined) ?? (b.seconds as number | undefined)); return { seconds: L.seconds, length: L.note }; })(), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
           palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, music: b.music === false ? false : typeof b.music === 'string' && b.music !== 'auto' ? b.music : true, sfx: b.sfx !== false, voiceName: String(b.voiceName ?? 'af_heart'),
+          model: ['opus', 'sonnet', 'haiku'].includes(String(b.model)) ? String(b.model) : 'opus', review: b.review !== false,
           host: typeof b.host === 'string' && b.host ? b.host : 'none', channel: typeof b.channel === 'string' && b.channel ? b.channel : undefined,
         };
         const title = idea.replace(/^(make|create|generate)\s+(a\s+)?(video|explainer)\s+(about|on|that explains|explaining)\s+/i, '').slice(0, 60);
@@ -183,7 +184,7 @@ export function generateRoutes(d: GenDeps) {
       }
       if (m[2] === 'replan') {
         if (b.idea) writeGen(l, { idea: String(b.idea) }, d.human, 'changed the idea');
-        if (b.seconds || b.brain) { const l2 = load(dir); writeGen(l2, { options: { ...genOf(l2.project)!.options, ...(b.length || b.seconds ? (() => { const L = parseLength((b.length as string | undefined) ?? Number(b.seconds)); return { seconds: L.seconds, length: L.note }; })() : {}), ...(b.brain ? { brain: String(b.brain) } : {}) } }, d.human, 'changed options'); }
+        if (b.seconds || b.brain || b.model) { const l2 = load(dir); writeGen(l2, { options: { ...genOf(l2.project)!.options, ...(b.length || b.seconds ? (() => { const L = parseLength((b.length as string | undefined) ?? Number(b.seconds)); return { seconds: L.seconds, length: L.note }; })() : {}), ...(b.brain ? { brain: String(b.brain) } : {}), ...(b.model ? { model: String(b.model) } : {}) } }, d.human, 'changed options'); }
         void runPlan(id, (b.brain as BrainId) ?? g.options.brain as BrainId);
         return { ok: true };
       }

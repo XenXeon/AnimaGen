@@ -15,7 +15,7 @@ Claude Code also loads [`CLAUDE.md`](CLAUDE.md) and the skills in `.claude/skill
 ## Build, test, run
 ```powershell
 npm install; node build.mjs                   # dist/ (CLI bundle, export worker, Studio app)
-npm test                                      # build + 63 tests; run before every commit
+npm test                                      # build + 66 tests; run before every commit
 npm run typecheck
 node bin/animagen.mjs --help                  # every verb
 node bin/animagen.mjs studio --open           # the app (http://127.0.0.1:5180)

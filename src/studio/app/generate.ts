@@ -21,7 +21,7 @@ const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixe
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '' };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '', model: 'opus' };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -50,6 +50,10 @@ export function generatorPanel(): HTMLElement {
   moodSel.addEventListener('change', () => { st.music = moodSel.value === 'off' ? false : moodSel.value; });
   const sfxOn = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
   sfxOn.addEventListener('change', () => { st.sfx = sfxOn.checked; });
+  // Which Claude writes it (when the Claude brain is chosen): Opus plans best; the plan is then reviewed once by the same model.
+  const modelSel = h('select', { class: 'mini', title: 'The Claude model that writes and then reviews the plan (uses your Claude Code subscription). Opus gives the most thorough explanations; Sonnet and Haiku are faster.' },
+    h('option', { value: 'opus' }, 'Opus (best explanations)'), h('option', { value: 'sonnet' }, 'Sonnet (faster)'), h('option', { value: 'haiku' }, 'Haiku (fastest)')) as HTMLSelectElement;
+  modelSel.addEventListener('change', () => { st.model = modelSel.value; });
   // Presenter: a mascot that stands beside the content and acts out the narration.
   const hostSel = h('select', { class: 'mini', title: 'A cartoon presenter that talks, reacts and points at things (design your own in the editor’s Characters panel)' }, h('option', { value: 'none' }, 'No presenter'), h('option', { value: 'auto' }, 'Presenter: pick for the topic')) as HTMLSelectElement;
   hostSel.addEventListener('change', () => { st.host = hostSel.value; });
@@ -115,6 +119,7 @@ export function generatorPanel(): HTMLElement {
       h('div', { class: 'field' }, h('span', null, 'Shape'), seg([['16x9', 'Landscape'], ['9x16', 'Vertical'], ['1x1', 'Square']], st.aspect, (v) => { st.aspect = v; })),
       h('div', { class: 'field' }, h('span', null, 'Voice'), h('div', { class: 'row2' }, h('label', { class: 'check' }, voiceOn, 'Narration'), voiceSel, h('label', { class: 'check' }, capOn, 'Captions'))),
       h('div', { class: 'field' }, h('span', null, 'Sound'), h('div', { class: 'row2' }, moodSel, h('label', { class: 'check', title: 'Whooshes, pops and hits on the moments that matter (never on every move)' }, sfxOn, 'Sound effects'))),
+      h('div', { class: 'field' }, h('span', null, 'Claude model'), modelSel),
       h('div', { class: 'field' }, h('span', null, 'Presenter'), hostSel),
       h('div', { class: 'field' }, h('span', null, 'Ending'), h('div', null, chanSel, chanForm)),
       h('div', { class: 'field wide' }, h('span', null, 'Who writes it'), brains),
@@ -172,6 +177,7 @@ export async function showPlan(root: HTMLElement, id: string) {
   let dirty = false;
   let saveTimer = 0;
   let brain = 'claude';
+  let model = 'opus';
 
   const load = async () => {
     const j = await getJSON<{ project: Project; jobs: typeof job[] }>(`/api/p/${encodeURIComponent(id)}/project`);
@@ -200,6 +206,8 @@ export async function showPlan(root: HTMLElement, id: string) {
       gen.status === 'built' ? h('a', { class: 'btn', href: `#/p/${encodeURIComponent(id)}` }, 'Open the video') : null,
       h('select', { class: 'mini', title: 'Who rewrites the plan', disabled: busy, onchange: (e: Event) => { brain = (e.target as HTMLSelectElement).value; } },
         [['claude', 'Claude'], ['local', 'Built-in AI'], ['noai', 'No AI']].map(([v, l]) => h('option', { value: v, selected: v === brain }, l))),
+      h('select', { class: 'mini', title: 'Which Claude model rewrites it', disabled: busy, onchange: (e: Event) => { model = (e.target as HTMLSelectElement).value; } },
+        [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([v, l]) => h('option', { value: v, selected: v === model }, l))),
       h('button', { class: 'ghost', disabled: busy, onclick: () => void rewrite() }, icon('sparkle'), 'Rewrite plan'),
       h('button', { class: 'primary', disabled: busy || !gen.plan, onclick: () => void build() }, icon('film'), gen.status === 'built' ? 'Rebuild video' : 'Build video')));
     const main = h('main', { class: 'plan-main' });
@@ -289,7 +297,7 @@ export async function showPlan(root: HTMLElement, id: string) {
 
   const rewrite = async () => {
     if (gen.plan && !(await confirmBox('Rewrite the plan?', 'This replaces the current plan (including your edits) with a fresh one from the same idea.', 'Rewrite'))) return;
-    try { await postJSON(`/api/p/${encodeURIComponent(id)}/replan`, { brain }); } catch (e) { toast((e as Error).message, 'err'); return; }
+    try { await postJSON(`/api/p/${encodeURIComponent(id)}/replan`, { brain, model }); } catch (e) { toast((e as Error).message, 'err'); return; }
     gen.status = 'planning'; job = { status: 'running', message: 'Writing the plan…', done: 0, total: 0, kind: 'plan' };
     render();
   };

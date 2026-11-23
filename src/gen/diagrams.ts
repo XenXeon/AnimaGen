@@ -8,8 +8,9 @@ import { makeGraphic } from './graphics.js';
 import { evalExpr } from './mathexpr.js';
 import { layoutTex, type TexBox } from './tex.js';
 import { tokenizeCode } from './code.js';
+import { scatter } from './scatter.js';
 
-export const DIAGRAMS = ['orbit', 'angle', 'rays', 'wave', 'forces', 'annotate', 'body', 'meter', 'signal', 'chart', 'graph', 'equation', 'code', 'flow', 'timeline', 'counter'] as const;
+export const DIAGRAMS = ['orbit', 'angle', 'rays', 'wave', 'forces', 'annotate', 'body', 'meter', 'signal', 'chart', 'graph', 'equation', 'code', 'flow', 'timeline', 'counter', 'scatter'] as const;
 export type DiagramType = typeof DIAGRAMS[number];
 
 /** Flat, forgiving diagram spec (easy for small models to fill). */
@@ -31,6 +32,9 @@ export interface Diagram {
   steps?: string[];
   links?: string[];
   notes?: string[];
+  /** scatter: the data pattern and what is drawn over it, in order. */
+  points?: string;
+  show?: string[];
 }
 
 export const DIAGRAM_INFO: Record<DiagramType, { use: string; example: string }> = {
@@ -43,6 +47,7 @@ export const DIAGRAM_INFO: Record<DiagramType, { use: string; example: string }>
   body: { use: 'a human body with regions highlighted and labelled (symptoms, where something happens, anatomy); notes = "region: label" with regions like head, neck, shoulders, chest, stomach, lower back, hips, arms, hands, knees, legs, feet, muscles, joints, nerves', example: '{"type":"body","notes":["neck: Stiffness","shoulders: Tender points","lower back: Aching","knees: Sore joints"]}' },
   meter: { use: 'a gauge/scale whose needle swings to a value: pain level, risk, speed, satisfaction; values = [value] or [a, b] to compare, labels = names, range = [min, max] (default 0-10), unit', example: '{"type":"meter","values":[3,7],"labels":["Typical pain","With fibromyalgia"],"range":[0,10]}' },
   signal: { use: 'a pathway where pulses travel stage to stage (nerve signals, data packets, supply chains, messages); steps = stages in order, values = amplification at each stage (1 = unchanged, 2 = doubled, 0.5 = halved)', example: '{"type":"signal","steps":["Skin","Nerves","Spinal cord","Brain"],"values":[1,1.5,2,2.5]}' },
+  scatter: { use: 'two classes of data points on a plane and how a model separates them: classification, SVM (lines, margin, support vectors, kernels), logistic regression, k-NN, clustering, decision boundaries. points = separable | outlier | overlap | ring | xor | clusters (the same points appear in every scene, so build the story up scene by scene); show = what appears, in order: points, lines (several possible lines), close (a risky line hugging one class), line (the best boundary), margin (the street between classes), support (the support vectors circled), w (the normal vector), new (a new point being classified), slack (points that break the rule), curve (a curved boundary for ring data), lift (lift points into a new dimension, then a flat cut); labels = [class A, class B]; axes = [x name, y name]; notes = "element: label"', example: '{"type":"scatter","points":"separable","show":["points","line","margin","support"],"labels":["Not spam","Spam"],"axes":["Links","Exclamation marks"],"notes":["margin: The street"]}' },
   chart: { use: 'data: bar (compare amounts), line (change over time) or pie (shares); labels = categories, values = numbers, unit, axes = [x name, y name]', example: '{"type":"chart","chart":"bar","labels":["1990","2000","2010","2020"],"values":[12,25,48,90],"unit":"%"}' },
   graph: { use: 'plot a function y = f(x) on axes (expr in x: + - * / ^ sqrt sin cos exp log), range = [xmin, xmax], axes = [x name, y name], notes = "x=3: label" markers', example: '{"type":"graph","expr":"1000*1.07^x","range":[0,30],"axes":["Years","Balance ($)"],"notes":["x=10: doubles"]}' },
   equation: { use: 'a formula, written in simple TeX (^ _ \\frac{}{} \\sqrt{} \\cdot \\times greek); steps = successive forms; notes = "symbol: meaning"', example: '{"type":"equation","tex":"E = mc^2","notes":["E: energy","m: mass","c: speed of light"]}' },
@@ -907,7 +912,7 @@ function signal(b: Builder, d: Diagram) {
 }
 
 export function buildDiagram(b: Builder, d: Diagram) {
-  ({ orbit, angle, rays, wave, forces, annotate, chart, graph, equation, code, flow, timeline, counter, body, meter, signal } as Record<DiagramType, (b: Builder, d: Diagram) => void>)[d.type](b, d);
+  ({ orbit, angle, rays, wave, forces, annotate, chart, graph, equation, code, flow, timeline, counter, body, meter, signal, scatter } as Record<DiagramType, (b: Builder, d: Diagram) => void>)[d.type](b, d);
 }
 
 /** A procedural graphic layer (for diagrams that need a named library drawing). */

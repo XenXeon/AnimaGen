@@ -15,8 +15,16 @@ const SYM: Record<string, string> = {
   Delta: 'Δ', Gamma: 'Γ', Theta: 'Θ', Lambda: 'Λ', Sigma: 'Σ', Pi: 'Π', Phi: 'Φ', Omega: 'Ω',
   cdot: '·', times: '×', div: '÷', pm: '±', approx: '≈', neq: '≠', leq: '≤', geq: '≥', le: '≤', ge: '≥', infty: '∞', to: '→', rightarrow: '→', leftarrow: '←',
   sum: '∑', int: '∫', partial: '∂', nabla: '∇', degree: '°', propto: '∝', in: '∈', sqrt: '√', ldots: '…', cdots: '⋯',
+  xi: 'ξ', eta: 'η', zeta: 'ζ', kappa: 'κ', nu: 'ν', chi: 'χ', psi: 'ψ', Psi: 'Ψ', Xi: 'Ξ', varphi: 'φ', varepsilon: 'ε', vartheta: 'θ', ell: 'ℓ',
+  Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', implies: '⇒', iff: '⇔', leftrightarrow: '↔', mapsto: '↦', gets: '←',
+  '|': '‖', mid: '|', forall: '∀', exists: '∃', cap: '∩', cup: '∪', subset: '⊂', subseteq: '⊆', notin: '∉', langle: '⟨', rangle: '⟩',
+  prod: '∏', sim: '∼', equiv: '≡', ll: '≪', gg: '≫', circ: '∘', star: '⋆', '{': '{', '}': '}',
 };
-const OPS = new Set(['+', '-', '=', '<', '>', '·', '×', '÷', '±', '≈', '≠', '≤', '≥', '→', '←', '∝', '∈']);
+/** Function names drawn upright, as TeX does. */
+const FUNCS = new Set(['min', 'max', 'argmin', 'argmax', 'log', 'ln', 'exp', 'sin', 'cos', 'tan', 'sign', 'lim', 'det', 'dim', 'sup', 'inf', 'arg', 'Pr', 'tanh', 'sigmoid', 'softmax']);
+const BB: Record<string, string> = { R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', E: '𝔼', P: 'ℙ' };
+const ACCENT: Record<string, string> = { vec: '⃗', hat: '̂', bar: '̄', tilde: '̃', dot: '̇' };
+const OPS = new Set(['+', '-', '=', '<', '>', '·', '×', '÷', '±', '≈', '≠', '≤', '≥', '→', '←', '∝', '∈', '⇒', '⇐', '⇔', '↔', '↦', '∼', '≡', '⊂', '⊆', '∉']);
 
 type Node = { t: 'atom'; s: string; italic: boolean } | { t: 'row'; c: Node[] } | { t: 'sup'; base: Node; sup?: Node; sub?: Node } | { t: 'frac'; n: Node; d: Node } | { t: 'sqrt'; c: Node } | { t: 'op'; s: string };
 
@@ -34,8 +42,21 @@ function parse(src: string): Node {
       const name = m[1];
       if (name === 'frac') { const n = group(); const d = group(); return { t: 'frac', n, d }; }
       if (name === 'sqrt') return { t: 'sqrt', c: group() };
-      if (name === 'text' || name === 'mathrm' || name === 'mathbf') { const g = group(); return { t: 'atom', s: flat(g), italic: false }; }
-      if (name === 'left' || name === 'right' || name === ',' || name === ';' || name === ' ' || name === 'quad') return { t: 'atom', s: name === 'quad' ? '  ' : ' ', italic: false };
+      // Text keeps its spaces: read it raw up to the matching brace.
+      if (name === 'text' || name === 'textrm' || name === 'mbox' || name === 'operatorname') {
+        if (src[i] !== '{') return { t: 'atom', s: '', italic: false };
+        let depth = 0, j = i;
+        for (; j < src.length; j++) { if (src[j] === '{') depth++; else if (src[j] === '}' && --depth === 0) break; }
+        const raw = src.slice(i + 1, j);
+        i = j + 1;
+        return { t: 'atom', s: name === 'operatorname' ? raw : ` ${raw.trim()} `, italic: false };
+      }
+      if (name === 'mathrm' || name === 'mathbf' || name === 'boldsymbol') { const g = group(); return { t: 'atom', s: flat(g), italic: false }; }
+      if (name === 'mathbb') { const g = flat(group()); return { t: 'atom', s: g.split('').map((ch) => BB[ch] ?? ch).join(''), italic: false }; }
+      // Accents: the base letter with a combining mark (vec w → w⃗, hat y → ŷ, bar x → x̄).
+      if (ACCENT[name]) { const g = flat(group()); return { t: 'atom', s: g + ACCENT[name], italic: /^[a-z]$/i.test(g) }; }
+      if (FUNCS.has(name)) return { t: 'atom', s: name, italic: false };
+      if (name === 'left' || name === 'right' || name === 'big' || name === 'Big' || name === ',' || name === ';' || name === ':' || name === '!' || name === ' ' || name === 'quad' || name === 'qquad') return { t: 'atom', s: name === 'qquad' ? '    ' : name === 'quad' ? '  ' : name === '!' || name === 'left' || name === 'right' ? '' : ' ', italic: false };
       const s = SYM[name] ?? name;
       return OPS.has(s) ? { t: 'op', s } : { t: 'atom', s, italic: /^[a-z]$/i.test(s) === false && /[α-ω]/.test(s) };
     }
@@ -110,7 +131,41 @@ export function layoutTex(src: string, size: number, measure: Measure): TexBox {
       }
     }
   };
-  return lay(parse(src.replace(/\\\\/g, '\\')), size);
+  return lay(parse(wordsAsText(src.replace(/\\\\/g, '\\'))), size);
+}
+
+/**
+ * Plain words inside an equation ("f(x) > 0 \Rightarrow class +1") would lose their spaces and be
+ * set in italics like a product of variables. Runs of 3+ letters that aren't commands or known
+ * functions become upright text with their spaces.
+ */
+/**
+ * TeX in a plain label ("\alpha_i: weight", "\|w\|", "x_i \cdot x") as readable Unicode text:
+ * Greek letters and symbols, single-character sub/superscripts, no backslashes or braces.
+ */
+export function texToPlain(s: string): string {
+  if (!/[\\_^]/.test(s)) return s;
+  const SUB: Record<string, string> = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', i: 'ᵢ', j: 'ⱼ', n: 'ₙ', k: 'ₖ', '+': '₊', '-': '₋' };
+  const SUP: Record<string, string> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', n: 'ⁿ', i: 'ⁱ', T: 'ᵀ', '+': '⁺', '-': '⁻' };
+  return s
+    .replace(/\\(text|mathrm|mathbf|operatorname)\{([^}]*)\}/g, '$2')
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+    .replace(/\\([A-Za-z]+|\|)/g, (all, name: string) => SYM[name] ?? (FUNCS.has(name) ? name : name === 'quad' || name === 'qquad' ? ' ' : ''))
+    .replace(/\\[,;:! ]/g, ' ')
+    .replace(/_\{?([0-9a-z+-])\}?/gi, (all, c: string) => SUB[c] ?? all.replace(/[_{}]/g, ''))
+    .replace(/\^\{?([0-9a-zT+-])\}?/g, (all, c: string) => SUP[c] ?? all.replace(/[\^{}]/g, ''))
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function wordsAsText(src: string): string {
+  // Leave text that is already wrapped (\text{…}, \mathrm{…}, …) alone.
+  const parts = src.split(/(\\(?:text|textrm|mbox|operatorname|mathrm|mathbf|mathbb|boldsymbol)\{[^}]*\})/);
+  return parts.map((p, i) => (i % 2 ? p : plainWords(p))).join('');
+}
+function plainWords(src: string): string {
+  return src.replace(/(^|[^\\A-Za-z_^])([A-Za-z]{3,}(?: +[A-Za-z]{2,})*)(?![A-Za-z(])/g, (all, pre: string, words: string) => (FUNCS.has(words) ? all : `${pre}\\text{${words}}`));
 }
 
 function shift(items: TexItem[], dx: number, dy: number): TexItem[] {

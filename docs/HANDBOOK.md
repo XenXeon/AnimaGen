@@ -48,6 +48,15 @@ Hardware it was built on: Ryzen 7 3750H (4 cores/8 threads), 16 GB RAM, Windows 
 
 | Nov 23 | Characters | The owner asked for mascots/presenters: rigged cartoon characters with many expressions, a creator, free online assets, their own picture rigged, and a design from a reference image; plus end screens with logo and channel details, and upload-ready output for several channels. Built the `character` layer type (`src/core/character.ts`), gesture presets, the library (`src/character`), the presenter in generated videos (`src/gen/presenter.ts`), end screens (`src/gen/outro.ts`, profiles in `channels.ts`) and the upload kit (`src/render/publish.ts`). Research: Adobe Character Animator's layer naming (visemes, blink layers), the Preston Blair / Rhubarb mouth set, DiceBear style licences (Open Peeps and Notionists are CC0; Bottts and Fun Emoji are not), YouTube end screens (last 5-20 s). |
 
+| Nov 24 | Teaching quality | The owner's SVM video was bad: 18 of 44 scenes showed icons (a target for "boundary", a car for "street") because no diagram could draw data points and a boundary, and the plan was written by Sonnet, which was hard-coded.
+
+Changes:
+- the `scatter` diagram (`src/gen/scatter.ts`), with real max-margin geometry;
+- a "show the idea, never a symbol" and "one running example" rule in the prompt;
+- an editor's review pass that rewrites weak scenes;
+- Opus by default, with a model picker;
+- TeX fixes (`\text{}` keeps its spaces, ⇒, ξ and others; plain words become upright text). |
+
 The git history has the detail: `git log --stat`.
 
 ---
@@ -135,6 +144,10 @@ idea ──► brain (claude -p | llama.cpp | Wikipedia) ──► VideoPlan (sm
 - `read.ts` reads each shot. `ocr.ts` + `scripts/ocr.ps1` read text with Windows.Media.Ocr. A settled plate, built from the frame where each pixel stops changing, splits static pieces from moving ones; artwork becomes cut-outs (soft alpha), plain shapes become vectors, and the background becomes a plate image.
 - `rebuild.ts` builds the project and `REVERSE.md`; `diff.ts` scores it per shot. `analyze.ts` holds shot detection, background fitting and ease fitting. (Its old `analyzeShot` is unused.)
 
+### Plans: quality rules
+- **Why videos go wrong:** a video goes wrong when a brain can't find a diagram for an idea and falls back to icon layouts. When a topic needs a picture the kit doesn't have, add a diagram type (as `scatter` was for machine learning). Don't tune the prompt to make icons "fit".
+- **The Claude brain** (`planClaude` in `brains.ts`) writes a draft and then runs `reviewPrompt()`, an editor's checklist, through the same model. Keep that checklist in step with `planPrompt()`.
+
 ### Characters (`src/core/character.ts`, `src/character`, `src/gen/presenter.ts`)
 - **Layer type `character`.** `props.character` names a spec in `project.characters`. The core draws it in canonical rig space: 100 units tall, origin at the feet.
 - **Pose props**, numbers animated by tracks or presets: `armL/armR` (shoulder angle from hanging down), `elbowL/elbowR`, `headTilt`, `lean`, `squash`, `hop`, `walk` (cycles), `turn`, `nod`, `lookX/lookY`, `facing`, `h` (height in px).
@@ -204,7 +217,7 @@ The full benchmark tables are in `spikes/RESULTS.md`.
 
 ## 7. Testing
 
-- `npm test` builds, then runs these suites (63 tests):
+- `npm test` builds, then runs these suites (66 tests):
   - `contract`: CLI and patch contract
   - `motion`: smoothness and easing
   - `studio`: the API, edits, undo/redo, export jobs and stopping them

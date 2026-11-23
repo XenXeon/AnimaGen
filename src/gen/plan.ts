@@ -5,6 +5,8 @@
 import { GRAPHICS } from './graphics.js';
 import { DIAGRAMS, DIAGRAM_INFO, type Diagram } from './diagrams.js';
 import { EXPRESSION_NAMES, GESTURES, normExpression } from '../core/character.js';
+import { SCATTER_DATA, SCATTER_SHOW } from './scatter.js';
+import { texToPlain } from './tex.js';
 
 export const LAYOUTS = ['title', 'hero', 'steps', 'compare', 'interaction', 'multiply', 'stat', 'list', 'cycle', 'zoom', 'diagram', 'ending'] as const;
 export const ACTIONS = ['none', 'attack', 'enter', 'bind', 'destroy', 'protect', 'produce', 'recognize', 'transform'] as const;
@@ -75,6 +77,7 @@ export function planSchema(o: { scenes?: number; svg: boolean; presenter?: boole
                 unit: { type: 'string' }, degrees: { type: 'number' }, chart: { type: 'string', enum: ['bar', 'line', 'pie'] }, expr: { type: 'string' },
                 range: { type: 'array', items: { type: 'number' }, maxItems: 2 }, axes: { type: 'array', items: { type: 'string' }, maxItems: 2 }, tex: { type: 'string' },
                 code: { type: 'string' }, language: { type: 'string' }, output: { type: 'string' },
+                points: { type: 'string', enum: [...SCATTER_DATA] }, show: { type: 'array', items: { type: 'string', enum: [...SCATTER_SHOW] }, maxItems: 11 },
                 steps: { type: 'array', items: { type: 'string' }, maxItems: 9 }, links: { type: 'array', items: { type: 'string' }, maxItems: 14 }, notes: { type: 'array', items: { type: 'string' }, maxItems: 6 },
               },
               required: ['type'],
@@ -113,6 +116,8 @@ ${Object.entries(LAYOUT_INFO).map(([k, v]) => `  - ${k}: ${v.use} (${v.items[0]}
 - EXPLAIN WITH DIAGRAMS. Whenever a scene explains a mechanism, geometry, quantity, process, formula, data or code, use layout "diagram" and fill "diagram". About two in three middle scenes should be diagrams, and every scene must have plenty on screen. Icons alone are not an explanation. Never make a scene that is just one icon: icon layouts need 2-4 items. Diagram types (with an example each):
 ${Object.entries(DIAGRAM_INFO).map(([k, v]) => `  - ${k}: ${v.use}. e.g. ${v.example}`).join('\n')}
   For diagrams, "items" are the drawings the diagram uses (e.g. orbit: [earth, sun]; angle/annotate/forces: [the object]); data diagrams (chart, graph, equation, code, flow, timeline) can have 0-1 items. Keep the numbers and facts accurate. Diagram labels are short (1-4 words).
+- SHOW THE IDEA ITSELF, NEVER A SYMBOL OF IT. An icon may only stand for a concrete physical thing that is literally being talked about. Never use an icon as a metaphor for an abstract idea: no target for a "boundary" or "goal", no car for a "street" or "margin", no question mark for "which one", no shield for "safe", no lock for a "rule", no gear for a "setting", no rocket for "lift". If the narration talks about data, points, lines, boundaries, distances, geometry, quantities, formulas or steps of an algorithm, use the diagram that draws exactly that (machine learning and statistics: "scatter").
+- ONE RUNNING EXAMPLE. Introduce one concrete example early and keep using it. Build the same diagram up across consecutive scenes, one new element per scene (e.g. scatter show: [points] → [points, lines] → [points, line, margin] → [points, line, margin, support]), so the viewer watches the idea being constructed. Every equation is paired with a scene that shows what it means in the example.
 - "items" are the concrete things to draw, in order. For interaction: item 1 acts on item 2, and set "action" (${ACTIONS.filter((a) => a !== 'none').join(', ')}). Other layouts use action "none".
 - "visual" must be a concrete, physical, drawable thing (a noun you could photograph: "sun", "air molecule", "eye"), never a verb, adjective, color or idea ("scatters", "blue", "dot", "science"). Prefer these built-in drawings when they fit: ${lib}.
 - "label" is the short on-screen name (1-3 words). "word" is a word that appears in that scene's narration, when the item should pop in.
@@ -144,7 +149,13 @@ export function normalizeDiagram(raw: unknown): Diagram | undefined {
   if (['bar', 'line', 'pie'].includes(String(r.chart))) d.chart = r.chart as Diagram['chart'];
   set('expr', str(r.expr, 80)); set('range', nums(r.range, 2)); set('axes', strs(r.axes, 2)); set('tex', str(r.tex, 160));
   set('code', str(r.code, 1200)?.replace(/\\n/g, '\n')); set('language', str(r.language, 20)); set('output', str(r.output, 120));
-  set('steps', strs(r.steps, 9)); set('links', strs(r.links, 14)); set('notes', strs(r.notes, 6));
+  // Labels, notes and (non-equation) steps are plain text on screen: turn any TeX in them into Unicode.
+  const plain = (v: string[] | undefined) => v?.map(texToPlain);
+  set('steps', type === 'equation' ? strs(r.steps, 9) : plain(strs(r.steps, 9))); set('links', strs(r.links, 14)); set('notes', plain(strs(r.notes, 6)));
+  if (d.labels) d.labels = plain(d.labels);
+  if (d.axes) d.axes = plain(d.axes);
+  if ((SCATTER_DATA as readonly string[]).includes(String(r.points))) d.points = String(r.points);
+  set('show', strs(r.show, 11)?.map((x) => x.toLowerCase()).filter((x) => (SCATTER_SHOW as readonly string[]).includes(x)));
   // Small models often put labels in notes: move them where the diagram reads them.
   if (!d.labels && d.notes && ['rays', 'wave', 'orbit', 'angle', 'chart', 'counter'].includes(type)) { d.labels = d.notes; delete d.notes; }
   // Minimum content per type, else drop the diagram.

@@ -35,7 +35,12 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 
 **Idea → video**
 - Write a plan from one sentence using one of three "brains":
-  - **Claude**: best writing. It uses your installed Claude Code subscription in the background (`claude -p`), with no API key.
+  - **Claude**: best writing. It uses your installed Claude Code subscription in the background (`claude -p`), with no API key. Pick the model in Generate:
+    - **Opus** (default): the most thorough explanations.
+    - **Sonnet:** faster.
+    - **Haiku:** fastest.
+
+    The model writes a draft, then reviews it as an editor and rewrites weak scenes. It checks that every idea is shown rather than symbolised by an icon, that one example runs through the video, and that every equation is shown in the example.
   - **Built-in AI**: a small open model (Qwen3 4B) running offline through llama.cpp. It's a one-click 2.5 GB download.
   - **No AI**: facts from Wikipedia, summarised by an algorithm. It's fast, but reads like an encyclopedia.
 - Any length, in your own words: *"90 seconds"*, *"3 min"*, *"as short as possible"*, *"as long as it needs"*.
@@ -45,6 +50,13 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 **Pictures that explain, not just decorate.** Diagrams are generated and animated from a small description:
 - **Science and health:** orbits, tilt angles with degree arcs, light rays, waves, force arrows, labelled parts, a body map, gauges and signal pathways.
 - **Data and maths:** bar, line and pie charts, function graphs, equations (TeX-style) and counting numbers.
+- **Machine learning and statistics:** scatter plots of two classes, with:
+  - candidate lines and the best decision boundary;
+  - the margin "street" and circled support vectors;
+  - the normal vector, a new point being classified, and slack;
+  - curved boundaries, and lifting points into a new dimension (the kernel trick).
+
+  The geometry is computed, not drawn by hand: the maximum-margin line is the real one.
 - **Code and process:** code with line highlights, flowcharts and timelines.
 - **Illustrations:** a library of 55 procedurally drawn graphics, drawings the AI makes as SVG, and open-source icon sets fetched online (credited).
 
@@ -266,7 +278,7 @@ The main command groups:
 
 | Group | Commands |
 |---|---|
-| Generate | `generate`, `graphics` |
+| Generate | `generate`, `rebuild` (re-compose a generated video with the current generator, keeping its voice), `graphics` |
 | Project | `init`, `validate`, `lint`, `inspect`, `estimate` |
 | Pictures | `still`, `board`, `sheet`, `animatic`, `render`, `smooth`, `check`, `subtitles`, `reflow` |
 | Look | `style`, `brand` |
@@ -303,7 +315,7 @@ AnimaGen is designed to be driven by an agent as well as by a person.
 
 ## What works well, and what doesn't yet
 
-**Works well (covered by 63 automated tests)**
+**Works well (covered by 66 automated tests)**
 - Idea → plan → finished video with all three brains, diagrams, voice, captions, music and effects.
 - Studio editing: canvas, timeline, inspector, multi-lane sound, undo/redo, Ask AI and notes.
 - Smooth text and motion: vector glyph text, motion blur, 60 fps, and a smoothness measurement (`animagen smooth`).

@@ -32,7 +32,7 @@ type Out = Record<string, unknown>;
 const HELP = `animagen <verb> [args] [--project <dir>] [--json]
 
 Generate (idea -> video)
-  generate "<idea>" [--brain claude|local|noai] [--length "3 min"|"as short as possible"] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon]
+  generate "<idea>" [--brain claude|local|noai] [--model opus|sonnet|haiku] [--review off] [--length "3 min"|"as short as possible"] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon]
            [--mood calm|curious|...|off] [--no-music] [--no-sfx] [--no-voice] [--no-captions] [--voice af_heart] [--plan plan.json] [--plan-only] [--offline] [--out dir]
   graphics list | sheet [--palette p] [--out file.png]   the built-in illustration library
 Project
@@ -52,6 +52,7 @@ Pictures
   check <video.mp4> [--platform youtube|shorts|tiktok|reels|podcast|broadcast] [--target -14]   the exported file: loudness, true peak, sound drop-outs, freezes, black, flashing
   subtitles [--format srt|vtt|both] [--max-words 7] [--out file]   caption files timed to the voice
   reflow --aspect 16x9|9x16|1x1 [--out dir]   the same video in another shape (generated videos are laid out again)
+  rebuild [--offline]              re-compose every scene of a generated video from its plan with the current generator (keeps voice, timing, sound)
 Reference videos (Phase 6)
   reverse <video> [--out dir] [--title T] [--max-objects 40] [--no-audio]   rebuild a motion-graphics clip as an editable project + REVERSE.md
   reverse diff [--reference file]  rebuild vs reference, shot by shot (score + side-by-side sheet)
@@ -175,7 +176,7 @@ async function main(argv: string[]): Promise<Out> {
       const { presenterSpec, channelProfile, withOutro, installExtras } = await import('../gen/extras.js');
       const host = presenterSpec(str(a, 'presenter'), idea);
       const channel = channelProfile(str(a, 'channel'));
-      let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host }, (m) => say(m));
+      let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host, model: str(a, 'model'), review: str(a, 'review') !== 'off' }, (m) => say(m));
       if (brain === 'local') stopLocal(); // free the ~5 GB model before the voice and render work
       if (a['plan-only']) return { ok: true, verb, plan };
       const slugged = plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';
@@ -525,6 +526,24 @@ async function main(argv: string[]): Promise<Out> {
         writeFileSync(subtitles, toSrt(captionCues(l.project)));
       }
       return ok(verb, l, { ...res, subtitles, loudness, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+    }
+    case 'rebuild': {
+      // Re-composes every scene of a generated video from its plan with the current generator,
+      // keeping the voice, scene timing, sound and characters (no new voiceover needed).
+      const g = (l.project.extensions as { generator?: { plan?: unknown; options?: Record<string, unknown> } } | undefined)?.generator;
+      if (!g?.plan) throw new CliError('rebuild needs a video generated from an idea (no plan stored in this project)');
+      const { normalizePlan } = await import('../gen/plan.js');
+      const { buildScenes } = await import('../gen/build.js');
+      const { resolvePlan } = await import('../gen/resolve.js');
+      const plan = normalizePlan(g.plan, l.project.meta.title);
+      const resolved = await resolvePlan(plan, { online: !a.offline });
+      const opts = { palette: 'vivid', voice: true, captions: true, brain: 'claude', idea: '', ...(g.options ?? {}), presenter: !!l.project.characters?.host } as Parameters<typeof buildScenes>[3];
+      if (plan.scenes.length !== l.project.scenes.length) throw new CliError(`the plan has ${plan.scenes.length} scenes but the video has ${l.project.scenes.length}; regenerate it instead`);
+      const built = buildScenes(l.project, plan, resolved, opts);
+      (built.extensions as { generator: { plan: unknown } }).generator.plan = plan;
+      let out = save(l, built, who, 'patch', 'rebuilt scenes from the plan');
+      if (opts.voice && opts.captions && out.project.cues?.words?.length) out = captions(out, { maxWords: 4, position: 'bottom' }, { who }).loaded;
+      return ok(verb, out, { scenes: plan.scenes.length });
     }
     case 'publish': {
       // Upload kit per platform: video in the right shape and loudness, captions, thumbnail, title/description/tags.

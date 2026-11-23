@@ -18,7 +18,7 @@ const ag = (args) => { const j = JSON.parse(execFileSync('node', [CLI, ...args, 
 let gen;
 test('setup: bundle the generator modules', async () => {
   const out = join(dir, 'gen.mjs');
-  writeFileSync(join(dir, 'entry.ts'), ['plan', 'svg', 'graphics', 'mathexpr', 'tex', 'code', 'length'].map((m) => `export * from ${JSON.stringify(resolve(`src/gen/${m}.ts`))};`).join('\n'));
+  writeFileSync(join(dir, 'entry.ts'), ['plan', 'svg', 'graphics', 'mathexpr', 'tex', 'code', 'length', 'scatter'].map((m) => `export * from ${JSON.stringify(resolve(`src/gen/${m}.ts`))};`).join('\n'));
   await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
   gen = await import(pathToFileURL(out).href);
 });
@@ -227,3 +227,44 @@ test('Studio: edit a generated plan and rebuild it (plan API + build job)', asyn
 });
 
 test('cleanup', () => rmSync(dir, { recursive: true, force: true }));
+
+test('scatter: the margin is the real maximum margin; support vectors sit on both edges', () => {
+  for (const kind of ['separable', 'outlier', 'overlap']) {
+    const pts = gen.scatterData(kind);
+    const mm = gen.maxMargin(pts);
+    assert.ok(mm.m > 0.05, `${kind}: a positive margin`);
+    const clean = pts.filter((p) => !p.out);
+    for (const p of clean) {
+      const v = p.x * mm.nx + p.y * mm.ny - mm.c;
+      assert.ok((p.c === 0 ? -v : v) >= mm.m - 1e-6, `${kind}: every point is on its side of the street`);
+    }
+    assert.ok(new Set(mm.support.map((p) => p.c)).size === 2, `${kind}: support vectors on both sides`);
+    assert.deepEqual(gen.scatterData(kind), pts, 'the same points every time (continuity across scenes)');
+  }
+  const ring = gen.scatterData('ring');
+  const inner = Math.max(...ring.filter((p) => p.c === 0).map((p) => Math.hypot(p.x, p.y)));
+  const outer = Math.min(...ring.filter((p) => p.c === 1).map((p) => Math.hypot(p.x, p.y)));
+  assert.ok(outer > inner, 'ring data has a gap a circle can split');
+});
+
+test('equations: words keep their spaces; arrows and Greek letters are known', () => {
+  assert.equal(gen.wordsAsText(String.raw`f(x) > 0 \Rightarrow class +1`), String.raw`f(x) > 0 \Rightarrow \text{class} +1`);
+  assert.equal(gen.wordsAsText(String.raw`\text{subject to } y_i \geq 1`), String.raw`\text{subject to } y_i \geq 1`);
+  assert.equal(gen.wordsAsText(String.raw`\min_{w,b} \frac{1}{2}\|w\|^2`), String.raw`\min_{w,b} \frac{1}{2}\|w\|^2`);
+  const m = (t) => t.length * 10;
+  const flat = (box) => box.items.filter((i) => i.kind === 'text').map((i) => i.text).join('');
+  const box = gen.layoutTex(String.raw`y_i \geq 1 - \xi_i \Rightarrow \text{subject to}`, 40, m);
+  const txt = flat(box);
+  assert.ok(txt.includes('ξ') && txt.includes('⇒') && txt.includes('subject to'), txt);
+});
+
+test('plans keep scatter diagrams and drop unknown elements', () => {
+  const p = gen.normalizePlan({ title: 'SVM', scenes: [
+    { narration: 'Hi.', layout: 'title', items: [{ visual: 'dot' }] },
+    { narration: 'The street.', layout: 'diagram', items: [], diagram: { type: 'scatter', points: 'separable', show: ['points', 'margin', 'fireworks', 'support'], labels: ['A', 'B'] } },
+    { narration: 'Bye.', layout: 'ending', items: [{ visual: 'dot' }] },
+  ] }, 'SVM');
+  assert.equal(p.scenes[1].layout, 'diagram');
+  assert.deepEqual(p.scenes[1].diagram.show, ['points', 'margin', 'support']);
+  assert.equal(p.scenes[1].diagram.points, 'separable');
+});

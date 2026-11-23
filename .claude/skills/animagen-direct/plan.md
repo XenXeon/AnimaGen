@@ -47,6 +47,7 @@ Never hand-write layers for a new video. Patch afterwards only for specific fixe
 | `wave` | `labels` (names, colour words), `values` (relative wavelengths) | – |
 | `forces` | `steps` ["up: Lift", "45: Push"], `values` (sizes) | [object] |
 | `annotate` | `notes` ["top-right: Spike protein", "left: Membrane"] | [object] |
+| `scatter` | Data points of two classes and what a model draws over them (classification, SVM, logistic regression, k-NN, clustering, kernels). `points` separable|outlier|overlap|ring|xor|clusters (the same points in every scene); `show` in order: points, lines, close, line, margin, support, w, new, slack, curve, lift; `labels` [class A, class B]; `axes`; `notes` ["margin: The street"] | – |
 | `chart` | `chart` bar\|line\|pie, `labels`, `values`, `unit`, `axes` [x, y] | – |
 | `graph` | `expr` (in x), `range` [a, b], `axes`, `notes` ["x=10: doubles"] | – |
 | `equation` | `tex` (simple TeX), `steps` (later forms), `notes` ["m: mass"] | – |
@@ -82,3 +83,18 @@ Give each scene `"presenter": {"expression": "...", "gesture": "..."}`:
 Example: `{"narration": "Jupiter has ninety-five known moons.", "layout": "stat", "number": "95", "items": [...], "presenter": {"expression": "amazed", "gesture": "surprise"}}`.
 
 End screen: `--channel <id>` (from `animagen channel save …`) adds a final scene with logo, handles and a subscribe/follow button. Don't write that scene in the plan yourself.
+
+## Showing, not symbolising (the most common way videos go wrong)
+- Never use an icon as a metaphor for an abstract idea: a target for "boundary", a car for "margin", a lock for "rule", a gear for "setting". Draw the real thing with a diagram.
+- Keep one running example and build the same diagram up over consecutive scenes, adding one element per scene. For SVM, for example:
+  1. `scatter` show [points]
+  2. [points, lines]
+  3. [points, close, new]
+  4. [points, line, margin, support]
+  5. an equation
+  6. [points, line, w]
+  7. outlier/overlap [points, line, margin, slack]
+  8. ring [points, curve]
+  9. ring [points, lift]
+- Pair every equation with a scene that shows what it means in the example.
+- Studio and `generate --brain claude` use Claude Opus by default (`--model opus|sonnet|haiku`). It writes a draft, then reviews it against this checklist and rewrites weak scenes (`--review off` skips the review).

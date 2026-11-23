@@ -58,7 +58,8 @@ export class Builder {
   /** Content band (centre-relative y range) between headline and captions. */
   band(): [number, number] {
     const H = this.c.H;
-    const hasHead = !!this.c.scene.caption && this.c.scene.layout !== 'title' && this.c.scene.layout !== 'ending';
+    // Diagrams always draw a headline, even on the first or last scene.
+    const hasHead = !!this.c.scene.caption && ((this.c.scene.layout !== 'title' && this.c.scene.layout !== 'ending') || !!this.c.scene.diagram);
     const top = hasHead ? this.headY + this.headSize * (this.headLines === 2 ? 1.2 : 0.7) + this.U * 0.035 : -H / 2 + H * this.c.safe[0] + this.U * 0.03;
     const z = zones(this.c.W, H, this.c.safe, this.c.captions);
     const bot = z.caption.top - this.U * 0.02;

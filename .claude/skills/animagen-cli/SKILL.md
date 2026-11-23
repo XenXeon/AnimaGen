@@ -12,7 +12,8 @@ description: Reference for the AnimaGen CLI - every verb, JSON envelopes, error 
 ### Generate
 | Verb | Use |
 |---|---|
-| `generate "<idea>" [--brain claude\|local\|noai] [--length "3 min"] [--aspect 16x9\|9x16\|1x1] [--palette vivid\|sunset\|clean\|neon] [--mood calm\|…\|off] [--no-music] [--no-sfx] [--no-voice] [--no-captions] [--voice af_heart] [--plan plan.json] [--plan-only] [--offline] [--out dir]` | Idea → finished project: plan (or your own `--plan`), voice, captions, graphics, choreographed scenes, then music and effects. `--length` is free text (`1:30`, `as short as possible`, `as long as it needs`); `--seconds N` still works. `--plan-only` returns just the plan. |
+| `generate "<idea>" [--brain claude\|local\|noai] [--model opus\|sonnet\|haiku] [--review off] [--length "3 min"] [--aspect 16x9\|9x16\|1x1] [--palette vivid\|sunset\|clean\|neon] [--mood calm\|…\|off] [--no-music] [--no-sfx] [--no-voice] [--no-captions] [--voice af_heart] [--plan plan.json] [--plan-only] [--offline] [--out dir]` | Idea → finished project: plan (or your own `--plan`), voice, captions, graphics, choreographed scenes, then music and effects. `--length` is free text (`1:30`, `as short as possible`, `as long as it needs`); `--seconds N` still works. `--plan-only` returns just the plan. The Claude brain uses Opus by default and runs a second review pass that rewrites weak scenes (`--review off` to skip). |
+| `rebuild [--offline]` | Re-compose every scene of a generated video from its stored plan with the current generator: picks up generator fixes and diagram improvements without re-recording the voice (timing, sound and characters kept). |
 | `graphics list` / `graphics sheet [--palette p] [--out f.png]` | The procedural illustration library (the names plans use). |
 
 ### Project

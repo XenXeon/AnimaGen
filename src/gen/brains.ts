@@ -10,7 +10,15 @@ import { planPrompt, planSchema, scenesFor, normalizePlan, type VideoPlan } from
 import { planNoAI } from './noai.js';
 
 export type BrainId = 'claude' | 'local' | 'noai';
-export interface PlanRequest { idea: string; seconds?: number; lengthNote?: string; audience?: string; presenter?: boolean }
+export interface PlanRequest {
+  idea: string; seconds?: number; lengthNote?: string; audience?: string; presenter?: boolean;
+  /** Claude model alias: opus (default, strongest), sonnet, haiku. */
+  model?: string;
+  /** A second pass where Claude reviews the draft against a teaching checklist and fixes it (default on). */
+  review?: boolean;
+}
+export const CLAUDE_MODELS: Record<string, string> = { opus: 'Claude Opus (best)', sonnet: 'Claude Sonnet (faster)', haiku: 'Claude Haiku (fastest)' };
+const modelOf = (m?: string) => (m && CLAUDE_MODELS[m] ? m : process.env.ANIMAGEN_CLAUDE_MODEL ?? 'opus');
 export type Progress = (msg: string, frac?: number) => void;
 
 // ---- availability ---------------------------------------------------------------------
@@ -51,25 +59,37 @@ export async function brainStatus() {
 // ---- Claude (headless Claude Code) -----------------------------------------------------
 async function planClaude(req: PlanRequest, progress: Progress): Promise<unknown> {
   const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true, presenter: req.presenter });
-  const schema = JSON.stringify(planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true, presenter: req.presenter }));
-  const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-')); // empty dir: no project files or instructions leak in
-  progress('Claude is writing the script and planning the scenes…', 0.05);
+  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true, presenter: req.presenter });
+  const model = modelOf(req.model);
+  const name = CLAUDE_MODELS[model] ?? model;
+  const draft = await askClaude(prompt, schema, model, (m, f) => progress(`${name} is writing the script and planning the scenes…`, Math.min(0.55, (f ?? 0) * 0.6)));
+  if (req.review === false) return draft;
+  // Editor's pass: the same model checks the draft like a demanding teacher and rewrites weak scenes.
   try {
-    const out = await new Promise<string>((res, rej) => {
-      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['-p', '--output-format', 'json', '--json-schema', schema, '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', process.env.ANIMAGEN_CLAUDE_MODEL ?? 'sonnet'], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-      let o = '', e = '';
-      p.stdout.on('data', (d) => (o += d));
-      p.stderr.on('data', (d) => (e += d));
-      const started = Date.now();
-      const tick = setInterval(() => progress('Claude is writing the script and planning the scenes…', Math.min(0.9, 0.05 + (Date.now() - started) / 120000)), 1500);
-      p.on('error', (err) => { clearInterval(tick); rej(err); });
-      p.on('close', (c) => { clearInterval(tick); c === 0 ? res(o) : rej(new Error(`Claude Code failed: ${(e || o).trim().slice(0, 400)}`)); });
-      p.stdin.end(prompt);
-    });
-    const j = JSON.parse(out);
-    if (j.is_error) throw new Error(String(j.result ?? 'Claude returned an error'));
-    return j.structured_output ?? JSON.parse(String(j.result).replace(/^```(json)?|```$/g, ''));
-  } finally { rmSync(cwd, { recursive: true, force: true }); }
+    return await askClaude(`${reviewPrompt()}
+
+THE BRIEF (as given to the writer):
+${prompt}
+
+THE DRAFT PLAN:
+${JSON.stringify(draft)}`, schema, model, (m, f) => progress(`${name} is reviewing the plan scene by scene…`, 0.6 + Math.min(0.35, (f ?? 0) * 0.4)));
+  } catch (e) {
+    progress(`The review pass failed (${(e as Error).message.slice(0, 80)}); keeping the first draft.`, 0.95);
+    return draft;
+  }
+}
+
+/** The editor's checklist for the second pass. */
+function reviewPrompt(): string {
+  return `You are the editor of an animated explainer. Below are the brief and a draft plan written for it. Return the COMPLETE improved plan (same JSON format, every scene), fixing every problem on this checklist:
+
+1. SHOW, DON'T SYMBOLISE. Every scene must show the idea itself. An icon may only stand for a concrete physical thing that is literally being discussed. Replace any icon used as a metaphor or symbol for an abstract idea (a target for a "boundary" or "goal", a car for a "street" or "margin", a question mark for "which one", a shield for "safe", a lock for a "rule", a gear for a "setting", a rocket for "lift" or "boost", a lightbulb for an "idea") with the diagram that shows the real thing.
+2. DIAGRAMS FOR EVERYTHING TECHNICAL. Data, geometry, mechanisms, processes, formulas and algorithms get diagrams: scatter for data points, classes, decision boundaries, margins and clustering; graph for functions; chart for real quantities; equation for formulas; flow or code for algorithms; annotate for parts; the physical diagrams for physical processes. Never use a bar chart to mean "two groups".
+3. ONE RUNNING EXAMPLE. Introduce one concrete example early and keep using it, building the same diagram up step by step across consecutive scenes, one new element per scene, so the viewer watches the idea being constructed.
+4. EVERY EQUATION IS EXPLAINED. Before or after each equation, a scene shows what it means geometrically or in the example. Use proper TeX: \\text{...} for words inside formulas, \\Rightarrow, \\xi, \\|w\\|.
+5. NO FILLER. Remove or merge scenes that repeat a point, list vague benefits, or show nothing new. Recaps must show the actual diagrams, not icons.
+6. ACCURACY. Check every fact, number and formula. Fix mistakes.
+7. Keep the narration natural, spoken and beginner-friendly, keep the requested length, keep layout "title" first and "ending" last, and keep any presenter cues sensible.`;
 }
 
 // ---- Local model (llama.cpp server, started on demand) -------------------------------------
