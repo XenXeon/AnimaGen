@@ -11,6 +11,7 @@ import { addLayer, addMotion, addScene, deleteScene, moveScene } from './actions
 import { seek, select } from './editor.js';
 import { field, numberCtl, selectCtl } from './inspector.js';
 import { getJSON } from './api.js';
+import { soundBoxes } from './soundpanel.js';
 
 export function openAnimate() {
   S.panel = 'animate';
@@ -266,15 +267,12 @@ function soundPanel(el: HTMLElement) {
     h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('sound', 15), 'Your own recording'),
       h('p', { class: 'hint' }, 'Upload a WAV/MP3 of you reading the script above; AnimaGen finds when each word is said.'),
       h('button', { class: 'block', onclick: () => rec.click() }, 'Upload recording…'), rec),
-    h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('music', 15), 'Music & sound'),
-      ...(p.audio?.tracks ?? []).map((t, i) => h('div', { class: 'track-row' },
-        h('span', { class: 'nm', title: t.path }, t.id === 'vo' ? 'Voiceover' : t.path.split('/').pop()),
-        numberCtl(t.gainDb ?? 0, { min: -40, max: 6, step: 1, def: 0, unit: 'dB' }, (v) => edit(() => [{ op: 'add', path: `/audio/tracks/${t.id}/gainDb`, value: v ?? 0 }], { key: `vol${i}`, local: () => { t.gainDb = v ?? 0; }, parts: [] })),
-        h('button', { class: 'icon-btn danger', title: 'Remove', onclick: () => edit([{ op: 'remove', path: `/audio/tracks/${t.id}` }], { local: () => { p.audio!.tracks.splice(i, 1); }, parts: ['panel', 'timeline'] }) }, icon('trash', 14)))),
-      h('button', { class: 'block', onclick: () => music.click() }, 'Add music…'), music,
-      (p.audio?.tracks ?? []).some((t) => t.id !== 'vo') ? h('div', { class: 'row2' },
+    ...soundBoxes(() => redraw('panel')),
+    (p.audio?.tracks ?? []).some((t) => (t.lane ?? (t.id === 'vo' ? 'voice' : 'music')) === 'music') ? h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('music', 15), 'Cut to the music'),
+      h('p', { class: 'hint' }, 'For your own music: find its beat, then move scene cuts onto bars (never in the middle of a spoken word).'),
+      h('div', { class: 'row2' },
         h('button', { title: 'Find the tempo, beats, bars and big moments of the music', onclick: async () => { if (await S.client.post('beats', {})) toast('Listening for the beat…', 'info'); } }, icon('music', 14), p.cues?.beats ? `Beat: ${p.cues.beats.bpm} BPM` : 'Find the beat'),
-        p.cues?.beats ? h('button', { title: 'Move each scene cut to the nearest bar or beat (never in the middle of a spoken word)', onclick: async () => { if (await S.client.post('snap', {})) toast('Moving cuts onto the beat…', 'info'); } }, 'Cut on the beat') : null) : null),
+        p.cues?.beats ? h('button', { title: 'Move each scene cut to the nearest bar or beat', onclick: async () => { if (await S.client.post('snap', {})) toast('Moving cuts onto the beat…', 'info'); } }, 'Cut on the beat') : null)) : document.createTextNode(''),
     h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('cc', 15), 'Captions'),
       words.length ? null : h('p', { class: 'hint' }, 'Captions need a voiceover (generated or your recording) first.'),
       words.length ? field('Words per caption', numberCtl(4, { min: 1, max: 8, def: 4 }, (v) => { maxWords = v ?? 4; })) : null,

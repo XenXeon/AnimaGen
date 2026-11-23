@@ -18,7 +18,7 @@ const ag = (args) => { const j = JSON.parse(execFileSync('node', [CLI, ...args, 
 let m, ffmpeg;
 test('setup: bundle the modules and find ffmpeg', async () => {
   const out = join(dir, 'm.mjs');
-  writeFileSync(join(dir, 'entry.ts'), [['render/subtitles', '*'], ['render/beats', '*'], ['project/music', '*'], ['render/check', '*'], ['render/ffmpeg', '*'], ['gen/brand', '*']]
+  writeFileSync(join(dir, 'entry.ts'), [['render/subtitles', '*'], ['render/beats', '*'], ['project/music', '*'], ['render/check', '*'], ['render/ffmpeg', '*'], ['gen/brand', '*'], ['sound/sfx', '*'], ['sound/music', '*'], ['sound/design', '*']]
     .map(([f]) => `export * from ${JSON.stringify(resolve(`src/${f}.ts`))};`).join('\n'));
   await build({ entryPoints: [join(dir, 'entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent', external: ['@napi-rs/canvas'] });
   m = await import(pathToFileURL(out).href);
@@ -95,6 +95,101 @@ test('reflow: a generated video rebuilt as vertical, lint-clean, same voice timi
   assert.deepEqual(tall.scenes.map((s) => s.durationFrames), wide.scenes.map((s) => s.durationFrames), 'scene timing (the voice) is kept');
   assert.equal(ag(['validate', '--project', join(dir, 'tall')]).valid, true);
   assert.equal(ag(['lint', '--project', join(dir, 'tall')]).counts.error, 0);
+});
+
+test('sound effects: every built-in effect renders, is audible, peaks where its timing says', () => {
+  const list = m.SFX_LIST;
+  assert.ok(list.length >= 30, `${list.length} effects`);
+  for (const d of list) {
+    const s = m.renderSfx(d.id, 0);
+    let pk = 0, nan = 0;
+    for (let i = 0; i < s.length; i++) { if (!Number.isFinite(s.L[i])) nan++; pk = Math.max(pk, Math.abs(s.L[i]), Math.abs(s.R[i])); }
+    assert.equal(nan, 0, `${d.id} has no broken samples`);
+    assert.ok(pk > 0.3 && pk <= 0.95, `${d.id} peak ${pk}`);
+    assert.ok(Math.abs(s.length / 44100 - d.seconds) < 0.02, `${d.id} length`);
+  }
+  // Variations differ from the reference take (so repeats don't sound copied).
+  const a = m.renderSfx('pop', 0), b = m.renderSfx('pop', 2);
+  let diff = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) diff += Math.abs(a.L[i] - b.L[i]);
+  assert.ok(diff > 1, 'variant 2 is a different take');
+});
+
+test('music: every mood composes, keeps time, and ends on its button chord', () => {
+  for (const id of Object.keys(m.MOODS)) {
+    const sc = m.compose({ mood: id, seconds: 20, endCue: 17, avgShot: 4 });
+    assert.ok(sc.notes.length > 20, `${id} has notes`);
+    assert.ok(sc.bpm >= m.MOODS[id].bpm[0] && sc.bpm <= m.MOODS[id].bpm[1], `${id} tempo in range`);
+    assert.ok(sc.notes.every((n) => n.t <= sc.button + 1e-6), `${id}: nothing starts after the button`);
+    assert.ok(sc.notes.some((n) => Math.abs(n.t - sc.button) < 1e-6), `${id} lands on the button`);
+  }
+  // Short shots ask for a quicker pulse than long ones.
+  assert.ok(m.tempoFor(m.MOODS.calm, 2) > m.tempoFor(m.MOODS.calm, 7));
+  const s = m.renderScore(m.compose({ mood: 'upbeat', seconds: 8, endCue: 6 }));
+  let e = 0; for (let i = 0; i < s.length; i++) e += s.L[i] * s.L[i];
+  assert.ok(Math.sqrt(e / s.length) > 0.02, 'audible');
+});
+
+test('sound design: mood from the topic, restraint, levels under the voice', () => {
+  assert.equal(m.moodFor('Explain what fibromyalgia is'), 'gentle');
+  assert.equal(m.moodFor('Why do we have seasons on Earth'), 'wonder');
+  assert.equal(m.moodFor('How AI language models work'), 'tech');
+  // A generated project: four scenes, a title, a counter, a whip transition, an end card.
+  const pdir = join(dir, 'design');
+  const plan = { title: 'Design', scenes: [
+    { narration: 'Why do bees dance?', caption: 'Why do bees dance?', layout: 'title', items: [{ visual: 'bee', label: 'Bee' }], action: 'none' },
+    { narration: 'A hive holds fifty thousand bees.', caption: 'A big hive', layout: 'diagram', items: [], action: 'none', diagram: { type: 'counter', values: [50000], labels: ['bees'] } },
+    { narration: 'They dance to share where flowers are.', caption: 'The dance', layout: 'hero', items: [{ visual: 'flower', label: 'Flower' }], action: 'none' },
+    { narration: 'That is the waggle dance.', caption: 'Done', layout: 'ending', items: [{ visual: 'star', label: 'Star' }], action: 'none' },
+  ] };
+  writeFileSync(join(dir, 'design-plan.json'), JSON.stringify({ plan }));
+  ag(['generate', '--plan', join(dir, 'design-plan.json'), '--no-voice', '--offline', '--out', pdir, '--project', pdir]);
+  const p = JSON.parse(readFileSync(join(pdir, 'project.json'), 'utf8'));
+  const tracks = p.audio?.tracks ?? [];
+  const music = tracks.find((t) => t.lane === 'music');
+  assert.ok(music && existsSync(join(pdir, music.path)), 'generation added composed music');
+  const fx = tracks.filter((t) => t.lane === 'sfx');
+  assert.ok(fx.length >= 2 && fx.length <= 8, `a few effects, not one per move: ${fx.length}`);
+  assert.ok(fx.every((t) => existsSync(join(pdir, t.path))));
+  assert.ok(fx.every((t) => (t.gainDb ?? 0) <= 0), 'effects never boosted');
+  const starts = fx.map((t) => t.startFrame).sort((a, b) => a - b);
+  // No two effects pile on top of each other.
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 15, `spacing ${starts[i] - starts[i - 1]}`);
+  // Re-running replaces generated sound, and keeps the user's own.
+  const own = { id: 'mine', lane: 'sfx', path: music.path, startFrame: 10 };
+  const rev = p.meta.rev;
+  writeFileSync(join(dir, 'own.json'), JSON.stringify([{ op: 'add', path: '/audio/tracks/-', value: own }]));
+  ag(['patch', 'apply', join(dir, 'own.json'), '--expect-rev', String(rev), '--project', pdir]);
+  ag(['sound', 'design', '--mood', 'upbeat', '--project', pdir]);
+  const p2 = JSON.parse(readFileSync(join(pdir, 'project.json'), 'utf8'));
+  assert.ok(p2.audio.tracks.some((t) => t.id === 'mine'), 'user sound kept');
+  assert.equal(p2.audio.tracks.filter((t) => t.lane === 'music').length, 1, 'one music bed');
+  assert.match(p2.audio.tracks.find((t) => t.lane === 'music').path, /upbeat/);
+});
+
+test('mix: lanes, trims, fades, mute/solo and an exact duck under the voice', () => {
+  const pdir = join(dir, 'mix');
+  ag(['init', pdir]);
+  ff(['-f', 'lavfi', '-i', 'sine=f=330:d=8', '-ac', '2', join(pdir, 'audio', 'tone.wav')]);
+  ff(['-f', 'lavfi', '-i', 'sine=f=880:d=8', '-ac', '2', join(pdir, 'audio', 'beep.wav')]);
+  const f = join(pdir, 'project.json');
+  const p = JSON.parse(readFileSync(f, 'utf8'));
+  p.scenes[0].durationFrames = 210;
+  p.audio = { tracks: [{ id: 'music', lane: 'music', path: 'audio/tone.wav', duck: true, fadeIn: 0.5 }, { id: 'fx', lane: 'sfx', path: 'audio/beep.wav', startFrame: 150, trimStart: 1, durationFrames: 15 }] };
+  p.cues = { words: [{ text: 'hello', f0: 60, f1: 80 }, { text: 'there', f0: 85, f1: 120 }] };
+  writeFileSync(f, JSON.stringify(p, null, 2));
+  const out = join(dir, 'mix.mp4');
+  ag(['render', '--project', pdir, '--quality', 'draft', '--out', out, '--force']);
+  const rms = (at, len = 0.4) => { const r = spawnSync(ffmpeg, ['-hide_banner', '-nostats', '-ss', String(at), '-t', String(len), '-i', out, '-vn', '-af', 'astats=metadata=0', '-f', 'null', '-'], { encoding: 'utf8' }); const v = /RMS level dB: (-?inf|-?[\d.]+)/.exec(r.stderr.split('Overall').pop())?.[1]; return v === undefined ? NaN : /inf/.test(v) ? -Infinity : Number(v); };
+  const before = rms(1.0), during = rms(2.8);
+  assert.ok(Math.abs(before - during - 11) < 1, `the music dips ~11 dB while words are spoken: ${before} vs ${during}`);
+  assert.ok(rms(0.0, 0.1) < before - 6, 'fade in');
+  // The effect clip is trimmed to 15 frames starting at frame 150 (5 s): louder there than just after.
+  assert.ok(rms(5.1, 0.3) > rms(5.8, 0.3) + 3, 'effect plays only for its length');
+  // Solo the effects lane: the music disappears.
+  p.audio.lanes = [{ id: 'sfx', solo: true }];
+  writeFileSync(f, JSON.stringify(p, null, 2));
+  ag(['render', '--project', pdir, '--quality', 'draft', '--out', out, '--force']);
+  assert.ok(rms(1.0) < -60, 'soloed lane only');
 });
 
 test('recreate a reference video (Phase 6): shots, shapes, motion, diff', () => {

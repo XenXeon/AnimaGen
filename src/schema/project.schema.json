@@ -1077,12 +1077,82 @@
               },
               "startFrame": {
                 "$ref": "#/definitions/frame"
+              },
+              "lane": {
+                "type": "string",
+                "description": "Which row it sits on: voice, music, sfx, or any custom lane id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "trimStart": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Seconds into the file where playback starts"
+              },
+              "durationFrames": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How long it plays (frames); default: to the end of the file"
+              },
+              "fadeIn": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fadeOut": {
+                "type": "number",
+                "minimum": 0
+              },
+              "loop": {
+                "type": "boolean",
+                "description": "Repeat the file to fill durationFrames"
+              },
+              "duck": {
+                "type": "boolean",
+                "description": "Dip under the voice"
+              },
+              "muted": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "object",
+                "description": "Where it came from: library id, license, credit, url"
               }
             }
           }
         },
         "target": {
           "type": "object"
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "muted": {
+                "type": "boolean"
+              },
+              "solo": {
+                "type": "boolean"
+              },
+              "gainDb": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "duckDb": {
+          "type": "number",
+          "description": "How far ducked clips dip under the voice (dB, negative)"
         }
       }
     },

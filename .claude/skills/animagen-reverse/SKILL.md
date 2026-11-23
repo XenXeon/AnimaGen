@@ -15,7 +15,7 @@ description: Recreate a reference motion-graphics video as an editable AnimaGen 
 1. `animagen reverse <video> --out projects/<name> --json`. Read `REVERSE.md`, which lists every shot and what was approximated.
 2. `animagen reverse diff --project projects/<name> --json`, then open `renders/reverse-diff.png`. A score under 80 on a shot means look at it first.
 3. `animagen board` and `sheet --review` on the rebuild. Then, as one patch set (`history begin --who claude` first):
-   - **Text:** each text block is a `Text` layer whose name gives its letter count. Read the reference frames in the diff sheet and patch `/props/text`.
+   - **Text:** text layers carry the words OCR read. Check them against the diff sheet and fix any misreadings (stylised letters, digits in counters) in `/props/text`.
    - **Shapes:** rename layers to what they are (`/name`). If a traced outline is clearly a sun, earth, arrow and so on, replace it with the library graphic (`animagen graphics list`) at the same x, y and scale. Keep its tracks.
    - **Groups:** pieces of one object that move together, like a planet's continents, should become one group with the motion on the group.
    - **Leave measured timing alone** unless the user asks. It is the point of recreating.
@@ -24,6 +24,7 @@ description: Recreate a reference motion-graphics video as an editable AnimaGen 
 6. Add a line under "Approximated" in `REVERSE.md` for anything you rebuilt by judgement rather than measurement.
 
 ## Limits to tell the user
-- Text isn't read automatically (no OCR model), so it comes back as placeholders.
+- Text is read with Windows' built-in OCR (offline). Stylised letters can be misread, and fonts are substituted (Segoe UI) at the measured size.
+- Detailed artwork comes back as cut-out images (exact look, moves as one piece). Plain solid shapes come back as vectors.
 - Rotation, skew, morphs, gradients inside shapes, photos and footage aren't measured.
 - Best on flat motion graphics: solid shapes on a simple or gradient background.

@@ -13,7 +13,11 @@ import { glyphMeasurer, approxMeasurer } from '../core/text.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { parseFamily } from '../core/fonts.js';
 
-export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string }
+export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string;
+  /** Background music: true (mood from the plan or the topic), a mood id, or false. Default true. */
+  music?: boolean | string;
+  /** Sound effects on the moments that matter. Default true. */
+  sfx?: boolean }
 
 const wps = 2.5;
 export function estimateFrames(narration: string, fps: number, layout: string): number {

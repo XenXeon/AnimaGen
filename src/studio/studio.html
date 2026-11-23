@@ -276,6 +276,30 @@
   .check-result ul { margin: 6px 0 0; padding-left: 18px; }
   .check-result li.error { color: var(--fg); font-weight: 600; }
   .tl-track.sound { height: 38px; }
+  .tl-track.sound.silent { opacity: .38; }
+  .sound .clip { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background-color: color-mix(in srgb, var(--ok) 18%, transparent); background-repeat: no-repeat; background-size: 100% 100%; border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); cursor: grab; overflow: hidden; }
+  .lane-voice .clip { background-color: color-mix(in srgb, var(--info) 18%, transparent); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+  .lane-sfx .clip { background-color: color-mix(in srgb, var(--warn) 20%, transparent); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+  .sound .clip.sel { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
+  .sound .clip.muted { opacity: .4; }
+  .sound .clip.missing { background: color-mix(in srgb, var(--danger) 20%, transparent); border-color: var(--danger); }
+  .sound .clip:active { cursor: grabbing; }
+  .sound .clip .clip-name { position: absolute; left: 5px; top: 1px; font-size: 10px; color: var(--fg); white-space: nowrap; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .sound .clip .edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+  .sound .clip .edge.l { left: 0; } .sound .clip .edge.r { right: 0; }
+  .sound .clip .edge:hover { background: color-mix(in srgb, var(--fg) 25%, transparent); }
+  .sound .lane-empty { position: absolute; left: 8px; top: 11px; font-size: 11px; color: var(--muted); pointer-events: none; }
+  .lane-lbl { display: flex; align-items: center; gap: 4px; width: 100%; }
+  .lane-lbl .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lane-btn { width: 18px; height: 18px; padding: 0; font-size: 10px; line-height: 16px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .lane-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .sfx-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; margin-top: 6px; }
+  .sfx-row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; }
+  .sfx-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .sfx-row .nm { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chips .chip-btn { font-size: 11px; padding: 2px 8px; }
+  .chips .chip-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
   .sound .beat { position: absolute; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--fg) 22%, transparent); pointer-events: none; }
   .sound .beat.down { background: color-mix(in srgb, var(--fg) 55%, transparent); }
   .sound .beat.hit { width: 3px; margin-left: -1px; background: var(--accent); top: 0; bottom: 0; }

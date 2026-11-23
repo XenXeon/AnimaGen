@@ -7,7 +7,9 @@ import { S, currentScene, edit, redraw, sceneById, motionsOf, isRig } from './st
 import { CATEGORY, PRESET_NAMES, presetName, layerKindName, TRANSITION_NAMES } from './names.js';
 import { h, icon, fmtTime } from './ui.js';
 import { seek, select } from './editor.js';
-import { infoOf, waveOf, isMuted } from './audio.js';
+import { infoOf, waveOfPath, clipLength } from './audio.js';
+import { lanesOf, laneOf } from '../../core/audiomix.js';
+import type { AudioClip } from '../../schema/types.js';
 
 const LABEL_W = 184;
 let zoom = 1;
@@ -136,41 +138,101 @@ export function renderTimeline(el: HTMLElement) {
   scroll.scrollLeft = keepScroll;
 }
 
-/** Sound tracks for the whole video, right under the scenes: waveform, words, missing files. */
+/** Sound lanes for the whole video, right under the scenes: Voice, Music, Sound effects and
+ *  any custom lane, each with its clips (waveform, words, beats), mute/solo and an add button. */
 function soundRows(rows: HTMLElement, trackW: number, fps: number) {
-  const tracks = S.project.audio?.tracks ?? [];
-  const words = S.project.cues?.words ?? [];
-  if (!tracks.length) {
-    rows.appendChild(row(h('span', { class: 'lbl-main muted' }, icon('mute', 14), 'No sound'), h('div', { class: 'tl-track sound-empty', style: `width:${trackW}px` }, h('span', null, 'No voice or music yet: add them in Sound (left).')), 'sound-row'));
-    return;
-  }
-  for (const t of tracks) {
-    const info = infoOf(t.id);
-    const isVo = t.id === 'vo';
-    const tr = h('div', { class: 'tl-track sound', style: `width:${trackW}px` });
-    const x0 = (t.startFrame ?? 0) * ppf;
-    const bar = h('div', { class: `wave${isVo ? ' vo' : ''}${info && !info.exists ? ' missing' : ''}`, style: `left:${x0}px;right:0` });
-    if (info && !info.exists) bar.textContent = `File missing: ${t.path}`;
-    tr.appendChild(bar);
-    void waveOf(t.id).then((w) => {
-      if (!w) return;
-      bar.style.right = '';
-      bar.style.width = `${Math.max(4, w.seconds * fps * ppf)}px`;
-      bar.style.backgroundImage = `url(${w.img})`;
-      bar.title = `${t.path} · ${fmtTime(w.seconds)}${t.gainDb ? ` · ${t.gainDb} dB` : ''}`;
-    });
-    const bm = S.project.cues?.beats;
-    if (bm && !isVo && (!bm.track || bm.track === t.id)) {
+  const p = S.project;
+  const clips = p.audio?.tracks ?? [];
+  const words = p.cues?.words ?? [];
+  const lanes = lanesOf(p);
+  const anySolo = lanes.some((l) => l.solo);
+  const snaps = () => [S.time, ...S.prep.scenes.map((x) => x.start), ...(p.cues?.beats?.frames ?? []), ...words.map((w) => w.f0)];
+  for (const lane of lanes) {
+    const mine = clips.filter((c) => laneOf(c) === lane.id);
+    if (!mine.length && lane.id !== 'voice' && lane.id !== 'music' && lane.id !== 'sfx') continue;
+    const tr = h('div', { class: `tl-track sound lane-${lane.id}${lane.muted || (anySolo && !lane.solo) ? ' silent' : ''}`, style: `width:${trackW}px` });
+    tr.addEventListener('mousedown', (e) => { if (e.target === tr) { S.selClip = null; seek(Math.round(e.offsetX / ppf)); redraw('inspector', 'timeline'); } });
+    for (const c of mine) tr.appendChild(clipBlock(c, fps, snaps));
+    if (lane.id === 'voice') for (const w of words) tr.appendChild(h('span', { class: 'word', title: `"${w.text}" at ${fmtTime(w.f0 / fps)}`, style: `left:${w.f0 * ppf}px;width:${Math.max(2, (w.f1 - w.f0) * ppf - 1)}px` }, ppf * (w.f1 - w.f0) > 24 ? w.text : ''));
+    const bm = p.cues?.beats;
+    if (bm && lane.id === 'music') {
       const down = new Set(bm.downbeats);
-      const every = ppf * (bm.frames[1] - bm.frames[0] || 1) < 4 ? 4 : 1; // thin out when zoomed far out
-      bm.frames.forEach((f, i) => { if (down.has(f) || i % every === 0) tr.appendChild(h('span', { class: `beat${down.has(f) ? ' down' : ''}`, style: `left:${f * ppf}px` })); });
-      for (const f of bm.hits ?? []) tr.appendChild(h('span', { class: 'beat hit', title: 'Big moment in the music', style: `left:${f * ppf}px` }));
+      const every = ppf * (bm.frames[1] - bm.frames[0] || 1) < 4 ? 4 : 1;
+      bm.frames.forEach((fr, i) => { if (down.has(fr) || i % every === 0) tr.appendChild(h('span', { class: `beat${down.has(fr) ? ' down' : ''}`, style: `left:${fr * ppf}px` })); });
     }
-    if (isVo) for (const w of words) tr.appendChild(h('span', { class: 'word', title: `"${w.text}" at ${fmtTime(w.f0 / fps)}`, style: `left:${w.f0 * ppf}px;width:${Math.max(2, (w.f1 - w.f0) * ppf - 1)}px` }, ppf * (w.f1 - w.f0) > 24 ? w.text : ''));
-    tr.addEventListener('mousedown', (e) => { if (e.target === tr || (e.target as HTMLElement).classList.contains('wave')) seek(Math.round((e.offsetX + (e.target === tr ? 0 : x0)) / ppf)); });
-    const name = isVo ? 'Voice' : t.path.split('/').pop()!.replace(/\.[a-z0-9]+$/i, '');
-    rows.appendChild(row(h('span', { class: `lbl-main${isMuted() ? ' muted' : ''}`, title: isMuted() ? 'Muted in the preview (M)' : t.path }, icon(isMuted() ? 'mute' : isVo ? 'mic' : 'music', 14), name), tr, 'sound-row'));
+    if (!mine.length) tr.appendChild(h('span', { class: 'lane-empty' }, lane.id === 'voice' ? 'No voice yet: generate or record one in Sound' : lane.id === 'music' ? 'No music: compose some or add a file in Sound' : 'No sound effects: add them in Sound, or let AnimaGen place them'));
+    const setLane = (patch: Record<string, unknown>) => {
+      const cur = p.audio?.lanes ?? [];
+      const next = cur.some((l) => l.id === lane.id) ? cur.map((l) => (l.id === lane.id ? { ...l, ...patch } : l)) : [...cur, { id: lane.id, ...patch }];
+      edit([p.audio ? { op: 'add', path: '/audio/lanes', value: next } : { op: 'add', path: '/audio', value: { tracks: [], lanes: next } }], { local: () => { (p.audio ??= { tracks: [] }).lanes = next; }, parts: ['timeline'] });
+    };
+    const label = h('span', { class: 'lbl-main lane-lbl' },
+      icon(lane.id === 'voice' ? 'mic' : lane.id === 'music' ? 'music' : 'sound', 14),
+      h('span', { class: 'nm' }, lane.name ?? lane.id),
+      h('button', { class: `lane-btn${lane.muted ? ' on' : ''}`, title: lane.muted ? 'Unmute this lane' : 'Mute this lane', onclick: (e: Event) => { e.stopPropagation(); setLane({ muted: !lane.muted }); } }, 'M'),
+      h('button', { class: `lane-btn${lane.solo ? ' on' : ''}`, title: lane.solo ? 'Stop soloing' : 'Hear only this lane', onclick: (e: Event) => { e.stopPropagation(); setLane({ solo: !lane.solo }); } }, 'S'),
+      h('button', { class: 'lane-btn', title: 'Add a sound to this lane', onclick: (e: Event) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('ag-add-sound', { detail: { lane: lane.id } })); } }, '+'));
+    rows.appendChild(row(label, tr, 'sound-row'));
   }
+}
+
+/** One sound clip on its lane: drag to move (snaps to cuts, beats, words and the playhead), drag edges to trim. */
+function clipBlock(c: AudioClip, fps: number, snaps: () => number[]): HTMLElement {
+  const info = infoOf(c.id);
+  const sel = S.selClip === c.id;
+  const x0 = (c.startFrame ?? 0) * ppf;
+  const est = c.durationFrames ?? Math.round(fps * 2);
+  const el = h('div', { class: `clip${sel ? ' sel' : ''}${c.muted ? ' muted' : ''}${info && !info.exists ? ' missing' : ''}`, title: `${c.name ?? c.path}${c.gainDb ? ` · ${c.gainDb} dB` : ''}${c.duck ? ' · ducks under the voice' : ''}`, style: `left:${x0}px;width:${Math.max(6, est * ppf)}px` },
+    h('span', { class: 'clip-name' }, c.name ?? c.path.split('/').pop()!.replace(/\.[a-z0-9]+$/i, '')),
+    h('span', { class: 'edge l', title: 'Drag to trim the start' }), h('span', { class: 'edge r', title: 'Drag to change the length' }));
+  if (info && !info.exists) (el.querySelector('.clip-name') as HTMLElement).textContent = `File missing: ${c.path}`;
+  void (async () => {
+    const [w, len] = await Promise.all([waveOfPath(c.path), clipLength(c)]);
+    if (len > 0) el.style.width = `${Math.max(6, len * fps * ppf)}px`;
+    if (w) { el.style.backgroundImage = `url(${w.img})`; el.style.backgroundSize = `${w.seconds * fps * ppf}px 100%`; el.style.backgroundPositionX = `${-(c.trimStart ?? 0) * fps * ppf}px`; }
+  })();
+  const snap = (f: number) => { let best = f, bd = 7 / ppf; for (const s of snaps()) { const d = Math.abs(s - f); if (d < bd) { bd = d; best = s; } } return Math.round(best); };
+  const commit = (ops: { op: 'add' | 'remove'; path: string; value?: unknown }[], local: () => void) => edit(ops, { local, parts: ['timeline', 'inspector'] });
+  el.addEventListener('mousedown', (e) => {
+    const t = e.target as HTMLElement;
+    e.stopPropagation(); e.preventDefault();
+    if (S.selClip !== c.id) {
+      S.selClip = c.id; S.sel = null; S.selMotion = null;
+      redraw('inspector', 'canvas');
+      document.querySelectorAll('.clip.sel').forEach((o) => o.classList.remove('sel'));
+      el.classList.add('sel');
+    }
+    const sx = e.clientX, start0 = c.startFrame ?? 0, trim0 = c.trimStart ?? 0, w0 = el.getBoundingClientRect().width;
+    const mode = t.classList.contains('edge') ? (t.classList.contains('l') ? 'l' : 'r') : 'move';
+    let nf = start0, nTrim = trim0, nLen = Math.round(w0 / ppf), moved = false;
+    const mv = (ev: MouseEvent) => {
+      const df = (ev.clientX - sx) / ppf;
+      if (Math.abs(ev.clientX - sx) > 2) moved = true;
+      if (mode === 'move') { nf = Math.max(0, snap(start0 + df)); el.style.left = `${nf * ppf}px`; }
+      else if (mode === 'r') { nLen = Math.max(2, snap(start0 + w0 / ppf + df) - start0); el.style.width = `${nLen * ppf}px`; }
+      else {
+        const ns = Math.max(0, Math.min(snap(start0 + df), start0 + w0 / ppf - 2));
+        nTrim = Math.max(0, trim0 + (ns - start0) / fps);
+        nf = start0 + Math.round((nTrim - trim0) * fps);
+        el.style.left = `${nf * ppf}px`; el.style.width = `${(w0 / ppf - (nf - start0)) * ppf}px`;
+      }
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+      if (!moved) return;
+      const base = `/audio/tracks/${c.id}`;
+      if (mode === 'move' && nf !== start0) commit([{ op: 'add', path: `${base}/startFrame`, value: nf }], () => { c.startFrame = nf; });
+      if (mode === 'r') commit([{ op: 'add', path: `${base}/durationFrames`, value: nLen }], () => { c.durationFrames = nLen; });
+      if (mode === 'l' && nf !== start0) {
+        const d = nf - start0;
+        const ops: { op: 'add'; path: string; value: unknown }[] = [{ op: 'add', path: `${base}/startFrame`, value: nf }, { op: 'add', path: `${base}/trimStart`, value: +nTrim.toFixed(3) }];
+        if (c.durationFrames) ops.push({ op: 'add', path: `${base}/durationFrames`, value: Math.max(2, c.durationFrames - d) });
+        commit(ops, () => { c.startFrame = nf; c.trimStart = +nTrim.toFixed(3); if (c.durationFrames) c.durationFrames = Math.max(2, c.durationFrames - d); });
+      }
+    };
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  });
+  return el;
 }
 
 /** Places bars in as few lanes as possible so overlapping animations stay visible. Returns the lane count. */

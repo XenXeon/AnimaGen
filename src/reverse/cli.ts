@@ -7,15 +7,18 @@ import { str, num } from '../cli/args.js';
 import { create, load, patchProject } from '../project/store.js';
 import { validateSchema } from '../project/validate.js';
 import { decodeFrames } from './video.js';
-import { detectShots, analyzeShot } from './analyze.js';
-import { buildFromReference } from './build.js';
+import { detectShots } from './analyze.js';
+import { hiRes, readShot } from './read.js';
+import { rebuild } from './rebuild.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { diffReference } from './diff.js';
 import { findFfmpeg } from '../render/ffmpeg.js';
 import { spawnSync } from 'node:child_process';
 
 export type Progress = (msg: string, frac?: number) => void;
 
-export interface ReverseResult { dir: string; id: string; shots: number; objects: number; text: number; keys: number; seconds: number; report: string; beats?: number; audio?: string }
+export interface ReverseResult { dir: string; id: string; shots: number; objects: number; artwork?: number; shapes?: number; text: number; keys: number; seconds: number; report: string; beats?: number; audio?: string }
 
 export async function reverseVideo(file: string, o: { out?: string; root?: string; title?: string; maxObjects?: number; fps?: number; width?: number; keepAudio?: boolean; progress?: Progress } = {}): Promise<ReverseResult> {
   const progress = o.progress ?? (() => {});
@@ -31,14 +34,19 @@ export async function reverseVideo(file: string, o: { out?: string; root?: strin
   const F = await decodeFrames(src, { fps: o.fps, width: o.width });
   progress('Finding the shots…', 0.2);
   const { shots } = detectShots(F);
-  const analyses = [];
-  for (let i = 0; i < shots.length; i++) {
-    progress(`Tracking shapes in shot ${i + 1} of ${shots.length}…`, 0.25 + 0.55 * (i / shots.length));
-    analyses.push(analyzeShot(F, shots[i], { maxObjects: o.maxObjects }));
-  }
-  progress('Building the project…', 0.85);
   const id = basename(dir).replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^[^A-Za-z]/, 'p');
-  const b = buildFromReference(F, analyses, { id, title: o.title ?? `${name} (recreated)`, source: basename(src) });
+  mkdirSync(dir, { recursive: true });
+  const tmp = mkdtempSync(join(tmpdir(), 'animagen-read-'));
+  const hi = hiRes(src, F);
+  const reads = [];
+  try {
+    for (let i = 0; i < shots.length; i++) {
+      progress(`Reading shot ${i + 1} of ${shots.length}: text, shapes and artwork…`, 0.25 + 0.6 * (i / shots.length));
+      reads.push(await readShot(F, shots[i], hi, { dir, tmp, name: `s${String(i + 1).padStart(2, '0')}`, maxObjects: o.maxObjects }));
+    }
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  progress('Building the project…', 0.88);
+  const b = rebuild(F, hi, reads, { id, title: o.title ?? `${name} (recreated)`, source: basename(src) });
   const bad = validateSchema(b.project);
   if (bad.length) throw new Error(`rebuild produced an invalid project: ${bad[0].path ?? ''} ${bad[0].message}`);
   mkdirSync(join(dir, 'refs'), { recursive: true });
@@ -67,7 +75,7 @@ export async function reverseVideo(file: string, o: { out?: string; root?: strin
     }
   }
   progress('Done', 1);
-  return { dir, id: l.project.id, shots: b.stats.shots, objects: b.stats.objects, text: b.stats.text, keys: b.stats.keys, seconds: +((Date.now() - t0) / 1000).toFixed(1), report: join(dir, 'REVERSE.md'), beats, audio };
+  return { dir, id: l.project.id, shots: b.stats.shots, objects: b.stats.shapes + b.stats.artwork, artwork: b.stats.artwork, shapes: b.stats.shapes, text: b.stats.text, keys: b.stats.keys, seconds: +((Date.now() - t0) / 1000).toFixed(1), report: join(dir, 'REVERSE.md'), beats, audio };
 }
 
 export async function reverseCommand(sub: string | undefined, rest: string[], a: Args): Promise<Record<string, unknown>> {

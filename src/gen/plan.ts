@@ -12,7 +12,10 @@ export type ActionId = typeof ACTIONS[number];
 
 export interface PlanItem { visual: string; label?: string; word?: string; svg?: string }
 export interface PlanScene { narration: string; caption?: string; layout: LayoutId; items: PlanItem[]; action?: ActionId; number?: string; diagram?: Diagram }
-export interface VideoPlan { title: string; summary?: string; scenes: PlanScene[]; sources?: string[] }
+export interface VideoPlan { title: string; summary?: string; scenes: PlanScene[]; sources?: string[]; music?: { mood: string } }
+
+/** Background-music moods (src/sound/music.ts); every brain picks one. */
+export const MUSIC_MOODS = ['calm', 'curious', 'upbeat', 'inspiring', 'tech', 'dramatic', 'playful', 'lofi', 'gentle', 'wonder'] as const;
 
 export const LAYOUT_INFO: Record<LayoutId, { name: string; use: string; items: [number, number] }> = {
   title: { name: 'Title', use: 'opening: the big question or topic, with one hero visual', items: [1, 1] },
@@ -46,6 +49,7 @@ export function planSchema(o: { scenes?: number; svg: boolean }) {
     properties: {
       title: { type: 'string' },
       summary: { type: 'string' },
+      music: { type: 'object', properties: { mood: { type: 'string', enum: [...MUSIC_MOODS] } }, required: ['mood'] },
       scenes: {
         type: 'array', minItems: o.scenes ? Math.max(3, o.scenes - 2) : 4, maxItems: o.scenes ? o.scenes + 2 : 150,
         items: {
@@ -90,6 +94,8 @@ export function planPrompt(idea: string, o: { seconds?: number; lengthNote?: str
 VIDEO IDEA: ${idea}
 LENGTH: ${o.seconds ? `about ${o.seconds} seconds of narration (~${words} words in total), ${n} scenes${o.lengthNote && !/^[\d.:\s]+(s|sec|seconds?|m|min|minutes?|h|hours?)?$/i.test(o.lengthNote) ? ` (the user asked for: ${o.lengthNote})` : ''}.` : `${o.lengthNote ?? 'as long as the topic needs'}. You choose the number of scenes (about 6.5 seconds of narration each, ~16 spoken words per scene).`}
 AUDIENCE: ${o.audience ?? 'curious general audience, no prior knowledge'}
+
+MUSIC: pick one background-music mood for the whole video in "music": {"mood": ...}: calm (default explainer), curious (science, how things work), upbeat (products, tips), inspiring (stories, big ideas), tech (software, AI, data), dramatic (history, warnings), playful (kids, fun facts), lofi (relaxed, personal), gentle (health, illness, sensitive topics), wonder (space, nature, discovery).
 
 Write a plan as JSON. Each scene is one idea, narrated in 1-2 short spoken sentences (10-30 words), and shown with simple illustrations.
 
@@ -177,5 +183,6 @@ export function normalizePlan(raw: unknown, fallbackTitle: string): VideoPlan {
   if (scenes.length && scenes[0].layout !== 'title') scenes[0].layout = 'title', scenes[0].items = scenes[0].items.slice(0, 1);
   if (scenes.length > 1 && scenes[scenes.length - 1].layout !== 'ending') { const l = scenes[scenes.length - 1]; l.layout = 'ending'; l.items = l.items.slice(0, 1); }
   for (const s of scenes) if (s.layout === 'stat' && !s.number) { const m = /(\d[\d,.]*\s*(%|percent|million|billion|trillion|thousand|hundred)?)/i.exec(s.narration); if (m) s.number = m[1].trim(); else s.layout = 'hero'; }
-  return { title: clampWords(r.title?.trim() || fallbackTitle, 8), summary: r.summary, scenes, ...(r.sources ? { sources: r.sources } : {}) };
+  const mood = r.music && typeof r.music === 'object' && (MUSIC_MOODS as readonly string[]).includes(String((r.music as { mood?: string }).mood)) ? String((r.music as { mood: string }).mood) : undefined;
+  return { title: clampWords(r.title?.trim() || fallbackTitle, 8), summary: r.summary, scenes, ...(r.sources ? { sources: r.sources } : {}), ...(mood ? { music: { mood } } : {}) };
 }

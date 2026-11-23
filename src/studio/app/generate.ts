@@ -21,7 +21,7 @@ const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixe
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart' };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -44,6 +44,12 @@ export function generatorPanel(): HTMLElement {
   const capOn = h('input', { type: 'checkbox', checked: true });
   voiceOn.addEventListener('change', () => { st.voice = voiceOn.checked; voiceSel.disabled = capOn.disabled = !st.voice; });
   capOn.addEventListener('change', () => { st.captions = capOn.checked; });
+  // Sound: a mood for the composed music (Auto lets the writer or the topic decide), and effects.
+  const MOODS: [string, string][] = [['auto', 'Music: auto'], ['calm', 'Calm'], ['curious', 'Curious'], ['upbeat', 'Upbeat'], ['inspiring', 'Inspiring'], ['tech', 'Tech'], ['dramatic', 'Dramatic'], ['playful', 'Playful'], ['lofi', 'Lo-fi'], ['gentle', 'Gentle'], ['wonder', 'Wonder'], ['off', 'No music']];
+  const moodSel = h('select', { class: 'mini', title: 'Background music, composed for this video on your computer' }, MOODS.map(([v, l]) => h('option', { value: v }, l))) as HTMLSelectElement;
+  moodSel.addEventListener('change', () => { st.music = moodSel.value === 'off' ? false : moodSel.value; });
+  const sfxOn = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
+  sfxOn.addEventListener('change', () => { st.sfx = sfxOn.checked; });
   const go = h('button', { class: 'primary big', onclick: async () => {
     if (idea.value.trim().length < 3) { toast('Describe the video first', 'err'); idea.focus(); return; }
     go.disabled = true;
@@ -89,6 +95,7 @@ export function generatorPanel(): HTMLElement {
       h('div', { class: 'field' }, h('span', null, 'Length'), lengthIn, lengthHint),
       h('div', { class: 'field' }, h('span', null, 'Shape'), seg([['16x9', 'Landscape'], ['9x16', 'Vertical'], ['1x1', 'Square']], st.aspect, (v) => { st.aspect = v; })),
       h('div', { class: 'field' }, h('span', null, 'Voice'), h('div', { class: 'row2' }, h('label', { class: 'check' }, voiceOn, 'Narration'), voiceSel, h('label', { class: 'check' }, capOn, 'Captions'))),
+      h('div', { class: 'field' }, h('span', null, 'Sound'), h('div', { class: 'row2' }, moodSel, h('label', { class: 'check', title: 'Whooshes, pops and hits on the moments that matter (never on every move)' }, sfxOn, 'Sound effects'))),
       h('div', { class: 'field wide' }, h('span', null, 'Who writes it'), brains),
       h('div', { class: 'field wide' }, h('span', null, 'Look'), palettes)),
     h('div', { class: 'gen-actions' }, h('span', { class: 'muted tiny' }, 'Ctrl+Enter'), go));

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import type { Project } from '../schema/types.js';
 import { prepare } from '../core/evaluate.js';
 import { findFfmpeg, hasAmf, probe, type Probe } from './ffmpeg.js';
+import { mixGraph } from './mixgraph.js';
 import { mbFromTokens, type MotionBlurOpts } from './motionblur.js';
 
 export interface ExportOptions {
@@ -66,31 +67,17 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
     ? ['-c:v', 'h264_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', o.quality === 'final' ? '18' : '26', '-qp_p', o.quality === 'final' ? '20' : '28']
     : ['-c:v', 'libx264', '-preset', o.quality === 'final' ? 'veryfast' : 'superfast', '-crf', o.quality === 'final' ? '18' : '21'];
 
-  // Audio inputs (offset by startFrame, trimmed for ranges).
+  // Sound: every audible clip, trimmed, faded, ducked and placed for this range.
   const audioIn: string[] = [];
-  const filters: string[] = [];
-  const measureFilters: string[] = [];
-  const tracks = o.audio === false || o.frameMap ? [] : (o.project.audio?.tracks ?? []);
-  tracks.forEach((t, i) => {
-    audioIn.push('-i', resolve(o.dir, t.path));
-    const offset = ((t.startFrame ?? 0) - r0) / projectFps;
-    const parts = [`[${i + 1}:a]`];
-    const chain: string[] = [];
-    if (offset < 0) chain.push(`atrim=start=${(-offset).toFixed(3)}`, 'asetpts=PTS-STARTPTS');
-    if (offset > 0) chain.push(`adelay=${Math.round(offset * 1000)}:all=1`);
-    if (t.gainDb) chain.push(`volume=${t.gainDb}dB`);
-    chain.push('aformat=sample_rates=48000:channel_layouts=stereo');
-    filters.push(parts[0] + chain.join(',') + `[a${i}]`);
-    measureFilters.push(`[${i}:a]` + chain.join(',') + `[a${i}]`);
-  });
   const audioArgs: string[] = [];
-  if (tracks.length) {
-    const mix = tracks.length > 1 ? `${tracks.map((_, i) => `[a${i}]`).join('')}amix=inputs=${tracks.length}:normalize=0[aout]` : '';
-    const join1 = (fs: string[]) => { const g = [...fs, mix].filter(Boolean).join(';'); return tracks.length > 1 ? g : g.replace(/\[a0\]$/, '[aout]'); };
-    let graph = join1(filters);
-    let outLabel = '[aout]';
+  const mg = o.audio === false || o.frameMap ? null : mixGraph(o.project, o.dir, 1, [r0 / projectFps, r1 / projectFps]);
+  if (mg) {
+    audioIn.push(...mg.inputs);
+    let graph = mg.graph;
+    let outLabel = mg.out;
     if (o.loudness !== undefined) {
-      const norm = await measureLoudness(ffmpeg, audioIn, join1(measureFilters), o.loudness, total / fps);
+      const m0 = mixGraph(o.project, o.dir, 0, [r0 / projectFps, r1 / projectFps])!;
+      const norm = await measureLoudness(ffmpeg, m0.inputs, m0.graph, o.loudness, total / fps);
       if (norm) { graph += `;[aout]${norm},aresample=48000[anorm]`; outLabel = '[anorm]'; }
     }
     audioArgs.push('-filter_complex', graph, '-map', '0:v', '-map', outLabel, ...(o.alpha === 'webm' ? ['-c:a', 'libopus', '-b:a', '160k'] : ['-c:a', 'aac', '-b:a', '192k']), '-t', (total / fps).toFixed(3));

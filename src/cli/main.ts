@@ -65,6 +65,10 @@ Voice (Phase 3, offline: Kokoro TTS + faster-whisper + Rhubarb)
   audio visemes                    mouth shapes for lip-sync -> cues.visemes
   audio beats [--track id | --file music.mp3]   a music track's tempo, beats, bars, sections and drops -> cues.beats
   audio snap [--tolerance 9]       move scene cuts onto bars and beats (never inside a spoken word)
+Sound design (music + effects, made on this computer)
+  sound design [--mood calm|curious|upbeat|inspiring|tech|dramatic|playful|lofi|gentle|wonder] [--no-music] [--no-sfx] [--seed n]
+  sound clear                      remove generated music and effects (your own sounds stay)
+  sounds list | render <id> [--variant n] [--out f.wav] | search "<words>" [--music|--sfx] | add <id|ov:ID> --at <frame|12.5s> [--lane sfx] [--gain -14]
   captions [--max-words 4] [--position bottom|center|top] [--size N] [--remove]   word-synced caption layers per scene
   probe <video>
 Editing (shared with the review GUI)
@@ -155,7 +159,7 @@ async function main(argv: string[]): Promise<Out> {
       const { parseLength } = await import('../gen/length.js');
       const L = parseLength(str(a, 'length') ?? num(a, 'seconds') ?? 60);
       const seconds = L.seconds;
-      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart') };
+      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'] };
       const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
@@ -178,6 +182,12 @@ async function main(argv: string[]): Promise<Out> {
       say('Animating the scenes…');
       l = save(l, buildScenes(l.project, plan, resolved, o), who, 'patch', 'generated scenes');
       if (o.voice && o.captions) l = captions(l, { maxWords: 4 }, { who }).loaded;
+      if (!a['no-music'] || !a['no-sfx']) {
+        const { designSound, withDesign } = await import('../sound/design.js');
+        const music = a['no-music'] ? false : (str(a, 'mood') ?? true);
+        const d = designSound(l.project, l.dir, { music, sfx: !a['no-sfx'] });
+        l = patchProject(l, [{ op: 'add', path: '/audio', value: withDesign(l.project, d, { music: music !== false, sfx: !a['no-sfx'] }) }], { who }).loaded;
+      }
       const counts: Record<string, number> = {};
       for (const r of resolved.values()) counts[r.source] = (counts[r.source] ?? 0) + 1;
       return ok(verb, l, { project: dir, title: plan.title, scenes: plan.scenes.length, seconds: +(l.project.scenes.reduce((n, s) => n + s.durationFrames, 0) / l.project.timebase.fps).toFixed(1), graphics: counts, plan });
@@ -206,6 +216,61 @@ async function main(argv: string[]): Promise<Out> {
       const counts = { error: r.findings.filter((f) => f.severity === 'error').length, warn: r.findings.filter((f) => f.severity === 'warn').length };
       if (!a.json) for (const f of r.findings) process.stderr.write(`${f.severity.padEnd(5)} ${f.code}${f.at ? ` ${f.at[0]}-${f.at[1]}s` : ''}: ${f.message}\n`);
       return { ok: true, verb, counts, ...r };
+    }
+    case 'sounds': {
+      // The sound library: built-in effects and music moods, plus openly licensed sounds online.
+      const lib = await import('../sound/library.js');
+      if (!sub || sub === 'list') return { ok: true, verb, sfx: lib.sfxCatalog(), moods: lib.moodCatalog() };
+      if (sub === 'render') {
+        const id = rest[0];
+        if (!id) throw new CliError('sounds render <id> [--variant n] [--out file.wav]');
+        const f = lib.sfxFile(id, num(a, 'variant', 0));
+        const out = str(a, 'out');
+        if (out) { const { copyFileSync } = await import('node:fs'); copyFileSync(f, resolve(out)); }
+        return { ok: true, verb, file: out ? resolve(out) : f };
+      }
+      if (sub === 'search') {
+        const q = rest.join(' ');
+        if (!q) throw new CliError('sounds search "<words>" [--music|--sfx]');
+        return { ok: true, verb, results: await lib.searchOnline(q, { kind: a.music ? 'music' : a.sfx ? 'sound_effect' : undefined }) };
+      }
+      if (sub === 'add') {
+        // A sound onto the project's timeline: a built-in effect id, or ov:<openverse id>.
+        const id = rest[0];
+        if (!id) throw new CliError('sounds add <id|ov:ID> --at <frame|12.5s> [--lane sfx|music|name] [--gain -18] [--variant n]');
+        const lp = load(projectDir);
+        const pfps = lp.project.timebase.fps;
+        const atRaw = str(a, 'at', '0')!;
+        const startFrame = atRaw.endsWith('s') ? Math.round(parseFloat(atRaw) * pfps) : Math.round(Number(atRaw));
+        let path: string, name: string, source: Record<string, string> = {};
+        if (id.startsWith('ov:')) {
+          const r = await fetch(`https://api.openverse.org/v1/audio/${encodeURIComponent(id.slice(3))}/`, { headers: { 'user-agent': 'AnimaGen/1.0' } });
+          if (!r.ok) throw new CliError(`Openverse: no sound ${id.slice(3)} (HTTP ${r.status})`);
+          const x = await r.json() as Record<string, string>;
+          const s = { id: x.id, title: x.title, creator: x.creator, license: `CC ${String(x.license).toUpperCase()}`, url: x.url, foreignUrl: x.foreign_landing_url };
+          path = await lib.fetchOnline(lp.dir, s);
+          name = s.title;
+          source = { library: 'openverse', id: s.id, license: s.license, credit: `${s.title}${s.creator ? ` by ${s.creator}` : ''} (${s.license})`, url: s.foreignUrl ?? s.url };
+        } else {
+          const { SFX } = await import('../sound/sfx.js');
+          if (!SFX[id]) throw new CliError(`unknown sound "${id}" (animagen sounds list)`);
+          const { copyFileSync } = await import('node:fs');
+          const v = num(a, 'variant', 0)!;
+          path = `audio/sfx/${id}-v${v}.wav`;
+          mkdirSync(join(lp.dir, 'audio', 'sfx'), { recursive: true });
+          if (!existsSync(join(lp.dir, path))) copyFileSync(lib.sfxFile(id, v), join(lp.dir, path));
+          name = SFX[id].name;
+          source = { library: 'animagen', id: `sfx/${id}`, license: 'Made by AnimaGen (yours to use)' };
+        }
+        const lane = str(a, 'lane') ?? (id.startsWith('ov:') && a.music ? 'music' : 'sfx');
+        const existing = lp.project.audio?.tracks ?? [];
+        let n = existing.length + 1; while (existing.some((c) => c.id === `${lane}${n}`)) n++;
+        const clip = { id: `${lane}${n}`, lane, name, path, startFrame, gainDb: num(a, 'gain', lane === 'music' ? -16 : -14), ...(lane === 'music' ? { duck: true, fadeIn: 1 } : {}), source };
+        const op = lp.project.audio ? { op: 'add' as const, path: '/audio/tracks/-', value: clip } : { op: 'add' as const, path: '/audio', value: { tracks: [clip] } };
+        const res = patchProject(lp, [op], { who, expectRev: num(a, 'expect-rev') });
+        return ok(verb, res.loaded, { clip });
+      }
+      throw new CliError('sounds list | render <id> | search "<words>" | add <id|ov:ID> --at <when>');
     }
     case 'reverse': {
       const { reverseCommand } = await import('../reverse/cli.js');
@@ -384,6 +449,21 @@ async function main(argv: string[]): Promise<Out> {
       if (!aspect) throw new CliError('reflow --aspect 16x9|9x16|1x1 [--out dir]');
       const r = await reflow(l.dir, aspect, str(a, 'out') ? resolve(str(a, 'out')!) : undefined);
       return ok(verb, l, r as unknown as Out);
+    }
+    case 'sound': {
+      // sound design: music composed to the cut, effects spotted on the moments that matter.
+      if (sub !== 'design' && sub !== 'clear') throw new CliError('sound design [--mood calm|curious|...] [--no-music] [--no-sfx] [--seed n] | sound clear');
+      const { designSound, withDesign } = await import('../sound/design.js');
+      if (sub === 'clear') {
+        const tracks = (l.project.audio?.tracks ?? []).filter((c) => c.source?.library !== 'animagen');
+        const res = patchProject(l, [{ op: 'add', path: '/audio', value: { ...(l.project.audio ?? {}), tracks } }], { who, expectRev: num(a, 'expect-rev') });
+        return ok(verb, res.loaded, { action: 'clear', kept: tracks.length });
+      }
+      const music = a['no-music'] ? false : (str(a, 'mood') ?? true);
+      const d = designSound(l.project, l.dir, { music, sfx: !a['no-sfx'], seed: num(a, 'seed') });
+      const audio = withDesign(l.project, d, { music: music !== false, sfx: !a['no-sfx'] });
+      const res = patchProject(l, [{ op: 'add', path: '/audio', value: audio }], { who, expectRev: num(a, 'expect-rev') });
+      return ok(verb, res.loaded, { action: 'design', mood: d.mood, bpm: d.bpm, clips: d.clips.length, sfx: d.sfx, levels: d.levels });
     }
     case 'subtitles': {
       const { captionCues, toSrt, toVtt } = await import('../render/subtitles.js');

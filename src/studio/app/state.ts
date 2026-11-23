@@ -22,6 +22,8 @@ export const S = {
   sel: null as { sceneId: string; layerId: string } | null,
   /** Motion highlighted in the inspector/timeline. */
   selMotion: null as string | null,
+  /** Sound clip selected on the timeline (audio track id). */
+  selClip: null as string | null,
   panel: 'animate' as PanelId,
   quality: 'auto' as 'auto' | 'full' | 'half',
   loop: false,

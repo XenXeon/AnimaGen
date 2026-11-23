@@ -100,6 +100,12 @@ export function generateRoutes(d: GenDeps) {
         d.progress(j, 'Adding captions…', 0.9);
         l = captions(l, { maxWords: 4, position: 'bottom' }, { who: GENERATOR }).loaded;
       }
+      // 6. Music composed to the cut and effects on the moments that matter (child process: CPU work).
+      if (o.music !== false || o.sfx !== false) {
+        d.progress(j, o.music !== false ? 'Composing the music and placing sound effects…' : 'Placing sound effects…', 0.94);
+        const r = await d.runCli(dir, ['sound', 'design', ...(typeof o.music === 'string' ? ['--mood', o.music] : []), ...(o.music === false ? ['--no-music'] : []), ...(o.sfx === false ? ['--no-sfx'] : [])]);
+        if (!r.ok) d.progress(j, `Sound design skipped: ${String((r.error as { message?: string })?.message ?? 'failed')}`, 0.97);
+      }
       const counts = { library: 0, ai: 0, online: 0, generated: 0 };
       for (const r of resolved.values()) counts[r.source]++;
       writeGen(load(dir), { status: 'built' }, GENERATOR, 'built');
@@ -139,7 +145,7 @@ export function generateRoutes(d: GenDeps) {
         const brain = (['claude', 'local', 'noai'].includes(String(b.brain)) ? b.brain : 'claude') as BrainId;
         const options = {
           idea, brain, ...(() => { const L = parseLength((b.length as string | undefined) ?? (b.seconds as number | undefined)); return { seconds: L.seconds, length: L.note }; })(), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
-          palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, voiceName: String(b.voiceName ?? 'af_heart'),
+          palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, music: b.music === false ? false : typeof b.music === 'string' && b.music !== 'auto' ? b.music : true, sfx: b.sfx !== false, voiceName: String(b.voiceName ?? 'af_heart'),
         };
         const title = idea.replace(/^(make|create|generate)\s+(a\s+)?(video|explainer)\s+(about|on|that explains|explaining)\s+/i, '').slice(0, 60);
         const id = d.uniqueId(d.slug(title));

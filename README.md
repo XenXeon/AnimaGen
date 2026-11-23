@@ -7,7 +7,7 @@ Double-click **`AnimaGen Studio.cmd`**, or run `node bin/animagen.mjs studio --o
 
 ## Make a video from an idea
 1. On the home page, type what the video should explain, e.g. *How vaccines work*.
-2. Say how long it should be, in your own words: *3 min*, *1:30*, *as short as possible*, *as long as it needs*. There is no limit. Then pick a shape (landscape, vertical or square), a look, and whether you want narration and captions.
+2. Pick a music mood (or *auto*) and whether you want sound effects. Say how long it should be, in your own words: *3 min*, *1:30*, *as short as possible*, *as long as it needs*. There is no limit. Then pick a shape (landscape, vertical or square), a look, and whether you want narration and captions.
 3. Choose who writes it:
    - **Claude**: best quality. It uses your installed Claude Code subscription in the background, so no API key is needed. Takes about 1–2 minutes.
    - **Built-in AI**: a small open model that runs fully offline on your computer. Click *Download (2.5 GB)* once. A plan takes about 2–3 minutes.
@@ -45,10 +45,16 @@ Illustrations come from four sources:
   - Sound (voice, your own recording, music, captions)
   - Claude (notes and checkpoints)
 - **Ask AI (under the preview):** type a change, e.g. *turn this into a bar chart* or *add more going on here*. Choose what it applies to (selected element, this scene, whole video) and which model does it (Claude Sonnet, Opus, Haiku, or the offline built-in AI). It applies in seconds; Undo reverts it.
-- **Sound:**
-  - The voice and music show as waveforms under the scene strip, with the spoken words and the music's beats.
-  - The **Sound** button under the preview mutes or unmutes the preview (M). It reads **No sound** when a video has none.
-  - In Sound, *Find the beat* reads a music track's tempo and bars. *Cut on the beat* then moves scene cuts onto them, never in the middle of a spoken word.
+- **Sound (multi-track):**
+  - The timeline has sound lanes under the scene strip: **Voice**, **Music**, **Sound effects**, plus any lane you add. Each has its own mute (M) and solo (S).
+  - Clips show their waveform. Drag a clip to move it (it snaps to cuts, words, beats and the playhead), and drag its edges to trim. Click a clip for its volume, fades, looping, *dip under the voice*, lane and credit. Delete removes it.
+  - The **Sound** button under the preview mutes the preview (M).
+  - **Sound panel:**
+    - **Music and effects, automatically:** composes music for the video in a mood and places effects on the moments that matter.
+    - **Sound effects library:** about 35 effects made in code: whooshes, pops, hits, risers, chimes, sparkles, foley.
+    - **Your own files:** add sounds to any lane.
+    - **Find sounds online:** free CC0/CC BY sounds from Openverse, with the credit saved.
+  - Your own music: *Find the beat*, then *Cut on the beat*.
 - **Style → Brand colours from a website:** reads a company's colours, fonts and logo, then recolours the video.
 - **Undo / redo:** Ctrl+Z / Ctrl+Shift+Z. Everything saves automatically.
 
@@ -67,7 +73,14 @@ On the home page, **Recreate a video** takes a motion-graphics clip you made or 
 - every flat shape, traced once, and how it moves (keyframes with fitted easing)
 - the beat of its sound
 
-It rebuilds the clip as an editable project, so you can restyle, recolour, retime or swap the shapes. `REVERSE.md` in the project lists what was measured and what was approximated. Text comes back as placeholder blocks to retype. `animagen reverse diff` compares the rebuild with the reference shot by shot.
+Each element is rebuilt as what it is:
+- **Text:** the real words, read with Windows' built-in OCR (offline), placed and sized to match. Captions that build word by word come back as word-by-word reveals.
+- **Detailed artwork:** cut from the sharpest frame with soft edges, so it looks like the original.
+- **Plain shapes:** vector shapes.
+- **Backdrop:** a clean plate.
+- **Motion:** still things arrive when they did; moving things keep their measured path, as keyframes with fitted easing.
+
+You can then restyle, recolour, retime or replace anything. `REVERSE.md` lists what was rebuilt and what was approximated. `animagen reverse diff` scores the rebuild against the reference, shot by shot. Test clips scored 92–94%.
 
 ## With Claude Code
 Claude edits the same project files through the CLI (`node bin/animagen.mjs --help`):

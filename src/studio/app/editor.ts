@@ -11,7 +11,7 @@ import { renderTimeline } from './timeline.js';
 import { renderInspector } from './inspector.js';
 import { renderPanel } from './panels.js';
 import { askBar } from './askbar.js';
-import { refreshAudio, preloadAudio, playAudio, stopAudio, keepInSync, isMuted, setMuted, describeSound } from './audio.js';
+import { refreshAudio, preloadAudio, playAudio, stopAudio, audioClock, isMuted, setMuted, describeSound } from './audio.js';
 import { exportDialog } from './export.js';
 import { duplicateLayer, deleteLayer } from './actions.js';
 
@@ -312,7 +312,7 @@ function qualitySelect() {
 // ---- playback --------------------------------------------------------------------
 let playStart = 0, playFrom = 0;
 function syncAudio(play: boolean) {
-  if (play) playAudio(S.time / S.prep.fps); else stopAudio();
+  if (play) void playAudio(S.time / S.prep.fps); else stopAudio();
 }
 document.addEventListener('ag-audio', () => { if (transport) { updateTransport(); redraw('timeline'); } });
 export function setPlaying(p: boolean) {
@@ -334,6 +334,9 @@ function tick(now: number) {
   if (!S.playing) return;
   // Fractional time at the display refresh: real in-betweens, like a 60 fps export.
   let t = playFrom + ((now - playStart) / 1000) * S.prep.fps;
+  // With sound playing, the picture follows the audio clock: they can't drift apart.
+  const ac = audioClock();
+  if (ac !== null) t = ac * S.prep.fps;
   if (t >= S.prep.total - 1) {
     if (S.loop) { playFrom = 0; playStart = now; t = 0; syncAudio(true); }
     else { S.time = S.prep.total - 1; setPlaying(false); return; }
@@ -343,7 +346,6 @@ function tick(now: number) {
   updatePlayhead();
   if (sceneAtTime(Math.floor(t)).scene.id !== shownScene) followScene();
   if (Math.floor(t) % 6 === 0) updateTransportTime();
-  if (Math.floor(t) % 15 === 0) keepInSync(t / S.prep.fps);
   requestAnimationFrame(tick);
 }
 function updateTransportTime() { const b = transport.querySelector('.tc b'); if (b) b.textContent = fmtTime(S.time / S.prep.fps); }
@@ -386,6 +388,7 @@ function hitTest(x: number, y: number) {
 export function select(sceneId: string | null, layerId?: string) {
   S.sel = sceneId && layerId ? { sceneId, layerId } : null;
   S.selMotion = null;
+  if (S.sel) S.selClip = null;
   redraw('canvas', 'inspector', 'timeline', 'panel');
 }
 
@@ -507,6 +510,13 @@ function onKey(e: KeyboardEvent) {
   if (e.code === 'Escape') { if (S.noteMode) setNoteMode(false); else select(null); return; }
   if (e.code === 'KeyN') { setNoteMode(!S.noteMode); return; }
   if (e.code === 'KeyM' && !mod) { setMuted(!isMuted()); return; }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && S.selClip) {
+    e.preventDefault();
+    const tracks = S.project.audio?.tracks ?? [];
+    const i = tracks.findIndex((c) => c.id === S.selClip);
+    if (i >= 0) edit([{ op: 'remove', path: `/audio/tracks/${S.selClip}` }], { local: () => { tracks.splice(i, 1); S.selClip = null; }, parts: ['timeline', 'inspector'] });
+    return;
+  }
   if ((e.code === 'Delete' || e.code === 'Backspace') && S.sel) { e.preventDefault(); deleteLayer(); return; }
   if (e.code === 'Home') { seek(0); return; }
   if (e.code === 'End') { seek(S.prep.total - 1); return; }

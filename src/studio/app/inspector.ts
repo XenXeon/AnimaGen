@@ -8,6 +8,7 @@ import { h, icon, fmtTime } from './ui.js';
 import { removeMotion, deleteLayer, duplicateLayer, reorderLayer, addScene, deleteScene, setSceneProp } from './actions.js';
 import { seek } from './editor.js';
 import { openAnimate } from './panels.js';
+import { clipInspector } from './clipinspector.js';
 
 let fontList: string[] = [];
 void fetch('/fonts/list').then((r) => r.json()).then((l: { family: string }[]) => { fontList = l.map((x) => x.family); }).catch(() => {});
@@ -106,6 +107,8 @@ export function renderInspector(el: HTMLElement) {
   if (el.contains(document.activeElement) && document.activeElement !== el && (document.activeElement as HTMLElement).tagName !== 'BUTTON') return; // don't yank inputs from under the cursor
   el.innerHTML = '';
   if (!S.prep) return;
+  const clip = S.selClip ? (S.project.audio?.tracks ?? []).find((c) => c.id === S.selClip) : undefined;
+  if (clip) { clipInspector(el, clip); return; }
   const sl = selectedLayer();
   if (sl && S.sel) layerInspector(el, sl.layer, sl.path, sceneById(S.sel.sceneId)!);
   else sceneInspector(el, currentScene().scene);

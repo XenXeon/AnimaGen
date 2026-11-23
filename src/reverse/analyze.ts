@@ -35,7 +35,7 @@ function hist(fr: Uint8Array): Float32Array {
 }
 const l1 = (a: Float32Array, b: Float32Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / 2; };
 const meanLuma = (fr: Uint8Array) => { let s = 0, n = 0; for (let p = 0; p < fr.length; p += 9) { s += 0.2126 * fr[p] + 0.7152 * fr[p + 1] + 0.0722 * fr[p + 2]; n++; } return s / n; };
-function pixDiff(a: Uint8Array, b: Uint8Array) { let s = 0, n = 0; for (let p = 0; p < a.length; p += 21) { s += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]); n += 3; } return s / n / 255; }
+export function pixDiff(a: Uint8Array, b: Uint8Array) { let s = 0, n = 0; for (let p = 0; p < a.length; p += 21) { s += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]); n += 3; } return s / n / 255; }
 
 /** True when the later frame keeps the earlier frame's backdrop and most of its foreground. */
 function keeps(F: Frames, a: Uint8Array, b: Uint8Array): boolean {
@@ -136,7 +136,7 @@ function sampleFrames(s: Shot, k: number): number[] {
 }
 /** Backdrop: start from the border colour, fit a smooth surface to the pixels near it,
  *  drop the ones that don't fit (objects), fit again. */
-function shotBackground(F: Frames, s: Shot): Bg {
+export function shotBackground(F: Frames, s: Shot): Bg {
   const lut = labLut();
   const samples: { u: number; v: number; l: Lab }[] = [];
   const border: Lab[] = [];
@@ -149,8 +149,10 @@ function shotBackground(F: Frames, s: Shot): Bg {
       if (x < 3 || y < 3 || x >= F.w - 3 || y >= F.h - 3) border.push(l);
     }
   }
-  const med = (k: number) => border.map((l) => l[k]).sort((a, b) => a - b)[Math.floor(border.length / 2)] ?? 0;
-  const ref: Lab = [med(0), med(1), med(2)];
+  // The backdrop's own colour: the most common colour on the border (big soft glows in a corner
+  // shift a median, not the mode).
+  const km = kmeans(new Float32Array(border.flat()), 3);
+  const ref: Lab = km.centers[0] ?? [50, 0, 0];
   let use = samples.filter((p) => dE(p.l, ref) < 28);
   let coef: number[][] = [[ref[0], 0, 0, 0, 0, 0], [ref[1], 0, 0, 0, 0, 0], [ref[2], 0, 0, 0, 0, 0]];
   for (let it = 0; it < 3 && use.length > 12; it++) {
@@ -204,7 +206,7 @@ function components(F: Frames, fr: Uint8Array, pal: Lab[], bg: Bg, minArea: numb
   return out;
 }
 
-const iou = (a: Box, b: Box) => {
+export const iou = (a: Box, b: Box) => {
   const ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
   const I = ix * iy, U = (a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - I;
   return U > 0 ? I / U : 0;
@@ -333,7 +335,7 @@ function fitShape(t: Track) {
 }
 
 /** Moore-neighbour tracing of the mask's outer boundary (pixel centres, mask coordinates). */
-function trace(m: Mask): [number, number][] {
+export function trace(m: Mask): [number, number][] {
   const at = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.bits[y * m.w + x] === 1;
   let sx = -1, sy = -1;
   outer: for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (at(x, y)) { sx = x; sy = y; break outer; }
@@ -362,7 +364,7 @@ function trace(m: Mask): [number, number][] {
 }
 
 /** Ramer-Douglas-Peucker on a closed polygon. */
-function simplify(pts: [number, number][], eps: number): [number, number][] {
+export function simplify(pts: [number, number][], eps: number): [number, number][] {
   if (pts.length < 4) return pts;
   const rdp = (a: number, b: number, keep: Uint8Array) => {
     let md = 0, mi = -1;

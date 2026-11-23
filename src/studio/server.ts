@@ -64,6 +64,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
   const clients = new Map<string, Set<ServerResponse>>(); // project id -> SSE clients
   const homeClients = new Set<ServerResponse>();
   const watchers = new Map<string, FSWatcher>();
+  /** Sound URLs returned by recent online searches: the only ones the preview proxy will fetch. */
+  const onlineSeen = new Map<string, string>();
   const lintCache = new Map<string, { rev: number; findings: unknown }>();
   const thumbCache = new Map<string, Buffer>();
   const jobs = new Map<string, Job>();
@@ -339,6 +341,32 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         });
         return { ok: true, job: j };
       }
+      case 'sound-design': {
+        // Music composed to the cut and effects on the moments that matter (child process: a few seconds).
+        const args = ['sound', 'design', ...(b.mood && b.mood !== 'auto' ? ['--mood', String(b.mood)] : []), ...(b.music === false ? ['--no-music'] : []), ...(b.sfx === false ? ['--no-sfx'] : [])];
+        const j = newJob(id, 'sound-design', b.music === false ? 'Placing sound effects…' : 'Composing music and placing sound effects…');
+        void runCli(dir, args).then((r) => {
+          if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed'));
+          const fx = (r.sfx as unknown[] | undefined)?.length ?? 0;
+          finish(j, 'done', `${r.mood ? `Music: ${r.mood}${r.bpm ? `, ${r.bpm} BPM` : ''}. ` : ''}${fx} sound effect${fx === 1 ? '' : 's'} placed.`, r);
+        });
+        return { ok: true, job: j };
+      }
+      case 'sound-clear': {
+        const j = newJob(id, 'sound-clear', 'Removing generated music and effects…');
+        void runCli(dir, ['sound', 'clear']).then((r) => finish(j, r.ok ? 'done' : 'error', r.ok ? 'Generated music and effects removed (your own sounds stay).' : 'failed', r));
+        return { ok: true, job: j };
+      }
+      case 'sound-add': {
+        const sid = String(b.id ?? '');
+        if (!/^(ov:[\w-]+|[a-z0-9-]+)$/.test(sid)) throw new HttpError(400, 'unknown sound');
+        const j = newJob(id, 'sound-add', sid.startsWith('ov:') ? 'Fetching the sound…' : 'Adding the sound…');
+        void runCli(dir, ['sounds', 'add', sid, '--at', String(Math.max(0, Math.round(Number(b.at ?? 0)))), ...(b.lane ? ['--lane', String(b.lane)] : []), ...(b.variant ? ['--variant', String(b.variant)] : []), ...(b.music ? ['--music'] : [])]).then((r) => {
+          if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed'));
+          finish(j, 'done', `Added ${(r.clip as { name?: string })?.name ?? 'the sound'}.`, r);
+        });
+        return { ok: true, job: j };
+      }
       case 'beats':
       case 'snap': {
         // Music: find the beat (child process: decoding and analysis take a few seconds), or cut on it.
@@ -462,6 +490,34 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=3600' });
           return res.end(readFileSync(face.file));
         }
+        if (path === '/api/sounds') {
+          const lib = await import('../sound/library.js');
+          return send(res, 200, { sfx: lib.sfxCatalog(), moods: lib.moodCatalog() });
+        }
+        if (path === '/api/sounds/preview') {
+          // A built-in effect's bytes (plain octet-stream, see /sound).
+          const lib = await import('../sound/library.js');
+          const f = lib.sfxFile(String(url.searchParams.get('id') ?? ''), Number(url.searchParams.get('v') ?? 0));
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=86400' });
+          return res.end(readFileSync(f));
+        }
+        if (path === '/api/sounds/search') {
+          const lib = await import('../sound/library.js');
+          const kind = url.searchParams.get('kind');
+          const results = await lib.searchOnline(String(url.searchParams.get('q') ?? ''), { kind: kind === 'music' || kind === 'sound_effect' ? kind : undefined });
+          for (const r of results) onlineSeen.set(r.id, r.url);
+          return send(res, 200, results);
+        }
+        if (path === '/api/sounds/online-preview') {
+          // Proxy for previews of search results only (never an arbitrary URL), as plain bytes.
+          const src = onlineSeen.get(String(url.searchParams.get('id') ?? ''));
+          if (!src) return send(res, 404, { error: 'search first' });
+          const r = await fetch(src, { headers: { 'user-agent': 'AnimaGen/1.0' }, signal: AbortSignal.timeout(30000) });
+          if (!r.ok) return send(res, 502, { error: `HTTP ${r.status}` });
+          const buf = Buffer.from(await r.arrayBuffer());
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length });
+          return res.end(buf);
+        }
         const gg = await gen.get(path, url);
         if (gg !== undefined) return send(res, 200, gg);
         const m = /^\/api\/p\/([^/]+)\/(.*)$/.exec(path);
@@ -471,6 +527,16 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           const dir = dirOf(id);
           if (rest === 'project') { ensureWatch(id); return send(res, 200, { project: load(dir).project, human, id, jobs: [...jobs.values()].filter((j) => j.project === id && (j.status === 'running' || Date.now() - j.startedAt < 60_000)) }); }
           if (rest === 'lint') return send(res, 200, await runLint(id));
+          if (rest === 'sound') {
+            // Sound bytes for the editor's Web Audio mixer. Deliberately not an audio URL or type:
+            // download managers (IDM and the like) grab any .wav/.mp3 a page loads and pop up a download.
+            const enc = url.searchParams.get('f');
+            const rel = normalize(enc ? Buffer.from(enc.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') : String(url.searchParams.get('path') ?? '')).replace(/^[/\\]+/, '');
+            const file = join(dir, rel);
+            if (!rel || rel.includes('..') || !file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: 'not found' });
+            res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': statSync(file).size, 'cache-control': url.searchParams.get('v') ? 'private, max-age=31536000, immutable' : 'no-store' });
+            return res.end(readFileSync(file));
+          }
           if (rest === 'audio') {
             // What the editor needs to show and play the sound: does each file exist, and a version key.
             return send(res, 200, (load(dir).project.audio?.tracks ?? []).map((t) => {

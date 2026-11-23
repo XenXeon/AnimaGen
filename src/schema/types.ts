@@ -15,6 +15,22 @@ export type EaseSpec =
 
 export interface SpringSpec { ratio: number; stiffness: number }
 
+/** One sound on the timeline: a file placed at a frame, trimmed, faded, on a lane. */
+export interface AudioClip {
+  id: Id; path: string; gainDb?: number; startFrame?: number;
+  /** Row: "voice", "music", "sfx" or a custom lane id. Default: voice for "vo", music otherwise. */
+  lane?: string; name?: string;
+  /** Seconds into the file where playback starts. */
+  trimStart?: number;
+  /** Frames it plays for (default: to the end of the file, or forever when looping is off). */
+  durationFrames?: number;
+  fadeIn?: number; fadeOut?: number; loop?: boolean;
+  /** Dips under the voice while words are spoken. */
+  duck?: boolean; muted?: boolean;
+  source?: { library?: string; id?: string; license?: string; credit?: string; url?: string };
+}
+export interface AudioLane { id: string; name?: string; muted?: boolean; solo?: boolean; gainDb?: number }
+
 export interface Keyframe {
   /** Frame relative to the scene start. */
   f: number;
@@ -191,7 +207,7 @@ export interface Project {
     /** A music track's beat map in global frames (from `audio beats`): cut on these. */
     beats?: { track?: Id; bpm: number; frames: number[]; downbeats: number[]; hits?: number[] };
   };
-  audio?: { tracks: { id: Id; path: string; gainDb?: number; startFrame?: number }[]; target?: { lufs: number; truePeakDb: number } };
+  audio?: { tracks: AudioClip[]; lanes?: AudioLane[]; duckDb?: number; target?: { lufs: number; truePeakDb: number } };
   tokens?: Record<string, unknown> & { $extends?: string };
   /** Style kit for the whole video (scenes may override). */
   style?: StyleRef;

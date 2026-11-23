@@ -24,9 +24,20 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - `check.ts`: the exported file is measured for loudness, true peak, drop-outs, freezes, black and flashing (`animagen check <mp4> --platform`).
   - Final renders are levelled to -14 LUFS (two-pass loudnorm) and get an `.srt` (`subtitles.ts`).
   - `--alpha prores|webm|png` gives a transparent overlay.
-- Music (`beats.ts`, `src/project/music.ts`): `audio beats` stores `cues.beats`; `audio snap` moves cuts onto bars and beats, never inside a word.
+- Sound (`src/sound`, `src/core/audiomix.ts`, `src/render/mixgraph.ts`):
+  - Clips sit on lanes (voice, music, sfx, custom) with trim, length, fades, loop, mute/solo and `duck`.
+  - Ducking uses an exact envelope from `cues.words` (−11 dB), the same in export and the editor's Web Audio mixer.
+  - `sfx.ts` holds about 35 effects synthesised in layers; `music.ts` is a composer with 10 moods.
+  - `design.ts` spots effects with restraint and sets levels against the voice. `sound design` runs automatically on generate (plan `music.mood`).
+  - `sounds search|add` reaches Openverse (CC0/BY).
+  - The editor loads sound as opaque bytes (`/sound?f=`): download managers grab `.wav` URLs.
+- Music timing (`beats.ts`, `src/project/music.ts`): `audio beats` stores `cues.beats`; `audio snap` moves cuts onto bars and beats, never inside a word.
 - One video, every shape: `reflow --aspect` (`src/gen/reflow.ts`) rebuilds a generated video from its plan and voice.
-- Phase 6, reference to project: `src/reverse` (shots, palette, background surface fit, tracked shapes, keyframes with fitted eases, REVERSE.md, diff). Skill: `.claude/skills/animagen-reverse`. Only for videos the user has rights to.
+- Phase 6, reference to project: `src/reverse`. Only for videos the user has rights to.
+  - `read.ts` reads each shot. Text comes from Windows OCR (`scripts/ocr.ps1`).
+  - A settled plate splits static pieces from moving ones. Each piece becomes a vector shape or a cut-out of the artwork.
+  - The backdrop plate comes from the settled frame.
+  - `rebuild.ts` builds the project; `diff.ts` scores it against the reference. Skill: `.claude/skills/animagen-reverse`.
 - Brand kit from a website: `src/gen/brand.ts` (`animagen brand <site> --apply`).
 - raea comparison and what was borrowed (ideas only, FSL licence): `reports/raea-comparison.md`.
   - The built-in model lives in `models/` (gitignored). Wikipedia and icon fetches are cached in `~/.animagen`.
