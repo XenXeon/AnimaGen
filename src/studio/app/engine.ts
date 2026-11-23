@@ -76,8 +76,12 @@ export async function loadImages(project: Project, id: string) {
 }
 export const imageSize = (aid: string): [number, number] | undefined => { const i = images.get(aid); return i ? [i.width, i.height] : undefined; };
 
+// One canvas maker for the whole page: the engine pools its scratch canvases per maker,
+// so a fresh closure per frame meant two new full-size canvases on every transition frame
+// (hundreds of MB a second while playing, freed only when the GC got round to it).
+const makeCanvas = ((w: number, h: number) => cpuCanvas(w, h)) as unknown as DrawOpts['makeCanvas'];
 export function drawOpts(prep: Prepared, scale: number): DrawOpts {
-  return { scale, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas: (w, h) => cpuCanvas(w, h) as never };
+  return { scale, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas };
 }
 
 /** Draws time t (fractional ok) into a canvas, with the style kit unless disabled. */

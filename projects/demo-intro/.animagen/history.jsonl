@@ -9,3 +9,39 @@
 {"rev":4,"at":"2026-11-22T07:39:56.969Z","who":"claude","kind":"begin"}
 {"rev":5,"at":"2026-11-22T07:39:57.762Z","who":"claude","kind":"patch","summary":["~ /scenes/s03/motions/m_c1_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c1_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c1_in/params/stretch","~ /scenes/s03/motions/m_c2_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c2_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c2_in/params/stretch","~ /scenes/s03/motions/m_c3_in/preset: \"enter.slide\" -> \"enter.snap\"","~ /scenes/s03/motions/m_c3_in/params/distance: 90 -> 220","+ /scenes/s03/motions/m_c3_in/params/stretch"],"hash":"aaa5f7417ca396de"}
 {"rev":5,"at":"2026-11-22T07:40:39.278Z","who":"claude","kind":"end"}
+{"rev":6,"at":"2026-11-22T15:21:58.831Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/layers/word/props/y: 30 -> -338","+ /scenes/s04/layers/word/props/x"],"hash":"89fa6b3fc122a669"}
+{"rev":7,"at":"2026-11-22T15:22:25.753Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/layers/word/props/y: -338 -> 42","~ /scenes/s04/layers/word/props/x: 14 -> 9"],"hash":"99f6c85da824d69c"}
+{"rev":8,"at":"2026-11-22T15:23:36.269Z","who":"human:USER","kind":"stage","summary":["~ /pipeline/stages/brief/status: \"not_started\" -> \"changes_requested\"","+ /scenes/s01/comments"],"note":"brief -> changes_requested: Starting from a point of light, every storyboard should be morhing it into a star by the end","hash":"acde039d6d146416"}
+{"rev":9,"at":"2026-11-22T17:35:20.814Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s02/motions/m_rule_in/at/offset: -4 -> 11"],"hash":"a5a38c1fbc5cb84b"}
+{"rev":10,"at":"2026-11-22T17:35:27.713Z","who":"human:USER","kind":"undo","summary":["~ /scenes/s02/motions/m_rule_in/at/offset: 11 -> -4"],"note":"undo rev 9","hash":"e69b84f7664ca511"}
+{"rev":11,"at":"2026-11-22T17:35:29.184Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s02/motions/m_rule_in/at/offset: -4 -> 11"],"note":"redo rev 9","hash":"e02d9c7e749dbd45"}
+{"rev":12,"at":"2026-11-22T17:35:30.635Z","who":"human:USER","kind":"undo","summary":["~ /scenes/s02/motions/m_rule_in/at/offset: 11 -> -4"],"note":"undo rev 11","hash":"53d8c222f1acabbd"}
+{"rev":13,"at":"2026-11-22T17:36:30.977Z","who":"human:USER","kind":"patch","summary":["+ /style"],"hash":"f152a3c17b88b1fa"}
+{"rev":14,"at":"2026-11-22T17:36:41.329Z","who":"human:USER","kind":"patch","summary":["- /style"],"hash":"16d77874278e84cc"}
+{"rev":15,"at":"2026-11-22T17:50:14.994Z","who":"human:USER","kind":"patch","summary":["+ /style"],"hash":"f52a4da35c18a80c"}
+{"rev":16,"at":"2026-11-22T17:50:28.187Z","who":"human:USER","kind":"patch","summary":["~ /style/kit: \"blueprint\" -> \"ink\""],"hash":"37d45f48e06fe442"}
+{"rev":17,"at":"2026-11-22T17:50:31.366Z","who":"human:USER","kind":"patch","summary":["~ /style/kit: \"ink\" -> \"ascii\""],"hash":"cc99dbc56f0acdee"}
+{"rev":18,"at":"2026-11-22T17:50:33.617Z","who":"human:USER","kind":"patch","summary":["~ /style/kit: \"ascii\" -> \"riso\""],"hash":"7da5608248cf696e"}
+{"rev":19,"at":"2026-11-22T17:50:35.827Z","who":"human:USER","kind":"patch","summary":["~ /style/kit: \"riso\" -> \"pixel\""],"hash":"8af5146305406bc6"}
+{"rev":20,"at":"2026-11-22T17:50:38.152Z","who":"human:USER","kind":"patch","summary":["~ /style/kit: \"pixel\" -> \"flat\""],"hash":"727e01f2bfad6878"}
+{"rev":21,"at":"2026-11-22T17:50:43.051Z","who":"human:USER","kind":"patch","summary":["- /style"],"hash":"10784cb086d4aa4d"}
+{"rev":22,"at":"2026-11-22T17:52:44.275Z","who":"human:USER","kind":"patch","summary":["- /scenes/s04/transitionIn"],"hash":"f2b707a60e59f77c"}
+{"rev":23,"at":"2026-11-22T17:53:06.268Z","who":"human:USER","kind":"patch","summary":["+ /scenes/s04/transitionIn"],"hash":"b55217fa1b96406b"}
+{"rev":24,"at":"2026-11-22T17:53:09.877Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/transitionIn/preset: \"cut.dip\" -> \"cut.crossfade\""],"hash":"61f9bcf5ee87d439"}
+{"rev":25,"at":"2026-11-22T17:53:15.916Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/transitionIn/preset: \"cut.crossfade\" -> \"cut.flood\""],"hash":"0d1b431b4fd1df95"}
+{"rev":26,"at":"2026-11-22T17:54:46.881Z","who":"human:USER","kind":"patch","summary":["+ /scenes/s04/motions/m_mark_glowIn"],"hash":"690fb5435a61a4e9"}
+{"rev":27,"at":"2026-11-22T17:55:39.428Z","who":"human:USER","kind":"patch","summary":["+ /scenes/s04/motions/m_word_perLetter"],"hash":"1f70c83968f3c463"}
+{"rev":28,"at":"2026-11-22T17:55:47.420Z","who":"human:USER","kind":"patch","summary":[],"hash":"a370038bab625526"}
+{"rev":29,"at":"2026-11-22T17:55:49.364Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 149 -> 147"],"hash":"cc758987d3563bc8"}
+{"rev":30,"at":"2026-11-22T17:55:49.398Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 147 -> 146"],"hash":"0b264df7b1dd9bbc"}
+{"rev":31,"at":"2026-11-22T17:55:49.449Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 146 -> 144"],"hash":"f7717d166fc9480b"}
+{"rev":32,"at":"2026-11-22T17:55:49.476Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 144 -> 143"],"hash":"6ae221a7beccf18c"}
+{"rev":33,"at":"2026-11-22T17:55:49.499Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 143 -> 137"],"hash":"efdf7fb5497d8560"}
+{"rev":34,"at":"2026-11-22T17:55:49.520Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 137 -> 135"],"hash":"050f1db54d55fbee"}
+{"rev":35,"at":"2026-11-22T17:55:49.542Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 135 -> 134"],"hash":"e2fe7c8a7e9e212e"}
+{"rev":36,"at":"2026-11-22T17:55:49.564Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 134 -> 132"],"hash":"203b1c144153771e"}
+{"rev":37,"at":"2026-11-22T17:55:49.625Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 132 -> 131"],"hash":"7c0eb4ee902343b8"}
+{"rev":38,"at":"2026-11-22T17:55:49.661Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 131 -> 129"],"hash":"b2506633f92260f6"}
+{"rev":39,"at":"2026-11-22T17:55:49.682Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 129 -> 128"],"hash":"230921d523e96a4a"}
+{"rev":40,"at":"2026-11-22T17:55:49.753Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 128 -> 126"],"hash":"8cf2753fd30ba474"}
+{"rev":41,"at":"2026-11-22T17:55:54.650Z","who":"human:USER","kind":"patch","summary":["~ /scenes/s04/motions/m_word_perLetter/at: 126 -> 20"],"hash":"7fc1aa2e5b7354d1"}

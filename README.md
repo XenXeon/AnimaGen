@@ -1,93 +1,352 @@
 # AnimaGen
 
-Turn an idea into an animated, narrated explainer video on your own computer, then edit anything you like. Everything is vector graphics and code-driven motion, rendered locally on the CPU. There's no account and no API key.
+**Turn an idea into a narrated, animated explainer video on your own computer, then edit anything you like.**
 
-## Start
-Double-click **`AnimaGen Studio.cmd`**, or run `node bin/animagen.mjs studio --open`. Studio opens in your browser.
+AnimaGen is a local motion-graphics tool. You type what a video should explain, for example *"Why do we have seasons?"*. It writes a scene-by-scene plan, records the narration, draws animated diagrams and illustrations, adds captions, music and sound effects, and opens the result in an editor. Everything is vector graphics and code-driven animation, rendered on your CPU. There is no account and no API key, and no video-generation model. Nothing leaves your computer, except optional look-ups of icons, Wikipedia facts and free sounds.
 
-## Make a video from an idea
-1. On the home page, type what the video should explain, e.g. *How vaccines work*.
-2. Pick a music mood (or *auto*) and whether you want sound effects. Say how long it should be, in your own words: *3 min*, *1:30*, *as short as possible*, *as long as it needs*. There is no limit. Then pick a shape (landscape, vertical or square), a look, and whether you want narration and captions.
-3. Choose who writes it:
-   - **Claude**: best quality. It uses your installed Claude Code subscription in the background, so no API key is needed. Takes about 1–2 minutes.
-   - **Built-in AI**: a small open model that runs fully offline on your computer. Click *Download (2.5 GB)* once. A plan takes about 2–3 minutes.
-   - **No AI**: facts from Wikipedia with keyword-matched graphics. It's fast and factual, but reads like an encyclopedia.
-4. Press **Write the plan**. You get a scene-by-scene plan: narration, on-screen headline, layout, and what appears. Edit, add, delete or reorder anything.
-5. Press **Build video**. AnimaGen does the rest:
-   - records the narration (offline voice)
-   - fits every scene to the speech
-   - draws and animates each scene, with things appearing as they're mentioned
-   - adds captions
-6. The editor opens. Change anything, then **Export** (720p–4K, 30 or 60 fps).
+![Nine frames from a video AnimaGen generated from the idea "Why do we have seasons?"](docs/images/example-seasons.jpg)
+*Frames from a 73-second video generated from one sentence: orbit diagram, tilt angle, light rays, comparison cards and a chart.*
 
-Scenes that explain something are drawn as **animated diagrams**, not just icons:
-- orbits, tilt angles with axis and degree arc, light rays, waves, force arrows, labelled parts
-- bar, line and pie charts; function graphs; equations
-- code with line-by-line highlights; flowcharts; timelines; counters
-- a body map with labelled regions, gauges (pain or risk levels), and signal pathways where pulses grow stage by stage
+A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**, a browser-based editor. AI agents such as Claude Code edit the same file through a command-line tool. Both see each other's changes live.
 
-You can change any diagram on the plan page before building.
+---
 
-Illustrations come from four sources:
-- a built-in library of 55 procedurally drawn graphics (`animagen graphics sheet`)
-- drawings the AI makes for the video
-- open-source illustration sets fetched online (credited)
-- code-generated fallbacks
+## Contents
+- [What it can do](#what-it-can-do)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Make your first video](#make-your-first-video)
+- [Editing in Studio](#editing-in-studio)
+- [Exporting](#exporting)
+- [Recreating a video you own](#recreating-a-video-you-own)
+- [Using it from the command line](#using-it-from-the-command-line)
+- [Using it with Claude Code or another AI agent](#using-it-with-claude-code-or-another-ai-agent)
+- [What works well, and what doesn't yet](#what-works-well-and-what-doesnt-yet)
+- [Troubleshooting](#troubleshooting)
+- [Project layout](#project-layout)
+- [Developing AnimaGen](#developing-animagen)
+- [Credits and licences](#credits-and-licences)
 
-## Edit
-- **Canvas:** click to select, drag to move, corner handles to scale, arrow keys to nudge.
-- **Timeline:** drag animation bars to retime them, drag edges to change lengths.
-- **Inspector:** plain-language controls for text, colours, position, glow, and each animation's speed and feel.
-- **Library on the left:**
-  - Add (text, shapes, images)
-  - Animate (hover to preview, click to add)
-  - Style (pixel, riso, ASCII, blueprint, ink…)
-  - Sound (voice, your own recording, music, captions)
-  - Claude (notes and checkpoints)
-- **Ask AI (under the preview):** type a change, e.g. *turn this into a bar chart* or *add more going on here*. Choose what it applies to (selected element, this scene, whole video) and which model does it (Claude Sonnet, Opus, Haiku, or the offline built-in AI). It applies in seconds; Undo reverts it.
-- **Sound (multi-track):**
-  - The timeline has sound lanes under the scene strip: **Voice**, **Music**, **Sound effects**, plus any lane you add. Each has its own mute (M) and solo (S).
-  - Clips show their waveform. Drag a clip to move it (it snaps to cuts, words, beats and the playhead), and drag its edges to trim. Click a clip for its volume, fades, looping, *dip under the voice*, lane and credit. Delete removes it.
-  - The **Sound** button under the preview mutes the preview (M).
-  - **Sound panel:**
-    - **Music and effects, automatically:** composes music for the video in a mood and places effects on the moments that matter.
-    - **Sound effects library:** about 35 effects made in code: whooshes, pops, hits, risers, chimes, sparkles, foley.
-    - **Your own files:** add sounds to any lane.
-    - **Find sounds online:** free CC0/CC BY sounds from Openverse, with the credit saved.
-  - Your own music: *Find the beat*, then *Cut on the beat*.
-- **Style → Brand colours from a website:** reads a company's colours, fonts and logo, then recolours the video.
-- **Undo / redo:** Ctrl+Z / Ctrl+Shift+Z. Everything saves automatically.
+---
 
-## Export
-- **Made for:** pick the platform (YouTube, Shorts, TikTok, Reels, Podcast).
-  - Final exports are levelled to that platform's loudness.
-  - Afterwards the finished file is checked for distorting peaks, sound drop-outs, frozen or black stretches, and flashing that could trigger seizures.
-- **Caption file (.srt):** saved beside the video, timed to the voice.
-- **Transparent overlay:** ProRes 4444 MOV for Premiere, Resolve and CapCut, or WebM. The background is left out.
-- **Other shapes:** makes the same video in 16:9, 9:16 or 1:1. Videos made from an idea are laid out again for the new frame, with the same voice. Nothing is cropped.
+## What it can do
 
-## Recreate a video
-On the home page, **Recreate a video** takes a motion-graphics clip you made or have the rights to. AnimaGen measures it:
-- where the shots cut and how
-- its colours and background
-- every flat shape, traced once, and how it moves (keyframes with fitted easing)
-- the beat of its sound
+**Idea → video**
+- Write a plan from one sentence using one of three "brains":
+  - **Claude**: best writing. It uses your installed Claude Code subscription in the background (`claude -p`), with no API key.
+  - **Built-in AI**: a small open model (Qwen3 4B) running offline through llama.cpp. It's a one-click 2.5 GB download.
+  - **No AI**: facts from Wikipedia, summarised by an algorithm. It's fast, but reads like an encyclopedia.
+- Any length, in your own words: *"90 seconds"*, *"3 min"*, *"as short as possible"*, *"as long as it needs"*.
+- Any shape: landscape 16:9, vertical 9:16 or square 1:1, at any resolution up to 4K.
+- You review and edit the plan (narration, headline, layout, what appears) before anything is built.
 
-Each element is rebuilt as what it is:
-- **Text:** the real words, read with Windows' built-in OCR (offline), placed and sized to match. Captions that build word by word come back as word-by-word reveals.
-- **Detailed artwork:** cut from the sharpest frame with soft edges, so it looks like the original.
-- **Plain shapes:** vector shapes.
-- **Backdrop:** a clean plate.
-- **Motion:** still things arrive when they did; moving things keep their measured path, as keyframes with fitted easing.
+**Pictures that explain, not just decorate.** Diagrams are generated and animated from a small description:
+- **Science and health:** orbits, tilt angles with degree arcs, light rays, waves, force arrows, labelled parts, a body map, gauges and signal pathways.
+- **Data and maths:** bar, line and pie charts, function graphs, equations (TeX-style) and counting numbers.
+- **Code and process:** code with line highlights, flowcharts and timelines.
+- **Illustrations:** a library of 55 procedurally drawn graphics, drawings the AI makes as SVG, and open-source icon sets fetched online (credited).
 
-You can then restyle, recolour, retime or replace anything. `REVERSE.md` lists what was rebuilt and what was approximated. `animagen reverse diff` scores the rebuild against the reference, shot by shot. Test clips scored 92–94%.
+**Sound**
+- **Narration:** an offline text-to-speech voice (Kokoro), or your own recording, aligned word by word (faster-whisper).
+- **Pacing:** scenes are fitted to the voice, and things appear as they are mentioned.
+- **Captions:** word-synced captions on screen, plus an `.srt` file.
+- **Music:** composed on your computer for each video, in one of 10 moods. It sits under the voice and dips while words are spoken.
+- **Sound effects:** about 35, synthesised in layers (whooshes, pops, hits, risers, chimes, sparkles, foley), placed sparingly on the moments that matter.
+- **Your own sounds**, or free CC0 / CC BY sounds searched on Openverse, with the credit saved.
+- **Timeline:** lanes (voice, music, effects, your own) with mute, solo, trim, fades, looping and ducking.
 
-## With Claude Code
-Claude edits the same project files through the CLI (`node bin/animagen.mjs --help`):
-- Leave **notes** on the frame in Studio, then ask Claude in Claude Code to "address my notes in projects/<name>".
-- Claude can also generate whole videos: `animagen generate "<idea>"`. Or Claude writes the plan itself and runs `animagen generate --plan plan.json`.
+**Editor (AnimaGen Studio)**
+- Canvas, timeline and inspector, in plain language with no engine jargon.
+- 23 animation presets and 7 scene transitions, each with a live preview, and spring-based motion.
+- Style kits: pixel, riso, ASCII, blueprint, ink and flat.
+- Brand colours, fonts and logo read from a website.
+- **Ask AI:** type *"turn this into a bar chart"* and only the scenes involved are rebuilt, as one undoable change.
+- Notes pinned to a moment, as a to-do list for an AI agent.
+- Undo and redo; everything saves automatically.
 
-## Folders
-- `projects/`: your videos (each has `project.json` and `renders/` with the MP4s).
-- `models/`: the built-in AI model, if downloaded.
-- `reports/`: research and design notes.
+**Finishing**
+- Motion blur and 60 fps output.
+- Loudness levelled for YouTube, TikTok, Reels or podcasts.
+- An automatic check of the finished file: peaks, sound drop-outs, frozen or black stretches, and flashing that could trigger seizures.
+- Transparent overlays (ProRes 4444 or WebM).
+- The same video re-laid out in another shape (*reflow*).
+
+**Recreate a video you own.** It reads a motion-graphics clip and rebuilds it as an editable project: real text read with OCR, artwork cut-outs, vector shapes and measured motion.
+
+---
+
+## Requirements
+
+| | |
+|---|---|
+| **Operating system** | **Windows 10 or 11.** This is the only system it has been built and tested on. Most of the engine is cross-platform Node.js, but the setup script, OCR, one-click AI install and launchers are Windows-only. See [What works well](#what-works-well-and-what-doesnt-yet). |
+| **Node.js** | 22 or newer: `winget install OpenJS.NodeJS.LTS` |
+| **ffmpeg** | `winget install Gyan.FFmpeg` (or set the `FFMPEG` environment variable to its path) |
+| **Python 3.10–3.12** | Only for narration and word timing: `winget install Python.Python.3.12` |
+| **Claude Code** | Optional, for the Claude brain and Ask AI with Claude models. Install it and sign in once. |
+| **Hardware** | A recent 4-core CPU. 16 GB of RAM is recommended (it was developed and tested with 16 GB; 4K exports adapt to free memory). No GPU needed. It was developed on a Ryzen 7 3750H laptop. |
+| **Disk** | About 300 MB for the app, plus ~400 MB for the voice and 2.5 GB for the optional built-in AI. |
+
+---
+
+## Install
+
+```powershell
+git clone https://github.com/<you>/AnimaGen.git
+cd AnimaGen
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Voice
+```
+
+`setup.ps1` does the following:
+- checks Node and ffmpeg;
+- runs `npm install` and builds the app;
+- with `-Voice`, creates a Python environment in `audio\.venv`, installs the voice packages and downloads the Kokoro voice model (~340 MB) into `audio\models`.
+
+Add `-LipSync` to also fetch Rhubarb (mouth shapes for future character rigs). Without `-Voice` everything works except narration. Videos are then built without a voice, using reading-time pacing.
+
+The built-in AI model is installed from Studio: on the Generate panel, choose **Built-in AI → Download**.
+
+**Manual install** (any OS, no narration):
+```powershell
+npm install
+node build.mjs
+node bin/animagen.mjs studio --open
+```
+
+---
+
+## Make your first video
+
+1. Double-click **`AnimaGen Studio.cmd`**, or run `node bin/animagen.mjs studio --open`. Studio opens in your browser at `http://127.0.0.1:5180`. Keep the black window open while you work; closing it stops Studio.
+2. On the home page, type an idea, e.g. *How vaccines work*.
+3. Choose the length, the shape, a palette, the narration voice, captions, a music mood (or *auto*) and whether to add sound effects.
+4. Choose a brain (Claude, Built-in AI or No AI), then press **Write the plan**. This takes 1–3 minutes.
+5. Edit the plan if you like: reorder scenes, rewrite narration, change a diagram. Press **Build video**. Building records the voice, fits the scenes to it, draws and animates everything, and adds captions, music and effects. A 1-minute video takes about 2 minutes to build.
+6. The editor opens. Press **Space** to play.
+
+There are also two ready-made examples on the home page: `demo-intro` (a kinetic-type intro) and `voice-demo` (a short narrated piece).
+
+---
+
+## Editing in Studio
+
+- **Canvas:** click to select, drag to move, corner handles to scale, arrow keys to nudge. Press **N** and drag a box to leave a note.
+- **Timeline:**
+  - **Scenes:** drag scene edges to change lengths.
+  - **Animations:** drag animation bars to retime them.
+  - **Sound lanes:** they sit underneath. Drag a clip to move it; it snaps to cuts, spoken words, beats and the playhead. Drag its edges to trim. Click it for volume, fades, looping and *dip under the voice*.
+- **Inspector (right):** plain-language controls for the selected element, animation or sound clip.
+- **Library (left):**
+  - **Scenes**
+  - **Add:** text, shapes, images
+  - **Animate:** hover to preview an animation on the element, click to add it
+  - **Style:** kits, palettes, brand from a website
+  - **Sound:** narration, your recording, automatic music and effects, the effects library, online search, cut-to-the-beat
+  - **Claude:** notes and checkpoints
+- **Ask AI (under the preview):** describe a change, choose what it applies to (the selection, this scene or the whole video) and the model. The change arrives as one undoable step.
+- **Keys:**
+  - **Space:** play
+  - **Ctrl+Z / Ctrl+Shift+Z:** undo / redo
+  - **Delete:** remove the selection
+  - **M:** mute the preview (export keeps the sound)
+- **Preview quality:** *Auto* lowers the preview resolution while playing so motion stays smooth. Exports are always full quality.
+
+---
+
+## Exporting
+
+Open **Export** in the editor:
+
+| Option | Choices |
+|---|---|
+| Quality | **Quick preview** (fast, no motion blur) or **Final** (motion blur, loudness levelling, file check) |
+| Resolution | 720p, 1080p, 1440p, 4K |
+| Frame rate | 30 or 60 fps |
+| Kind | MP4 video, transparent MOV (ProRes 4444) or transparent WebM |
+| Made for | YouTube, Shorts, TikTok, Reels, Podcast (sets the loudness target and the checks) |
+
+- **Output:** files go to `projects/<name>/renders/`, with an `.srt` caption file beside them.
+- **Background:** the export runs in its own process, so you can keep editing. **Stop** cancels it.
+- **Speed:** a 1080p quick preview renders at roughly real time. A final 4K export with motion blur can take 5–10× the video's length.
+- **Other shapes:** builds 16:9, 9:16 or 1:1 versions as new projects.
+
+---
+
+## Recreating a video you own
+
+On the home page, **Recreate a video** takes a motion-graphics clip **you made or have the rights to** (MP4, MOV, WebM, MKV, GIF). AnimaGen:
+- finds the shots and transitions;
+- reads the palette and background;
+- reads on-screen text with Windows' built-in OCR;
+- cuts detailed artwork out of the sharpest frame and traces plain shapes as vectors;
+- measures how everything moves (keyframes with fitted easing);
+- reads the music's beat.
+
+The result is an ordinary editable project, plus a `REVERSE.md` report listing what was measured and what was approximated. `animagen reverse diff` scores the rebuild against the original, shot by shot. Test clips scored 92–94%. It works best on flat motion graphics. See the limits below.
+
+---
+
+## Using it from the command line
+
+Everything Studio does is also a command. From the repository folder:
+
+```powershell
+node bin/animagen.mjs --help
+node bin/animagen.mjs generate "Why do we have seasons?" --brain noai --length "1 min" --out projects/seasons
+node bin/animagen.mjs render --project projects/seasons --quality draft --res 720p
+node bin/animagen.mjs render --project projects/seasons --quality final --res 1080p --fps 60
+node bin/animagen.mjs check projects/seasons/renders/final.mp4 --platform youtube
+```
+
+On Windows, `.\animagen.cmd` is a shortcut for `node bin\animagen.mjs`. Add `--json` to any command for machine-readable output. The full reference is in [`.claude/skills/animagen-cli/SKILL.md`](.claude/skills/animagen-cli/SKILL.md).
+
+The main command groups:
+
+| Group | Commands |
+|---|---|
+| Generate | `generate`, `graphics` |
+| Project | `init`, `validate`, `lint`, `inspect`, `estimate` |
+| Pictures | `still`, `board`, `sheet`, `animatic`, `render`, `smooth`, `check`, `subtitles`, `reflow` |
+| Look | `style`, `brand` |
+| Sound | `audio voiceover`, `audio align`, `audio beats`, `audio snap`, `captions`, `sound design`, `sounds` |
+| Reference | `reverse`, `reverse diff` |
+| Editing | `patch apply`, `history`, `stage`, `comments`, `tokens`, `preset` |
+| App | `studio`, `review` |
+
+---
+
+## Using it with Claude Code or another AI agent
+
+AnimaGen is designed to be driven by an agent as well as by a person.
+- **Instructions:** agents read [`AGENTS.md`](AGENTS.md) first, then [`docs/HANDBOOK.md`](docs/HANDBOOK.md), which has the architecture, design decisions, gotchas and what is unfinished.
+- **Claude Code** also picks up [`CLAUDE.md`](CLAUDE.md) and the skills in `.claude/skills/`:
+
+| Skill | What it covers |
+|---|---|
+| `animagen` | Start here: the rules of a turn |
+| `animagen-direct` | Making a new video |
+| `animagen-cli` | Every command |
+| `animagen-review` | Polishing and answering notes |
+| `animagen-reverse` | Recreating a video |
+
+- **The contract:**
+  - Agents edit only through `patch apply` (JSON Patch with ID paths), against the current revision, so they never overwrite the person's edits.
+  - They check their work with `validate`, `lint` and rendered stills.
+  - Only the person approves a stage or a final render.
+- **Notes:** leave notes on the frame in Studio, then tell your agent *"address my notes in projects/<name>"*.
+- **Cheapest route for an agent:** write a small plan (`.claude/skills/animagen-direct/plan.md`) and run `generate --plan plan.json`. The tool does the drawing, voice and timing.
+
+---
+
+## What works well, and what doesn't yet
+
+**Works well (covered by 55 automated tests)**
+- Idea → plan → finished video with all three brains, diagrams, voice, captions, music and effects.
+- Studio editing: canvas, timeline, inspector, multi-lane sound, undo/redo, Ask AI and notes.
+- Smooth text and motion: vector glyph text, motion blur, 60 fps, and a smoothness measurement (`animagen smooth`).
+- Export at 720p–4K, transparent overlays, loudness levelling, the file check, `.srt` files and reflow.
+
+**Works, with known limits**
+- **Windows only, in practice.** Built and tested only on Windows 11. On macOS or Linux, the engine, CLI, Studio and export should run with Node and ffmpeg installed, but this is untested. These parts are Windows-only:
+  - the setup script and launchers
+  - OCR in Recreate
+  - the one-click built-in AI install (on other systems, put `llama-server` and a `.gguf` model in `models/` yourself)
+- **Music and sound effects** are synthesised in code. They have been checked by measurement (levels, ducking, timing), not by a trained ear. They suit explainers; they won't pass for a produced soundtrack. You can replace them with your own files or Openverse sounds.
+- **No-AI brain:** factual but dry, and its graphics are matched by keyword.
+- **Built-in AI:** plans are simpler than Claude's, and it takes 2–3 minutes per plan on a laptop CPU.
+- **Recreate a video:**
+  - best on flat motion graphics;
+  - stylised letters can be misread by OCR, and fonts are replaced with Segoe UI at the measured size;
+  - floating objects can show small edge bites, and faint thin lines can be lost;
+  - rotation, skew, morphs, gradients inside shapes, photos and live footage aren't measured.
+- **Memory:** final 4K exports with motion blur are memory-heavy (about 1.4 GB per render worker). AnimaGen limits the number of workers to the memory that is free when the export starts. Close other heavy programs for 4K.
+- **Online features** need internet and depend on outside services (Iconify, Wikipedia, Openverse, websites read for brand kits). Openverse rate-limits anonymous searches.
+
+**Not built yet**
+- Character rigs and lip-sync. Mouth shapes are computed (`audio visemes`), but nothing uses them yet.
+- 3D-look styles: clay, low-poly, paper cut-out, rubber hose.
+- Studio isn't password-protected. It listens only on `127.0.0.1`, so it is reachable only from your own computer.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `ffmpeg not found` | `winget install Gyan.FFmpeg`, then open a new terminal, or set `FFMPEG=C:\path\to\ffmpeg.exe`. |
+| Narration fails (`E_AUDIO`, `E_NO_MODEL`) | Run `scripts\setup.ps1 -Voice`. You can point to an existing Python with `ANIMAGEN_PY` and to existing models with `ANIMAGEN_MODELS`. |
+| The Claude brain fails | Install Claude Code and sign in once in a terminal (`claude`). Or use Built-in AI or No AI. |
+| An export runs out of memory | Studio keeps running and the job shows the error. Choose a lower resolution, or close other programs. From the CLI, add `--workers 2`. |
+| Studio closed unexpectedly | Its log is at `%USERPROFILE%\.animagen\studio.log` (start times, errors, memory). The launcher window stays open with a message if Studio stops on an error. |
+| A download pop-up when opening a video | Download managers (IDM and similar) grab audio URLs. Studio avoids audio URLs on purpose. If one still appears, add `127.0.0.1` to the download manager's exceptions. |
+| Text looks jagged or stutters in the preview | Studio uses CPU canvases on purpose (Chrome's GPU canvas steps glyph outlines). Use Chrome or Edge, and keep preview quality on *Auto*. |
+| Port 5180 is in use | `node bin/animagen.mjs studio --port 5190 --open` |
+
+---
+
+## Project layout
+
+```
+AnimaGen/
+├─ AnimaGen Studio.cmd      double-click to start the app (Windows)
+├─ animagen.cmd             CLI shortcut (Windows)
+├─ bin/animagen.mjs         CLI entry (loads dist/cli.mjs)
+├─ build.mjs                esbuild bundling → dist/
+├─ scripts/                 setup.ps1, ocr.ps1 (Windows OCR)
+├─ audio/                   Python voice helper (TTS, alignment, visemes) + requirements.txt
+├─ src/
+│  ├─ schema/               project format: types.ts, project.schema.json
+│  ├─ tokens/               default design tokens (DTCG)
+│  ├─ core/                 the engine, shared by export and the browser: evaluate, draw, easing, presets, text, styles, audio mix
+│  ├─ project/              store (rev-checked saves, history), JSON Patch with ID paths, pipeline stages, validation
+│  ├─ lint/                 timing, layout, readability and pipeline checks
+│  ├─ render/               Node rendering, export workers, motion blur, mix graph, loudness, file check, subtitles, beats
+│  ├─ gen/                  idea → video: brains, plan, diagrams, graphics, icons, recipes, reflow, brand
+│  ├─ sound/                synthesis (DSP, effects, composer), library, sound design
+│  ├─ reverse/              reference video → project (read, OCR, rebuild, diff)
+│  ├─ studio/               server (HTTP API, jobs, events) and app/ (browser editor)
+│  └─ cli/                  command-line verbs
+├─ test/                    node:test suites (npm test)
+├─ projects/                your videos (only the two examples are in git)
+├─ models/                  the optional built-in AI (downloaded, not in git)
+├─ docs/                    HANDBOOK.md (for developers and agents), images
+├─ reports/                 research and design reports
+├─ research_notes/          source notes behind the reports
+└─ spikes/                  Phase 0 measurements (RESULTS.md) that settled the stack
+```
+
+Your own videos are in `projects/<name>/`:
+- `project.json`: the whole video
+- `.animagen/history.jsonl`: every change, by whom
+- `assets/`, `audio/`: its files
+- `renders/`: exports
+
+---
+
+## Developing AnimaGen
+
+```powershell
+npm install
+node build.mjs          # bundle the CLI, export worker and Studio app into dist/
+npm run typecheck       # TypeScript, no emit
+npm test                # build + all test suites (several minutes)
+```
+
+Start with [`docs/HANDBOOK.md`](docs/HANDBOOK.md). It explains how the parts fit together, the rules that keep the output smooth, the decisions that were measured (and shouldn't be undone without new measurements) and the open problems. `spikes/RESULTS.md` has the original benchmarks.
+
+---
+
+## Credits and licences
+
+AnimaGen's own code: **no licence file has been added yet**, so for now all rights are reserved by the author. Open an issue to ask about use.
+
+It builds on these open-source projects (each under its own licence):
+- **Rendering:** [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) (MIT, Skia), [opentype.js](https://github.com/opentypejs/opentype.js) (MIT), [Ajv](https://ajv.js.org) (MIT), [esbuild](https://esbuild.github.io) (MIT), [FFmpeg](https://ffmpeg.org) (LGPL/GPL; installed separately)
+- **Voice:** [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (Apache-2.0), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT), [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) (MIT)
+- **Built-in AI:** [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3-4B-Instruct](https://huggingface.co/Qwen) (Apache-2.0)
+- **Fetched at run time, with credits recorded in each project:**
+  - icons via [Iconify](https://iconify.design): Fluent Emoji (MIT), Noto Emoji (Apache-2.0), Health Icons (MIT), Streamline (CC BY 4.0), Tabler (MIT)
+  - facts from [Wikipedia](https://www.wikipedia.org) (CC BY-SA)
+  - sounds from [Openverse](https://openverse.org) (CC0 / CC BY, per sound)
+
+Ideas, not code, were taken from studying [OpenMotion](https://github.com/nexu-io/openmotion) and [raea](https://github.com/shinyobjectz/raea). raea is FSL-licensed, and none of its code is used. See `reports/raea-comparison.md`.

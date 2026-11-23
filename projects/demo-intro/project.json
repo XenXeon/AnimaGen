@@ -3,9 +3,9 @@
   "id": "demo-intro",
   "meta": {
     "title": "AnimaGen — brand intro",
-    "rev": 5,
-    "updatedBy": "claude",
-    "updatedAt": "2026-11-22T07:39:57.762Z"
+    "rev": 41,
+    "updatedBy": "human:USER",
+    "updatedAt": "2026-11-22T17:55:54.650Z"
   },
   "timebase": {
     "fps": 30
@@ -32,7 +32,7 @@
     ],
     "stages": {
       "brief": {
-        "status": "not_started",
+        "status": "changes_requested",
         "locks": [
           "/brief/durationTargetSec",
           "/brief/mandatoryCopy",
@@ -295,6 +295,16 @@
           "params": {
             "zoomTo": 1.06
           }
+        }
+      ],
+      "comments": [
+        {
+          "id": "c_s01_1",
+          "status": "open",
+          "at": "2026-11-22T15:23:36.269Z",
+          "author": "human:USER",
+          "text": "[brief] Starting from a point of light, every storyboard should be morhing it into a star by the end",
+          "frame": 34
         }
       ]
     },
@@ -705,13 +715,6 @@
           ]
         ]
       },
-      "transitionIn": {
-        "preset": "cut.flood",
-        "params": {
-          "color": "{color.accent}",
-          "direction": "left"
-        }
-      },
       "storyboard": {
         "keyframes": [
           {
@@ -754,12 +757,13 @@
           "type": "text",
           "anchor": "center",
           "props": {
-            "y": 30,
+            "y": 42,
             "text": "AnimaGen",
             "size": 150,
             "weight": 700,
             "color": "{color.fg}",
-            "font": "{type.family.display}"
+            "font": "{type.family.display}",
+            "x": 9
           }
         },
         {
@@ -826,8 +830,23 @@
           "params": {
             "zoomTo": 1.03
           }
+        },
+        {
+          "id": "m_mark_glowIn",
+          "preset": "enter.glowIn",
+          "target": "mark",
+          "at": 149
+        },
+        {
+          "id": "m_word_perLetter",
+          "preset": "enter.perLetter",
+          "target": "word",
+          "at": 20
         }
-      ]
+      ],
+      "transitionIn": {
+        "preset": "cut.flood"
+      }
     }
   ],
   "assets": {},

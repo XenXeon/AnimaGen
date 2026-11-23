@@ -3,7 +3,7 @@
 // (Design measured in Phase 0: flat memory at 4K, ~1-2x realtime at 1080p.)
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
-import { cpus } from 'node:os';
+import { cpus, freemem } from 'node:os';
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +92,7 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
   ff.stdin.on('error', () => { /* surfaced via exit code */ });
   const ffDone = new Promise<number>((res) => ff.on('close', (code) => res(code ?? 1)));
 
-  const nWorkers = Math.max(1, Math.min(o.workers ?? Math.max(1, cpus().length - 1), total));
+  const nWorkers = Math.max(1, Math.min(o.workers ?? workersFor(outW, outH, !!mb), total));
   const NSLOTS = nWorkers * 2;
   const slots = Array.from({ length: NSLOTS }, () => new SharedArrayBuffer(outW * outH * 4));
   const slotBufs = slots.map((s) => Buffer.from(s));
@@ -104,6 +104,11 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
   }
   const t0 = performance.now();
   const sampleCounts: number[] = new Array(total).fill(1);
+  // ANIMAGEN_MEMLOG=1 prints memory every 2 s (diagnosing leaks; workers share this process's RSS).
+  const memLog = process.env.ANIMAGEN_MEMLOG ? setInterval(() => {
+    const m = process.memoryUsage();
+    process.stderr.write(`[mem] rss ${(m.rss / 2 ** 20).toFixed(0)} MB heap ${(m.heapUsed / 2 ** 20).toFixed(0)} ext ${(m.external / 2 ** 20).toFixed(0)} ab ${(m.arrayBuffers / 2 ** 20).toFixed(0)}\n`);
+  }, 2000) : null;
   try {
     await Promise.all(ws.map((w) => new Promise<void>((res, rej) => {
       w.once('message', (m) => (m === 'ready' ? res() : rej(new Error(String(m?.error ?? m)))));
@@ -149,6 +154,7 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
       dispatch();
     });
   } finally {
+    if (memLog) clearInterval(memLog);
     ff.stdin.end();
     await Promise.all(ws.map((w) => w.terminate()));
   }
@@ -161,6 +167,21 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
   return { file: resolve(o.out), frames: total, fps, seconds: +seconds.toFixed(2), renderFps: +(total / seconds).toFixed(1), encoder: useAmf ? 'h264_amf' : 'libx264', width: outW, height: outH, motionBlur: !!mb,
     blurStats: mb ? { blurredFrames: sampleCounts.filter((s) => s > 1).length, totalSubframes: sampleCounts.reduce((a, b) => a + b, 0), maxSamples: Math.max(...sampleCounts) } : undefined,
     probe: pr };
+}
+
+/**
+ * How many render workers fit. Each holds its own engine, decoded images and several
+ * frame-sized buffers (canvas, transition layers, readback; motion blur adds an
+ * accumulator 4x a frame). One per spare core, but never more than about half of the
+ * memory that is free right now. Measured peak per worker (1080x1920, motion blur): about
+ * 200 MB plus 36 frames of pixels, from blur samples awaiting garbage collection. At 4K
+ * with blur that is ~1.4 GB each, so 7 workers would want ~10 GB.
+ */
+export function workersFor(w: number, h: number, motionBlur: boolean): number {
+  const frame = w * h * 4;
+  const perWorker = 200 * 2 ** 20 + frame * (motionBlur ? 36 : 14) + frame * 2; // + its two ring slots
+  const byMemory = Math.floor((freemem() * 0.5) / perWorker);
+  return Math.max(1, Math.min(cpus().length - 1, byMemory));
 }
 
 /** First loudnorm pass on the mix alone (fast: no video). Returns the second-pass filter, or null if silent. */

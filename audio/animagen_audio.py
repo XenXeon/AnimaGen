@@ -157,6 +157,7 @@ def cmd_align(a):
 # ------------------------------------------------------------ visemes ------
 def cmd_visemes(a):
     rh = find(os.environ.get("RHUBARB"), HERE / "rhubarb" / "rhubarb.exe",
+              *sorted((HERE / "rhubarb").glob("*/rhubarb.exe")),
               *sorted((ROOT / "spikes" / "audio" / "rhubarb").glob("*/rhubarb.exe")))
     if not rh:
         fail("rhubarb.exe not found (set RHUBARB)", "E_NO_RHUBARB")

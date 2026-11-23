@@ -1,10 +1,28 @@
+# Dependencies and build output (rebuilt by `npm install` + `node build.mjs`)
 node_modules/
 dist/
 spikes/node_modules/
+
+# Large local downloads: the built-in AI model, the offline voice and lip-sync tools
+models/
+audio/.venv/
+audio/models/
+audio/rhubarb/
 spikes/audio/.venv/
 spikes/audio/models/
 spikes/audio/rhubarb/
 spikes/results/video/
+
+# Your own videos stay on your computer. Only the two small examples are in the repo.
+projects/*
+!projects/demo-intro/
+!projects/voice-demo/
 projects/*/renders/
 projects/*/.animagen/snapshots/
-models/
+
+# Local settings, logs and scratch files
+.claude/settings.local.json
+*.log
+*.part
+.DS_Store
+Thumbs.db

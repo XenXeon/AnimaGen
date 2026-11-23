@@ -31,7 +31,8 @@ type Out = Record<string, unknown>;
 const HELP = `animagen <verb> [args] [--project <dir>] [--json]
 
 Generate (idea -> video)
-  generate "<idea>" [--brain claude|local|noai] [--seconds 60] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon] [--no-voice] [--no-captions] [--plan-only] [--out dir]
+  generate "<idea>" [--brain claude|local|noai] [--length "3 min"|"as short as possible"] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon]
+           [--mood calm|curious|...|off] [--no-music] [--no-sfx] [--no-voice] [--no-captions] [--voice af_heart] [--plan plan.json] [--plan-only] [--offline] [--out dir]
   graphics list | sheet [--palette p] [--out file.png]   the built-in illustration library
 Project
   init <dir> [--title T] [--aspect 16x9|9x16|1x1] [--fps 30] [--mode gated|autopilot]
@@ -140,7 +141,13 @@ async function main(argv: string[]): Promise<Out> {
       const { startStudio } = await import('../studio/server.js');
       const here = dirname(fileURLToPath(import.meta.url));
       const root = resolve(str(a, 'root') ?? (existsSync(resolve('projects')) ? 'projects' : join(here, '..', 'projects')));
+      // A long-running app: record anything that would kill it (with memory at the time) in
+      // ~/.animagen/studio.log, and keep serving instead of vanishing without a word.
+      const { studioLog } = await import('../studio/log.js');
+      process.on('uncaughtException', (e) => { studioLog(`uncaught: ${e.stack ?? e}`); process.stderr.write(`Studio error (kept running): ${e.message}\n`); });
+      process.on('unhandledRejection', (e) => { studioLog(`unhandled rejection: ${(e as Error)?.stack ?? e}`); });
       const url = await startStudio({ root, port: num(a, 'port', 5180) });
+      studioLog(`started ${url} (root ${root})`);
       if (a.open) openBrowser(url);
       if (a.json) process.stdout.write(JSON.stringify({ ok: true, verb, url, root }) + '\n');
       else process.stdout.write(`AnimaGen Studio: ${url}\nprojects folder: ${root}\n(ctrl+c to stop)\n`);
@@ -159,7 +166,7 @@ async function main(argv: string[]): Promise<Out> {
       const { parseLength } = await import('../gen/length.js');
       const L = parseLength(str(a, 'length') ?? num(a, 'seconds') ?? 60);
       const seconds = L.seconds;
-      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'] };
+      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'] };
       const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
@@ -184,7 +191,7 @@ async function main(argv: string[]): Promise<Out> {
       if (o.voice && o.captions) l = captions(l, { maxWords: 4 }, { who }).loaded;
       if (!a['no-music'] || !a['no-sfx']) {
         const { designSound, withDesign } = await import('../sound/design.js');
-        const music = a['no-music'] ? false : (str(a, 'mood') ?? true);
+        const music = a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true);
         const d = designSound(l.project, l.dir, { music, sfx: !a['no-sfx'] });
         l = patchProject(l, [{ op: 'add', path: '/audio', value: withDesign(l.project, d, { music: music !== false, sfx: !a['no-sfx'] }) }], { who }).loaded;
       }
@@ -430,7 +437,9 @@ async function main(argv: string[]): Promise<Out> {
       const res = await exportVideo({
         project: l.project, dir: l.dir, out, quality, formatId: str(a, 'format'), width: widthFor(l, a), range,
         audio: !a['no-audio'], workers: num(a, 'workers'), fps: num(a, 'fps'), motionBlur, loudness, alpha,
-        onProgress: a.json ? undefined : (d, n) => { if (Date.now() - last > 500) { last = Date.now(); process.stderr.write(`\r  rendering ${d}/${n}`); } },
+        // --progress: machine-readable "@progress done total" lines on stderr (Studio's job bar).
+        onProgress: a.progress ? (d, n) => { if (d === n || Date.now() - last > 250) { last = Date.now(); process.stderr.write(`@progress ${d} ${n}\n`); } }
+          : a.json ? undefined : (d, n) => { if (Date.now() - last > 500) { last = Date.now(); process.stderr.write(`\r  rendering ${d}/${n}`); } },
       });
       if (!a.json) process.stderr.write('\n');
       // A caption file travels with every final render, for platforms that take one.
@@ -459,7 +468,7 @@ async function main(argv: string[]): Promise<Out> {
         const res = patchProject(l, [{ op: 'add', path: '/audio', value: { ...(l.project.audio ?? {}), tracks } }], { who, expectRev: num(a, 'expect-rev') });
         return ok(verb, res.loaded, { action: 'clear', kept: tracks.length });
       }
-      const music = a['no-music'] ? false : (str(a, 'mood') ?? true);
+      const music = a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true);
       const d = designSound(l.project, l.dir, { music, sfx: !a['no-sfx'], seed: num(a, 'seed') });
       const audio = withDesign(l.project, d, { music: music !== false, sfx: !a['no-sfx'] });
       const res = patchProject(l, [{ op: 'add', path: '/audio', value: audio }], { who, expectRev: num(a, 'expect-rev') });

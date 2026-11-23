@@ -23,7 +23,9 @@ export function exportDialog() {
       return w;
     };
     const audio = h('input', { type: 'checkbox', checked: (S.project.audio?.tracks ?? []).length > 0 });
-    const progress = h('div', { class: 'progress', style: 'display:none' }, h('div', { class: 'bar' }), h('span', { class: 'small' }));
+    let jobId = '';
+    const stopBtn = h('button', { class: 'mini', title: 'Stop this export', onclick: () => { stopBtn.disabled = true; void postJSON(`${S.client.base()}/stop-job`, { job: jobId }); } }, 'Stop');
+    const progress = h('div', { class: 'progress', style: 'display:none' }, h('div', { class: 'bar' }), h('span', { class: 'small' }), stopBtn);
     const result = h('div', { class: 'result' });
     const startBtn = h('button', { class: 'primary', onclick: () => void start(false) }, icon('export', 16), 'Export');
     const list = h('div', { class: 'render-list' });
@@ -40,13 +42,13 @@ export function exportDialog() {
       result.innerHTML = '';
       result.append(h('video', { class: 'player', src: url, controls: true, autoplay: true }), h('div', { class: 'row2' }, h('span', { class: 'muted small' }, name), h('button', { class: 'mini', onclick: () => void postJSON(`${S.client.base()}/reveal`, { file: name }) }, icon('folder', 12), 'Show in folder')));
     };
-    let jobId = '';
     const onJob = (e: Event) => {
       const j = (e as CustomEvent).detail as { id: string; status: string; done: number; total: number; message: string; result?: { url: string; name: string; subtitles?: string; check?: CheckResult } };
       if (j.id !== jobId) return;
       const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
       (progress.querySelector('.bar') as HTMLElement).style.width = `${j.status === 'done' ? 100 : pct}%`;
       (progress.querySelector('span') as HTMLElement).textContent = j.status === 'running' ? `${j.message} ${j.total ? `${j.done}/${j.total} frames` : ''}` : j.message;
+      stopBtn.style.display = j.status === 'running' ? '' : 'none';
       if (j.status !== 'running') { startBtn.disabled = false; progress.classList.toggle('err', j.status === 'error'); if (j.result) { play(j.result.url, j.result.name); if (j.result.check) result.appendChild(checkView(j.result.check)); if (j.result.subtitles) result.appendChild(h('p', { class: 'hint' }, icon('cc', 13), ` Caption file saved beside it: ${j.result.subtitles}`)); } void loadList(); }
     };
     document.addEventListener('ag-job', onJob);
@@ -60,7 +62,7 @@ export function exportDialog() {
           h('div', { class: 'row2' }, h('button', { onclick: () => close(null) }, 'Fix them first'), h('button', { class: 'danger', onclick: () => void start(true) }, 'Export anyway'))));
         return;
       }
-      if (r.job) { jobId = r.job.id; progress.style.display = ''; progress.classList.remove('err'); (progress.querySelector('span') as HTMLElement).textContent = r.job.message; (progress.querySelector('.bar') as HTMLElement).style.width = '0%'; toast('Export started: you can keep editing', 'info'); }
+      if (r.job) { jobId = r.job.id; stopBtn.disabled = false; stopBtn.style.display = ''; progress.style.display = ''; progress.classList.remove('err'); (progress.querySelector('span') as HTMLElement).textContent = r.job.message; (progress.querySelector('.bar') as HTMLElement).style.width = '0%'; toast('Export started: you can keep editing', 'info'); }
     };
     void loadList();
     const sizes: [string, string, string][] = [['720p', '720p', portrait ? '720×1280' : '1280×720'], ['1080p', '1080p', portrait ? '1080×1920' : '1920×1080'], ['1440p', '1440p', portrait ? '1440×2560' : '2560×1440'], ['4k', '4K', portrait ? '2160×3840' : '3840×2160']];

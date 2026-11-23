@@ -22,8 +22,8 @@ Taste lives in decisions made **before** animating. Removing the planning stage 
 
 **Fast path (one prompt → full video).** When the user wants a complete video quickly, or pipeline mode is `autopilot`:
 1. Write the plan yourself as JSON. The format is `VideoPlan` in `src/gen/plan.ts`: per scene `narration`, `caption`, `layout`, `items[{visual, label, word}]`, `action`, `number`.
-2. Run `generate --plan plan.json --out projects/<name>`. That adds the voice, captions, graphics and animation.
-3. Polish with patches.
+2. Run `generate --plan plan.json --out projects/<name>`. That adds the voice, captions, graphics, animation, composed music and sound effects. Set the music in the plan (`"music": {"mood": "gentle"}`) or with `--mood`; `--no-music` / `--no-sfx` leave them out.
+3. Polish with patches. Re-run `sound design` after changing scene lengths, so the effects land on the new moments.
 
 Prefer library visuals (`matchGraphic` names in `src/gen/graphics.ts`). For anything missing, add an `svg` on the item.
 

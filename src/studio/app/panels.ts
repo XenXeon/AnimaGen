@@ -88,8 +88,9 @@ function addPanel(el: HTMLElement) {
 }
 
 // ---- animate -----------------------------------------------------------------------------
-let previewTimers: number[] = [];
-function stopPreviews() { previewTimers.forEach((t) => cancelAnimationFrame(t)); previewTimers = []; }
+/** Cancels the live animation previews (one stop function per card, not one entry per frame). */
+let previewStops: (() => void)[] = [];
+function stopPreviews() { previewStops.forEach((f) => f()); previewStops = []; }
 
 function animatePanel(el: HTMLElement) {
   const sl = selectedLayer();
@@ -122,10 +123,11 @@ function animatePanel(el: HTMLElement) {
           const t = ((now - t0) / 1000) * mini!.fps % mini!.total;
           try { drawAt(c, mini!, t, { style: false }); } catch { /* ignore */ }
           raf = requestAnimationFrame(loop);
-          previewTimers.push(raf);
         };
+        cancelAnimationFrame(raf);
         raf = requestAnimationFrame(loop);
       };
+      previewStops.push(() => cancelAnimationFrame(raf));
       card.addEventListener('mouseenter', play);
       card.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); still(); });
       requestAnimationFrame(still);

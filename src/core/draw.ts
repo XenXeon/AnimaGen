@@ -383,13 +383,15 @@ function pooled(make: MakeCanvas, w: number, h: number, slot: number): CanvasLik
   const key = `${w}x${h}#${slot}`;
   let c = pool.get(key);
   if (!c) {
-    if (pool.size > 24) pool.clear();
+    // Bounded: drop the oldest size (each entry is a full frame of pixels).
+    while (pool.size >= 12) pool.delete(pool.keys().next().value!);
     c = make(w, h);
     pool.set(key, c);
-  }
+  } else { pool.delete(key); pool.set(key, c); }
   return c;
 }
 
+const BLUR_STEPS = [1.5, 2, 3, 4, 6];
 const easeIn = (u: number) => u * u * u;
 const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 
@@ -420,7 +422,10 @@ export function drawFrame(ctx: Ctx, fs: FrameState, o: DrawOpts) {
     if (blurPx > 0.75) {
       // Blur a downscaled copy and scale it back up. Visually the same (the blur
       // removes that detail anyway) and ~k² cheaper, so transitions don't hitch.
-      k = Math.max(1.5, Math.min(6, blurPx / 2.5));
+      // k in a few fixed steps, so the scratch canvas keeps one of a handful of sizes
+      // instead of a new size (a new allocation) on every frame of the blur.
+      const kr = blurPx / 2.5;
+      k = BLUR_STEPS.find((x) => x >= kr) ?? 6;
       const sw = Math.max(1, Math.round(dw / k)), sh = Math.max(1, Math.round(dh / k));
       const small = pooled(o.makeCanvas, sw, sh, 2 + (c === out ? 0 : 1));
       const sx = small.getContext('2d');

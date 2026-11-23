@@ -12,7 +12,7 @@ import { writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { drawScene } from './scenes.mjs';
 
 const FFMPEG = process.env.FFMPEG ||
-  'C:/Users/USER/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.1-full_build/bin/ffmpeg.exe';
+  'ffmpeg';
 const FPS = 30;
 
 async function makeRenderer(lib, W, H) {

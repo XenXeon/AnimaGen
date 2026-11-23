@@ -24,6 +24,7 @@ description: Recreate a reference motion-graphics video as an editable AnimaGen 
 6. Add a line under "Approximated" in `REVERSE.md` for anything you rebuilt by judgement rather than measurement.
 
 ## Limits to tell the user
+- Windows only for now: text is read by `scripts/ocr.ps1` (Windows.Media.Ocr). On other systems no text is read: lettering comes back inside cut-out images, to replace with text layers by hand.
 - Text is read with Windows' built-in OCR (offline). Stylised letters can be misread, and fonts are substituted (Segoe UI) at the measured size.
 - Detailed artwork comes back as cut-out images (exact look, moves as one piece). Plain solid shapes come back as vectors.
 - Rotation, skew, morphs, gradients inside shapes, photos and footage aren't measured.

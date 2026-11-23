@@ -321,6 +321,7 @@
   .progress { position: relative; background: var(--bg2); border-radius: 8px; height: 30px; overflow: hidden; margin-top: 10px; display: flex; align-items: center; }
   .progress .bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--ok) 35%, transparent); transition: width .25s; }
   .progress span { position: relative; padding: 0 10px; }
+  .progress > button { position: relative; margin-left: auto; margin-right: 6px; }
   .progress.err .bar { background: color-mix(in srgb, var(--err) 40%, transparent); width: 100% !important; }
   .result { margin-top: 10px; }
   .blocked { background: color-mix(in srgb, var(--err) 10%, var(--bg2)); border: 1px solid color-mix(in srgb, var(--err) 40%, transparent); border-radius: 8px; padding: 10px 12px; }

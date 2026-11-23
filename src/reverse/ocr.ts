@@ -1,6 +1,6 @@
 // Reading on-screen text offline with the OCR engine built into Windows 10/11
 // (Windows.Media.Ocr, through a small PowerShell script). No model to download.
-// Elsewhere it reports "unavailable" and text falls back to placeholders.
+// Elsewhere it reports "unavailable": no text is read, and lettering stays inside the cut-outs.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';

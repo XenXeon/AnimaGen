@@ -11,6 +11,7 @@ description: Review and polish an AnimaGen project - run lint and the review she
 3. `sheet --review` and `board`: open the PNGs and actually look. Check each scene's start and middle, ±0.2 s around every cut, and the final frame. Lint can't see taste.
 4. Write notes ranked **P0** (broken, unreadable, off-brand), **P1** (hurts the result), **P2** (polish). Use this format:
    `t=4.2s · s02/l2 · problem → change · what stays`
+4b. **Sound:** after a draft render, `check <mp4>` (loudness, peaks, drop-outs). Music should sit under the voice and dip under words (`duck: true`). Effects belong on the moments that matter (a reveal, a key number, the end card), not on every move. Remove extras rather than adding more. You can't hear the result, so tell the user what to listen for.
 5. Apply fixes as small patches (`--expect-rev`), re-lint, and re-render only the frames you touched (`still --at ...`).
 6. For each user comment you addressed: `comments resolve <id> --note "what changed"`. Never resolve a comment you didn't address.
 7. **Learn:** when the user corrects taste ("too fast", "too bouncy"), append one line to `projects/<name>/LOG.md` and propose a token change (e.g. `motion.duration.textIn 600ms → 800ms`) so the defaults move toward their taste.

@@ -99,6 +99,23 @@ test('thumbnails, notes and quick export with progress', async () => {
   assert.match(renders[0].name, /^preview-480p-30fps-/);
   const head = await fetch(`${base}${renders[0].url}`, { headers: { range: 'bytes=0-99' } });
   assert.equal(head.status, 206, 'videos are seekable (range requests)');
+  const full = await fetch(`${base}${renders[0].url}`);
+  assert.equal(Number(full.headers.get('content-length')), renders[0].size, 'whole files are streamed with their length');
+});
+
+test('exports run in their own process: stopping one leaves Studio running and no file behind', async () => {
+  const r = await postJ(`/api/p/${id}/render`, { quality: 'final', res: '1080p', fps: 60, audio: false, force: true });
+  const jid = r.body.job.id;
+  const job = async () => (await getJ(`/api/p/${id}/project`)).body.jobs.find((j) => j.id === jid);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000 && !((await job())?.done > 0)) await new Promise((res) => setTimeout(res, 300));
+  assert.equal((await postJ(`/api/p/${id}/stop-job`, { job: jid })).body.ok, true);
+  let j;
+  while (Date.now() - t0 < 60000 && (j = await job())?.status === 'running') await new Promise((res) => setTimeout(res, 300));
+  assert.equal(j.status, 'error');
+  assert.match(j.message, /stopped/i);
+  assert.equal((await getJ(`/api/p/${id}/renders`)).body.filter((x) => x.name.startsWith('final')).length, 0, 'the half-written file is removed');
+  assert.equal((await getJ('/api/config')).status, 200, 'Studio is still serving');
 });
 
 test('duplicate and trash keep the projects folder tidy', async () => {

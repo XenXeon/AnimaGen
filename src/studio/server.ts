@@ -6,7 +6,8 @@
 // Single-project mode (`animagen review --project X`) also keeps the original
 // root-level endpoints (/project, /patch, /approve, ...) for that project.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFileSync, existsSync, watch, statSync, readdirSync, mkdirSync, writeFileSync, renameSync, cpSync, rmSync, type FSWatcher } from 'node:fs';
+import { readFileSync, existsSync, watch, statSync, readdirSync, mkdirSync, writeFileSync, renameSync, cpSync, rmSync, createReadStream, createWriteStream, type FSWatcher } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { extname, join, normalize, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userInfo, tmpdir } from 'node:os';
@@ -17,13 +18,13 @@ import { prepare } from '../core/evaluate.js';
 import type { PatchOp } from '../project/idpath.js';
 import { approve, requestChanges, addComment, resolveComment } from '../project/pipeline.js';
 import { newProject } from '../project/template.js';
-import { makeRenderer } from '../render/node.js';
+import { makeRenderer, type NodeRenderer } from '../render/node.js';
 import { facesFor, faceByKey, registerProjectFonts, systemFaces } from '../render/fonts-node.js';
-import { exportVideo } from '../render/export.js';
 import { captions } from '../cli/audio.js';
 import type { Project, Scene } from '../schema/types.js';
 import { generateRoutes, GENERATOR } from './generate.js';
 import { runAiEdit, type EditRequest } from './aiedit.js';
+import { studioLog } from './log.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TYPES: Record<string, string> = {
@@ -41,6 +42,17 @@ function rawBody(req: IncomingMessage, limit = 512 * 1024 * 1024): Promise<Buffe
     req.on('error', rej);
   });
 }
+/** Streams an upload to disk (a reference video can be gigabytes; never hold it in memory). */
+async function saveUpload(req: IncomingMessage, file: string, limit: number): Promise<void> {
+  let n = 0;
+  req.on('data', (d: Buffer) => { n += d.length; if (n > limit) req.destroy(new Error('upload too large')); });
+  try { await pipeline(req, createWriteStream(file)); } catch (e) { rmSync(file, { force: true }); throw e; }
+}
+/** Plain words for an export that failed. */
+function exportError(msg: string): string {
+  if (/alloc|out of memory|heap|ENOMEM|bad_alloc/i.test(msg)) return 'The export ran out of memory. Close other programs or choose a lower resolution and try again. Studio itself is fine. (' + msg.slice(0, 160) + ')';
+  return msg;
+}
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   const s = (await rawBody(req, 20 * 1024 * 1024)).toString('utf8');
   return s ? JSON.parse(s) : {};
@@ -48,6 +60,11 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function send(res: ServerResponse, code: number, data: unknown, type = 'application/json') {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(data) : (data as string | Buffer));
+}
+/** Sends a file without reading it into memory (renders and recordings can be hundreds of MB). */
+function sendFile(res: ServerResponse, file: string, headers: Record<string, string | number>) {
+  res.writeHead(200, { ...headers, 'content-length': statSync(file).size });
+  createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 
@@ -143,21 +160,49 @@ export async function startStudio(o: StudioOptions): Promise<string> {
     return p;
   };
 
+  // A renderer holds a canvas and every decoded image of its project (native memory the
+  // garbage collector barely sees). Building one per thumbnail made an idle Studio grow
+  // until it ran out of memory, so the last few are kept and reused.
+  const renderers = new Map<string, Promise<NodeRenderer>>();
+  const rendererFor = (l: Loaded, id: string, w: number) => {
+    const key = `${id}|${l.project.meta.rev}|${w}`;
+    let r = renderers.get(key);
+    if (!r) {
+      for (const k of [...renderers.keys()]) if (k.startsWith(`${id}|`)) renderers.delete(k);
+      while (renderers.size >= 3) renderers.delete(renderers.keys().next().value!);
+      r = makeRenderer(l.project, l.dir, { width: w });
+      r.catch(() => renderers.delete(key));
+      renderers.set(key, r);
+    }
+    return r;
+  };
   const thumb = async (id: string, f: number | undefined, w: number) => {
     const l = load(dirOf(id));
     const key = `${id}|${l.project.meta.rev}|${f ?? 'auto'}|${w}`;
     const hit = thumbCache.get(key);
     if (hit) return hit;
-    const r = await makeRenderer(l.project, l.dir, { width: w });
+    const r = await rendererFor(l, id, w);
     // Auto: a moment where the first scene is fully built (70% in).
     const first = r.prep.scenes[0];
     const frame = f ?? Math.min(r.prep.total - 1, Math.round(first.start + first.scene.durationFrames * 0.7));
     r.render(Math.max(0, Math.min(r.prep.total - 1, frame)));
     const png = r.canvas.toBuffer('image/png') as Buffer;
-    if (thumbCache.size > 200) thumbCache.clear();
+    while (thumbCache.size >= 120) thumbCache.delete(thumbCache.keys().next().value!);
     thumbCache.set(key, png);
     return png;
   };
+
+  // Memory guard: if the server ever grows large, drop what can be rebuilt (thumbnails,
+  // renderers, lint results) and note it in the log.
+  const guard = setInterval(() => {
+    const rss = process.memoryUsage().rss;
+    if (rss > 1.5 * 2 ** 30) {
+      renderers.clear(); thumbCache.clear(); lintCache.clear();
+      for (const [k, j] of jobs) if (j.status !== 'running' && Date.now() - j.startedAt > 3600_000) jobs.delete(k);
+      studioLog('memory guard: caches cleared');
+    }
+  }, 30_000);
+  guard.unref();
 
   /** Validated human patch (dry run first so nothing invalid ever hits disk). */
   const humanPatch = (l: Loaded, ops: PatchOp[], note = 'edited in AnimaGen Studio') => {
@@ -189,12 +234,25 @@ export async function startStudio(o: StudioOptions): Promise<string> {
   };
 
   /** Runs a CLI verb as the human in a child process (keeps the server responsive during slow, synchronous work like TTS). */
-  const runCli = (dir: string, args: string[]): Promise<Record<string, unknown>> => new Promise((res) => {
+  /** Running export processes by job id, so an export can be stopped. */
+  const jobProcs = new Map<string, ReturnType<typeof spawn>>();
+  const runCli = (dir: string, args: string[], onProgress?: (done: number, total: number) => void, jobId?: string): Promise<Record<string, unknown>> => new Promise((res) => {
     const cli = join(here, 'cli.mjs');
-    const p = spawn(process.execPath, [cli, ...args, '--project', dir, '--who', human, '--change-request', 'requested in AnimaGen Studio', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', err = '';
+    const p = spawn(process.execPath, [cli, ...args, '--project', dir, '--who', human, '--change-request', 'requested in AnimaGen Studio', '--json', ...(onProgress ? ['--progress'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', partial = '';
     p.stdout.on('data', (d) => (out += d));
-    p.stderr.on('data', (d) => (err += d));
+    p.stderr.on('data', (d) => {
+      if (!onProgress) { err += d; return; }
+      // "@progress done total" lines drive the job bar; anything else is kept for the error message.
+      const lines = (partial + String(d)).split('\n');
+      partial = lines.pop() ?? '';
+      for (const ln of lines) {
+        const m = /^@progress (\d+) (\d+)/.exec(ln);
+        if (m) onProgress(Number(m[1]), Number(m[2])); else err = (err + ln + '\n').slice(-8000);
+      }
+    });
+    if (jobId) { jobProcs.set(jobId, p); p.on('close', () => jobProcs.delete(jobId)); }
+    p.on('error', (e) => res({ ok: false, error: { message: e.message } }));
     p.on('close', () => {
       try { res(JSON.parse(out.trim().split('\n').pop() ?? '{}')); } catch { res({ ok: false, error: { message: err.trim() || out.trim() || 'failed' } }); }
     });
@@ -215,7 +273,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
       mkdirSync(join(dir, sub), { recursive: true });
       let file = name, i = 1;
       while (existsSync(join(dir, sub, file))) file = name.replace(/(\.[^.]+)?$/, `-${i++}$1`);
-      writeFileSync(join(dir, sub, file), await rawBody(req));
+      await saveUpload(req, join(dir, sub, file), 512 * 1024 * 1024);
       return { ok: true, path: `${sub}/${file}` };
     }
     const b = await body(req);
@@ -234,6 +292,16 @@ export async function startStudio(o: StudioOptions): Promise<string> {
       case 'approve': out = approve(l, { stage: String(b.stage), who: human, via: 'review-page', note: b.note as string | undefined }); break;
       case 'request-changes': out = requestChanges(l, { stage: String(b.stage), who: human, note: String(b.note ?? ''), sceneId: b.sceneId as string | undefined, frame: b.frame as number | undefined }); break;
       case 'resolve': out = resolveComment(l, String(b.id), human, b.note as string | undefined); break;
+      case 'stop-job': {
+        // Stops a running export (its process and its ffmpeg end; the half-written file is removed).
+        const j = jobs.get(String(b.job ?? ''));
+        const p = j && jobProcs.get(j.id);
+        if (!j || j.project !== id || !p) return { ok: false, error: 'that job is not running' };
+        (j as Job & { stopped?: boolean }).stopped = true;
+        j.message = 'Stopping…'; emit(id, 'job', j);
+        if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/t', '/f'], { stdio: 'ignore' }); else p.kill('SIGTERM');
+        return { ok: true };
+      }
       case 'undo': {
         const hist = readHistory(dir);
         const undone = new Set(hist.filter((e) => e.kind === 'undo').map((e) => Number(/undo rev (\d+)/.exec(e.note ?? '')?.[1])));
@@ -299,9 +367,17 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         mkdirSync(dirname(out), { recursive: true });
         const j = newJob(id, 'render', quality === 'final' ? 'Rendering the final video (with motion blur)…' : 'Rendering a quick preview…');
         let last = 0;
-        exportVideo({ project: l.project, dir, out, quality, width, fps, audio: b.audio !== false, motionBlur: b.motionBlur ?? quality === 'final', alpha, loudness: isFinite(Number(loudness)) ? loudness : undefined,
-          onProgress: (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } } })
-          .then(async (r) => {
+        // The export runs in its own process: rendering is the heaviest thing the app does, and if
+        // it ever runs out of memory it must fail as one job, not take the whole Studio down.
+        const motionBlur = b.motionBlur ?? quality === 'final';
+        const args = ['render', '--quality', quality, '--width', String(width), '--fps', String(fps), '--out', out, '--force',
+          '--motion-blur', motionBlur ? 'on' : 'off', '--loudness', isFinite(Number(loudness)) ? String(loudness) : 'off',
+          ...(b.audio === false ? ['--no-audio'] : []), ...(alpha ? ['--alpha', alpha] : [])];
+        runCli(dir, args, (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } }, j.id)
+          .then(async (rr) => {
+            if ((j as Job & { stopped?: boolean }).stopped) { rmSync(out, { force: true }); return finish(j, 'error', 'Export stopped.'); }
+            if (!rr.ok) throw new Error(exportError(String((rr.error as { message?: string })?.message ?? 'the export failed')));
+            const r = rr as unknown as { file: string; width: number; height: number; fps: number };
             // A caption file beside it, and the finished file measured for where it's going.
             let subtitles: string | undefined;
             if (b.subtitles !== false && l.project.cues?.words?.length) {
@@ -498,8 +574,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           // A built-in effect's bytes (plain octet-stream, see /sound).
           const lib = await import('../sound/library.js');
           const f = lib.sfxFile(String(url.searchParams.get('id') ?? ''), Number(url.searchParams.get('v') ?? 0));
-          res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=86400' });
-          return res.end(readFileSync(f));
+          return sendFile(res, f, { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=86400' });
         }
         if (path === '/api/sounds/search') {
           const lib = await import('../sound/library.js');
@@ -534,8 +609,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
             const rel = normalize(enc ? Buffer.from(enc.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8') : String(url.searchParams.get('path') ?? '')).replace(/^[/\\]+/, '');
             const file = join(dir, rel);
             if (!rel || rel.includes('..') || !file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: 'not found' });
-            res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': statSync(file).size, 'cache-control': url.searchParams.get('v') ? 'private, max-age=31536000, immutable' : 'no-store' });
-            return res.end(readFileSync(file));
+            return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': url.searchParams.get('v') ? 'private, max-age=31536000, immutable' : 'no-store' });
           }
           if (rest === 'audio') {
             // What the editor needs to show and play the sound: does each file exist, and a version key.
@@ -576,11 +650,9 @@ export async function startStudio(o: StudioOptions): Promise<string> {
               const start = range[1] ? Number(range[1]) : 0;
               const end = range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
               res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1 });
-              const { createReadStream } = await import('node:fs');
-              return void createReadStream(file, { start, end }).pipe(res);
+              return void createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
             }
-            res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size, 'cache-control': 'no-store' });
-            return res.end(readFileSync(file));
+            return sendFile(res, file, { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store' });
           }
         }
         return send(res, 404, { error: 'not found' });
@@ -595,7 +667,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           const name = basename(url.searchParams.get('name') ?? 'reference.mp4').replace(/[^A-Za-z0-9 ._-]/g, '_');
           if (!/\.(mp4|mov|webm|mkv|m4v|gif)$/i.test(name)) return send(res, 400, { error: 'Choose a video file (MP4, MOV, WebM, MKV or GIF).' });
           const tmp = join(tmpdir(), `animagen-ref-${Date.now()}-${name}`);
-          writeFileSync(tmp, await rawBody(req));
+          await saveUpload(req, tmp, 4 * 1024 ** 3);
           const id = uniqueId(slug(`recreate ${name.replace(/\.[a-z0-9]+$/i, '')}`));
           const outDir = join(root, id);
           const j = newJob(id, 'reverse', 'Studying the video: shots, colours, shapes and motion…');

@@ -42,6 +42,11 @@ export async function refreshAudio(): Promise<TrackInfo[]> {
   if (key === infoFor) return infos;
   infoFor = key;
   try { infos = await (await fetch(`/api/p/${encodeURIComponent(S.id)}/audio`, { cache: 'no-store' })).json(); } catch { infos = []; }
+  // Forget decoded sound that is no longer in use (another project, or an older version of
+  // a file): a decoded 4-minute track is ~90 MB, and regenerating music would pile them up.
+  const live = new Set(infos.map((t) => `${S.id}|${t.path}|${t.version}`));
+  for (const k of [...buffers.keys()]) if (!live.has(k)) buffers.delete(k);
+  for (const k of [...waves.keys()]) if (!live.has(k)) waves.delete(k);
   document.dispatchEvent(new CustomEvent('ag-audio'));
   return infos;
 }
