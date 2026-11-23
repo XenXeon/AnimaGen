@@ -50,6 +50,7 @@ Skills (read the one that fits):
 - Reuse canvases, renderers and decoded media. Native memory is invisible to the garbage collector. See HANDBOOK §6.
 - No Claude API calls: the owner has no API key. The Claude brain uses `claude -p`.
 - Never copy code from raea (FSL-1.1). Ideas only, credited in `reports/`.
+- AnimaGen is **AGPL-3.0-or-later** (`LICENSE`). Only add dependencies or code under compatible licences (MIT, BSD, Apache-2.0, LGPL, GPL-3.0).
 - Add plain-language names for new presets or tokens in `src/studio/app/names.ts`.
 - Add or extend a test in `test/` for each fix. Commit with a clear message after `npm test` passes. Never push or publish without the owner's go.
 

@@ -338,7 +338,12 @@ Start with [`docs/HANDBOOK.md`](docs/HANDBOOK.md). It explains how the parts fit
 
 ## Credits and licences
 
-AnimaGen's own code: **no licence file has been added yet**, so for now all rights are reserved by the author. Open an issue to ask about use.
+**AnimaGen is free software under the [GNU Affero General Public License v3.0 or later](LICENSE)** (AGPL-3.0-or-later). Copyright © 2026 XenXeon.
+
+In plain words:
+- **Allowed:** you may use, study, change and share AnimaGen, including commercially.
+- **Your changes:** if you distribute a modified version, or run one as a service other people use over a network, you must publish its full source under the same licence.
+- **Your videos:** they are yours. The licence covers the program, not what you make with it.
 
 It builds on these open-source projects (each under its own licence):
 - **Rendering:** [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) (MIT, Skia), [opentype.js](https://github.com/opentypejs/opentype.js) (MIT), [Ajv](https://ajv.js.org) (MIT), [esbuild](https://esbuild.github.io) (MIT), [FFmpeg](https://ffmpeg.org) (LGPL/GPL; installed separately)

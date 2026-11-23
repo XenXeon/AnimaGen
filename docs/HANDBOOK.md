@@ -210,7 +210,7 @@ The full benchmark tables are in `spikes/RESULTS.md`.
    - font matching beyond Segoe UI.
 6. **Lower export memory with motion blur.** Reuse one readback buffer per worker instead of `canvas.data()` per sub-frame.
 7. **The owner's open note on `demo-intro`:** "Starting from a point of light, every storyboard should be morphing it into a star by the end". It hasn't been addressed.
-8. **A licence** for the repository (the owner hasn't chosen one yet).
+8. ~~A licence~~: chosen 2026-11-23, **AGPL-3.0-or-later** (`LICENSE`). New code must stay compatible: no FSL or other non-open code, and dependencies must be AGPL-compatible (MIT, BSD, Apache-2.0, LGPL and GPL-3.0 are fine).
 
 ---
 
