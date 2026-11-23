@@ -39,7 +39,7 @@ export async function reflow(srcDir: string, aspect: string, outDir?: string): P
   if (g?.plan && g.options) {
     // Rebuild from the plan: layouts, diagrams and type are composed for the new frame.
     const resolved = await resolvePlan(g.plan, { online: true });
-    const opts = { ...g.options, aspect } as GenOptions;
+    const opts = { ...g.options, aspect, presenter: !!p.characters?.host } as GenOptions;
     const built = buildScenes(p, g.plan, resolved, opts);
     for (const s of built.scenes) s.layers = s.layers.filter((x) => x.role !== 'caption' && !x.id.startsWith('cap_'));
     create(dir, built);

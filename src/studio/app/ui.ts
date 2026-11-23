@@ -28,6 +28,7 @@ export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: Parent
 
 /** Inline icons (24px grid, stroke = currentColor). */
 const P: Record<string, string> = {
+  mascot: '<circle cx="12" cy="10" r="6"/><circle cx="10" cy="9.5" r=".6" fill="currentColor"/><circle cx="14" cy="9.5" r=".6" fill="currentColor"/><path d="M10 12.2c1.2 1 2.8 1 4 0M8 16l-2 4M16 16l2 4"/>',
   play: '<path d="M7 5v14l12-7z" fill="currentColor" stroke="none"/>',
   pause: '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',

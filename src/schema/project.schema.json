@@ -265,7 +265,8 @@
             "path",
             "text",
             "image",
-            "group"
+            "group",
+            "character"
           ]
         },
         "name": {
@@ -1228,6 +1229,28 @@
     },
     "style": {
       "$ref": "#/definitions/style"
+    },
+    "characters": {
+      "type": "object",
+      "description": "Rigged presenters, by id. Character layers name one in props.character.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "procedural",
+              "peeps",
+              "image"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

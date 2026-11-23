@@ -17,6 +17,8 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 - [Install](#install)
 - [Make your first video](#make-your-first-video)
 - [Editing in Studio](#editing-in-studio)
+- [Characters and presenters](#characters-and-presenters)
+- [End screens and upload kits](#end-screens-and-upload-kits)
 - [Exporting](#exporting)
 - [Recreating a video you own](#recreating-a-video-you-own)
 - [Using it from the command line](#using-it-from-the-command-line)
@@ -54,6 +56,17 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 - **Sound effects:** about 35, synthesised in layers (whooshes, pops, hits, risers, chimes, sparkles, foley), placed sparingly on the moments that matter.
 - **Your own sounds**, or free CC0 / CC BY sounds searched on Openverse, with the credit saved.
 - **Timeline:** lanes (voice, music, effects, your own) with mute, solo, trim, fades, looping and ducking.
+
+**Characters (mascots and presenters)**
+- **Rigged cartoon characters**, drawn in code: 8 body types, 10 species, eye styles, hair, 14 accessories and any colours, in a smooth or pixel-art look.
+- **Expressions and gestures:** 30 expressions and 19 gestures (wave, point, think, celebrate, shrug, walk in…).
+- **Automatic life:** blinking, breathing and lip-sync to the narration.
+- **Ways to get one:** start from 12 ready-made mascots, design your own, use a free Open Peeps person (CC0) whose face changes per expression, upload your own picture or SVG, or let Claude design one from a reference image.
+- **In generated videos:** a presenter stands beside the content and acts out every line. It reacts to big numbers, points at diagrams as they appear, and waves goodbye.
+
+**Ready to upload**
+- **End screen** from a saved channel profile: logo, name, tagline, your handles on each platform, a pulsing subscribe/follow button, the presenter waving, and space for YouTube's "watch next" elements.
+- **Upload kit:** a folder per platform (YouTube, Shorts, TikTok, Reels, square). Each holds the video in the right shape and loudness, captions, a thumbnail, and the title, a description with chapters, credits and links, and tags.
 
 **Editor (AnimaGen Studio)**
 - Canvas, timeline and inspector, in plain language with no engine jargon.
@@ -153,6 +166,55 @@ There are also two ready-made examples on the home page: `demo-intro` (a kinetic
 
 ---
 
+## Characters and presenters
+
+Open the **Characters** panel in the editor (the smiley in the left rail).
+- **Library:** ready-made mascots and everything you saved.
+  - **Use:** adds it to the current scene.
+  - **All:** adds it to every scene.
+  - **Edit:** opens it in the creator.
+- **Design:** pick a body (bean, ball, ghost, blob, human, robot, critter, box), a species (cat, bear, bunny, dog, mouse, fox, monster, alien, bird), eyes, hair, accessories and colours. The preview is live: it cycles through expressions, talks, waves and celebrates. 🎲 rolls a random one.
+- **Open Peeps:** choose hair, skin, clothes, glasses and facial hair. AnimaGen downloads that person once with all 30 faces (CC0, by Pablo Stanley, via DiceBear) and swaps faces for each expression and while talking.
+- **Your picture:** upload a PNG or SVG; a flat background is removed automatically.
+  - It sways, squashes, and tilts its head at a neck line you set.
+  - Optionally it gets drawn arms and a drawn face that talks and blinks. You can cover its original face with a colour.
+- **From a reference:** upload a picture of a mascot or logo you like. Claude looks at it and designs a matching character from the creator's parts. Offline, the colours are taken from the picture. Either way it opens in the creator for you to adjust.
+
+Select a character on the canvas, and the inspector shows:
+- **Expression:** its face at the start of the scene.
+- **Switch face at the playhead:** a blink hides the swap.
+- **Gesture buttons:** each gesture is added at the playhead.
+- **Size, talking with the voice, gaze and facing.**
+
+The **Animate** panel has an *Acting* group with live previews of every gesture.
+
+In **Generate**, choose **Presenter**: *pick for the topic*, or any character in your library. The writer (Claude or the built-in AI) then gives every scene an expression and a gesture. Without AI, they are chosen from the words:
+- a question looks curious and thinks;
+- a big number gets a surprised reaction;
+- a risk looks worried;
+- the ending celebrates.
+
+From the command line: `animagen character list | create | random | peeps | import | reference | sheet | add`, and `generate … --presenter auto|<id>`.
+
+## End screens and upload kits
+
+**End screen.** In **Generate → Ending**, pick a channel profile, or create one with name, logo, tagline, button text and handles. Profiles are saved in `~/.animagen/channels` and reused for every video.
+
+The video then ends with an extra scene, about 5–8 seconds long:
+- The voice says "Thanks for watching! Subscribe to *your channel* for more."
+- The logo and name animate in, and the button pulses.
+- Your handles appear with platform badges.
+- The presenter waves.
+- On landscape videos, two empty slots are left where YouTube places its "watch next" end-screen elements. YouTube shows them in the last 5–20 seconds.
+
+**Upload kit.** In **Export → Upload kit**, tick the platforms and press **Make the upload kit**. Each platform gets a folder in `renders/publish/<platform>/` containing:
+- the video;
+- `captions.srt`;
+- `thumbnail.png`;
+- `upload.txt`: the title, a description with YouTube chapters, credits for icons, sounds and characters, your channel links, and tags.
+
+Vertical platforms get a re-laid-out vertical version of the video. Videos longer than a platform allows are skipped, with a note. From the command line: `animagen publish --platforms youtube,shorts,tiktok --quality final`.
+
 ## Exporting
 
 Open **Export** in the editor:
@@ -208,6 +270,7 @@ The main command groups:
 | Project | `init`, `validate`, `lint`, `inspect`, `estimate` |
 | Pictures | `still`, `board`, `sheet`, `animatic`, `render`, `smooth`, `check`, `subtitles`, `reflow` |
 | Look | `style`, `brand` |
+| Characters and channel | `character`, `channel`, `publish` |
 | Sound | `audio voiceover`, `audio align`, `audio beats`, `audio snap`, `captions`, `sound design`, `sounds` |
 | Reference | `reverse`, `reverse diff` |
 | Editing | `patch apply`, `history`, `stage`, `comments`, `tokens`, `preset` |
@@ -240,13 +303,18 @@ AnimaGen is designed to be driven by an agent as well as by a person.
 
 ## What works well, and what doesn't yet
 
-**Works well (covered by 55 automated tests)**
+**Works well (covered by 63 automated tests)**
 - Idea → plan → finished video with all three brains, diagrams, voice, captions, music and effects.
 - Studio editing: canvas, timeline, inspector, multi-lane sound, undo/redo, Ask AI and notes.
 - Smooth text and motion: vector glyph text, motion blur, 60 fps, and a smoothness measurement (`animagen smooth`).
 - Export at 720p–4K, transparent overlays, loudness levelling, the file check, `.srt` files and reflow.
 
 **Works, with known limits**
+- **Characters:**
+  - They are simple cartoon rigs: flat shapes and rubber-hose arms.
+  - Lip-sync without Rhubarb guesses mouth shapes from the letters of each word. It's convincing at normal speed, but not exact.
+  - Open Peeps people and "from a reference" need internet (DiceBear, and Claude Code for the reference).
+  - The built-in AI can't see images, so offline only the colours of a reference are used.
 - **Windows only, in practice.** Built and tested only on Windows 11. On macOS or Linux, the engine, CLI, Studio and export should run with Node and ffmpeg installed, but this is untested. These parts are Windows-only:
   - the setup script and launchers
   - OCR in Recreate
@@ -263,7 +331,8 @@ AnimaGen is designed to be driven by an agent as well as by a person.
 - **Online features** need internet and depend on outside services (Iconify, Wikipedia, Openverse, websites read for brand kits). Openverse rate-limits anonymous searches.
 
 **Not built yet**
-- Character rigs and lip-sync. Mouth shapes are computed (`audio visemes`), but nothing uses them yet.
+- Bone-level rigging of your own artwork. An uploaded picture moves as a whole, with a head that tilts above a neck line, plus optional drawn arms and face. Separate parts (arms, legs, mouth shapes) from a layered SVG aren't detected yet.
+- Characters turning to profile or three-quarter views. They are always seen from the front, and can only flip left or right.
 - 3D-look styles: clay, low-poly, paper cut-out, rubber hose.
 - Studio isn't password-protected. It listens only on `127.0.0.1`, so it is reachable only from your own computer.
 
@@ -301,8 +370,9 @@ AnimaGen/
 │  ├─ project/              store (rev-checked saves, history), JSON Patch with ID paths, pipeline stages, validation
 │  ├─ lint/                 timing, layout, readability and pipeline checks
 │  ├─ render/               Node rendering, export workers, motion blur, mix graph, loudness, file check, subtitles, beats
-│  ├─ gen/                  idea → video: brains, plan, diagrams, graphics, icons, recipes, reflow, brand
+│  ├─ gen/                  idea → video: brains, plan, diagrams, graphics, icons, recipes, presenter, end screen, reflow, brand
 │  ├─ sound/                synthesis (DSP, effects, composer), library, sound design
+│  ├─ character/            mascot library: starters, creator parts, Open Peeps, your picture, from a reference
 │  ├─ reverse/              reference video → project (read, OCR, rebuild, diff)
 │  ├─ studio/               server (HTTP API, jobs, events) and app/ (browser editor)
 │  └─ cli/                  command-line verbs

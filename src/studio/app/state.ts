@@ -7,7 +7,7 @@ import { ProjectClient } from './api.js';
 import { measurer } from './engine.js';
 import { debounce, toast } from './ui.js';
 
-export type PanelId = 'scenes' | 'add' | 'animate' | 'style' | 'sound' | 'claude';
+export type PanelId = 'scenes' | 'add' | 'animate' | 'characters' | 'style' | 'sound' | 'claude';
 export type Part = 'canvas' | 'timeline' | 'inspector' | 'panel' | 'top' | 'all';
 
 export const S = {

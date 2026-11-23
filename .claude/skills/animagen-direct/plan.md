@@ -63,3 +63,22 @@ Rules of thumb:
 - **Accuracy:** keep facts and numbers accurate. The diagrams draw exactly what you give them.
 - **Pacing:** one idea per scene, 10–30 spoken words.
 - **Length:** roughly scenes = seconds ÷ 6.5.
+
+## Presenter (when the video has a mascot: `generate --presenter auto|<id>`)
+Give each scene `"presenter": {"expression": "...", "gesture": "..."}`:
+- **expression:** how the line feels: happy, joyful, excited, curious, thinking, amazed, surprised, worried, sad, skeptical, determined, proud, laugh… (`animagen character parts`).
+- **gesture:** one per scene, timed by the tool to the word of the first item:
+  - wave: the first scene and goodbye
+  - point: at the diagram or item
+  - present: "here it is"
+  - explain: talking hands
+  - think: a question
+  - shrug, nod, shake (a myth)
+  - surprise: a striking number
+  - celebrate: the ending
+  - thumbsUp, clap, facepalm (a common mistake), jump, or none
+- Without cues the tool picks them from the words. Cues make the host feel directed rather than random.
+
+Example: `{"narration": "Jupiter has ninety-five known moons.", "layout": "stat", "number": "95", "items": [...], "presenter": {"expression": "amazed", "gesture": "surprise"}}`.
+
+End screen: `--channel <id>` (from `animagen channel save …`) adds a final scene with logo, handles and a subscribe/follow button. Don't write that scene in the plan yourself.

@@ -3,14 +3,14 @@
 //   local  - a small open model bundled with AnimaGen (llama.cpp + Qwen 3 4B), offline
 //   noai   - no model at all: Wikipedia + classic extractive summarising (noai.ts)
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, mkdirSync, renameSync, createWriteStream } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, mkdirSync, renameSync, createWriteStream, copyFileSync } from 'node:fs';
+import { join, resolve, extname } from 'node:path';
 import { tmpdir, cpus } from 'node:os';
 import { planPrompt, planSchema, scenesFor, normalizePlan, type VideoPlan } from './plan.js';
 import { planNoAI } from './noai.js';
 
 export type BrainId = 'claude' | 'local' | 'noai';
-export interface PlanRequest { idea: string; seconds?: number; lengthNote?: string; audience?: string }
+export interface PlanRequest { idea: string; seconds?: number; lengthNote?: string; audience?: string; presenter?: boolean }
 export type Progress = (msg: string, frac?: number) => void;
 
 // ---- availability ---------------------------------------------------------------------
@@ -50,8 +50,8 @@ export async function brainStatus() {
 
 // ---- Claude (headless Claude Code) -----------------------------------------------------
 async function planClaude(req: PlanRequest, progress: Progress): Promise<unknown> {
-  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true });
-  const schema = JSON.stringify(planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true }));
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true, presenter: req.presenter });
+  const schema = JSON.stringify(planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true, presenter: req.presenter }));
   const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-')); // empty dir: no project files or instructions leak in
   progress('Claude is writing the script and planning the scenes…', 0.05);
   try {
@@ -97,8 +97,8 @@ async function ensureServer(progress: Progress): Promise<number> {
 
 async function planLocal(req: PlanRequest, progress: Progress): Promise<unknown> {
   const port = await ensureServer(progress);
-  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: false });
-  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: false });
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: false, presenter: req.presenter });
+  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: false, presenter: req.presenter });
   const expect = 140 * scenesFor(req.seconds ?? 180) + 100; // rough output tokens, for the progress bar
   const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -168,12 +168,18 @@ export async function installLocal(progress: Progress) {
 }
 
 // ---- generic structured asks (used by AI edits) ---------------------------------------------
-/** Ask Claude Code (headless, no tools) for JSON matching `schema`. model: sonnet | opus | haiku. */
-export async function askClaude(prompt: string, schema: object, model: string, progress: Progress): Promise<unknown> {
+/**
+ * Ask Claude Code (headless) for JSON matching `schema`. model: sonnet | opus | haiku.
+ * No tools, except with `files`: they are copied into its working folder as ref.<ext>
+ * (ref2.<ext>, …) and it may only Read them (used to look at reference images).
+ */
+export async function askClaude(prompt: string, schema: object, model: string, progress: Progress, files: string[] = []): Promise<unknown> {
   const cwd = mkdtempSync(join(tmpdir(), 'animagen-claude-'));
+  files.forEach((f, i) => copyFileSync(f, join(cwd, `ref${i ? i + 1 : ''}${extname(f).toLowerCase()}`)));
+  const tools = files.length ? ['--tools', 'Read', '--allowedTools', 'Read'] : ['--tools', ''];
   try {
     const out = await new Promise<string>((res, rej) => {
-      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', model], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      const p = spawn(process.platform === 'win32' ? 'claude.exe' : 'claude', ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), ...tools, '--strict-mcp-config', '--no-session-persistence', '--model', model], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
       let o = '', e = '';
       p.stdout.on('data', (d) => (o += d));
       p.stderr.on('data', (d) => (e += d));

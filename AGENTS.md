@@ -15,7 +15,7 @@ Claude Code also loads [`CLAUDE.md`](CLAUDE.md) and the skills in `.claude/skill
 ## Build, test, run
 ```powershell
 npm install; node build.mjs                   # dist/ (CLI bundle, export worker, Studio app)
-npm test                                      # build + 55 tests; run before every commit
+npm test                                      # build + 63 tests; run before every commit
 npm run typecheck
 node bin/animagen.mjs --help                  # every verb
 node bin/animagen.mjs studio --open           # the app (http://127.0.0.1:5180)
@@ -31,6 +31,9 @@ Voice needs `scripts/setup.ps1 -Voice` (Python venv and Kokoro model). Export ne
 4. Never approve stages; ask the person to approve in Studio. Render `--quality final` only when they say "go". Drafts are free.
 5. The person's notes are a to-do list. Act on them only when asked, then `comments resolve <id> --note "what changed"`.
 6. For a new video, write a small plan and run `generate --plan plan.json`. Don't hand-place layers. See `.claude/skills/animagen-direct/plan.md`.
+   - Add `--presenter auto|<id>` for a mascot, and `--channel <id>` for an end screen.
+   - Give each plan scene `presenter: {expression, gesture}` to direct the mascot.
+7. Characters: `character list`, `character sheet <id>` (look at it), `character add <id>`. Animate them with `char.*` motions and `expression` keys, as patches.
 
 Skills (read the one that fits):
 
@@ -64,6 +67,9 @@ Skills (read the one that fits):
 | Export, motion blur, audio mix, file check | `src/render/` |
 | Idea → video (brains, plan, diagrams, graphics) | `src/gen/` |
 | Music, effects, sound design | `src/sound/` |
+| Characters (draw, rig, expressions), gestures | `src/core/character.ts`, `char.*` in `src/core/presets.ts` |
+| Character library, Open Peeps, uploads, reference | `src/character/` |
+| Presenter, end screen, channel profiles, upload kit | `src/gen/presenter.ts`, `outro.ts`, `channels.ts`, `src/render/publish.ts` |
 | Reference video → project | `src/reverse/`, `scripts/ocr.ps1` |
 | Studio server and browser app | `src/studio/`, `src/studio/app/` |
 | CLI verbs | `src/cli/main.ts` |

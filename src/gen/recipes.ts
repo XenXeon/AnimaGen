@@ -7,6 +7,7 @@ import type { PlanScene, ActionId } from './plan.js';
 import { arrowPath, makeGraphic, tokenColor as T } from './graphics.js';
 import { buildDiagram } from './diagrams.js';
 import { zones } from '../core/layoutzones.js';
+import { outro } from './outro.js';
 
 export interface WordT { text: string; f0: number; f1: number }
 export interface RecipeCtx {
@@ -28,6 +29,8 @@ export interface RecipeCtx {
   safe: [number, number, number, number];
   /** Text width in px (real font metrics when available). */
   measure?: (text: string, size: number, o?: { weight?: number; font?: string; italic?: boolean }) => number;
+  /** A presenter stands beside the content (its strip is already removed from `safe`). */
+  presenter?: boolean;
 }
 export interface RecipeOut { layers: Layer[]; motions: MotionInstance[]; tracks: Record<string, Keyframe[]>; transitionIn?: Scene['transitionIn']; background: Scene['background'] }
 
@@ -644,7 +647,8 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   const b = new Builder(c);
   decor(b);
   const s = c.scene;
-  switch (s.diagram ? 'diagram' : s.layout) {
+  if (s.outro) outro(b, s.outro, { presenter: !!c.presenter });
+  else switch (s.diagram ? 'diagram' : s.layout) {
     case 'diagram': buildDiagram(b, s.diagram!); break;
     case 'title': title(b); break;
     case 'steps': steps(b); break;
@@ -669,7 +673,7 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   // Keep the still moments alive (zoom scenes drive the camera themselves).
   if (s.layout !== 'zoom') b.motion('ambient.push', 'camera', 0, { zoomTo: 1.035, ...(b.still < c.dur ? { dur: b.still } : {}) });
   const prevZoom = false;
-  const transitionIn = c.index === 0 ? undefined : s.layout === 'ending' ? { preset: 'cut.dip' } : prevZoom ? { preset: 'cut.zoomThrough' } : TRANSITIONS[(c.index - 1) % TRANSITIONS.length];
+  const transitionIn = c.index === 0 ? undefined : s.outro ? { preset: 'cut.crossfade' } : s.layout === 'ending' ? { preset: 'cut.dip' } : prevZoom ? { preset: 'cut.zoomThrough' } : TRANSITIONS[(c.index - 1) % TRANSITIONS.length];
   const background = { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
   return { layers: b.layers, motions: b.motions, tracks: b.tracks, transitionIn, background };
 }

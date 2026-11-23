@@ -9,6 +9,7 @@ import { parseArgs, str, num, type Args } from './args.js';
 import { load, patchProject, readHistory, appendHistory, save, snapshot, create, type Loaded } from '../project/store.js';
 import { validateSchema, validateIds, type Finding } from '../project/validate.js';
 import type { PatchOp } from '../project/idpath.js';
+import type { CharacterSpec as CharacterSpecT } from '../schema/types.js';
 import { newProject, STAGE_TARGET } from '../project/template.js';
 import { approve, setStageStatus, listComments, resolveComment } from '../project/pipeline.js';
 import { lint } from '../lint/lint.js';
@@ -166,12 +167,15 @@ async function main(argv: string[]): Promise<Out> {
       const { parseLength } = await import('../gen/length.js');
       const L = parseLength(str(a, 'length') ?? num(a, 'seconds') ?? 60);
       const seconds = L.seconds;
-      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'] };
+      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'], presenter: false };
       const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
       const { stopLocal } = await import('../gen/brains.js');
-      const plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note }, (m) => say(m));
+      const { presenterSpec, channelProfile, withOutro, installExtras } = await import('../gen/extras.js');
+      const host = presenterSpec(str(a, 'presenter'), idea);
+      const channel = channelProfile(str(a, 'channel'));
+      let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host }, (m) => say(m));
       if (brain === 'local') stopLocal(); // free the ~5 GB model before the voice and render work
       if (a['plan-only']) return { ok: true, verb, plan };
       const slugged = plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';
@@ -182,6 +186,14 @@ async function main(argv: string[]): Promise<Out> {
       create(dir, p0);
       for (const d of ['assets', 'audio', 'refs', 'renders']) mkdirSync(join(dir, d), { recursive: true });
       let l = load(dir);
+      // The presenter (project.characters.host) and the channel end screen, before the voice.
+      const ex = installExtras(l, { presenter: host, channel }, who);
+      l = ex.loaded;
+      if (ex.channel) {
+        plan = withOutro(plan, ex.channel, str(a, 'aspect', '16x9') === '9x16');
+        l = patchProject(l, [{ op: 'replace', path: '/extensions/generator/plan', value: plan }], { who }).loaded;
+      }
+      Object.assign(o, { presenter: !!host });
       l = save(l, skeleton(l.project, plan, o), who, 'patch', 'generated skeleton');
       const graphics = resolvePlan(plan, { online: !a.offline });
       if (o.voice) { say('Recording the narration…'); l = voiceover(l, { fit: true, voice: o.voiceName }, { who }).loaded; }
@@ -198,6 +210,69 @@ async function main(argv: string[]): Promise<Out> {
       const counts: Record<string, number> = {};
       for (const r of resolved.values()) counts[r.source] = (counts[r.source] ?? 0) + 1;
       return ok(verb, l, { project: dir, title: plan.title, scenes: plan.scenes.length, seconds: +(l.project.scenes.reduce((n, s) => n + s.durationFrames, 0) / l.project.timebase.fps).toFixed(1), graphics: counts, plan });
+    }
+    case 'character': {
+      // Mascots / presenters: the library, the creator's building blocks, and putting one in a video.
+      const lib = await import('../character/library.js');
+      const ch = await import('../core/character.js');
+      const usage = 'character list | parts | show <id> | random [--seed n] [--save] | create --body bean --species cat --color "#5b8cff" [--name N] [...] | peeps [--head short2 --skin edb98a --clothing 8fa7df --accessories glasses --name N] | import <picture> [--name N] | reference <picture> [--brain claude|noai] [--name N] | delete <id> | add <id> [--scene s01|--all] [--as host] [--x 0 --y 300 --h 420] | sheet <id> [--out file.png]';
+      if (!sub || sub === 'list') return { ok: true, verb, characters: lib.listLibrary().map((c) => ({ id: c.id, name: c.spec.name, kind: c.spec.kind, starter: c.starter })) };
+      if (sub === 'parts') return { ok: true, verb, bodies: ch.BODIES, species: ch.SPECIES, eyes: ch.EYES, hair: ch.HAIR, accessories: ch.ACCESSORIES, expressions: ch.EXPRESSION_NAMES, gestures: ch.GESTURES.map((g) => `char.${g}`) };
+      if (sub === 'show') { const s = lib.getCharacter(rest[0] ?? ''); if (!s) throw new CliError(`no character "${rest[0]}"`); return { ok: true, verb, id: rest[0], spec: s }; }
+      if (sub === 'delete') { lib.deleteCharacter(rest[0] ?? ''); return { ok: true, verb, deleted: rest[0] }; }
+      let made: { id: string; spec: CharacterSpecT } | undefined;
+      if (sub === 'random') { const spec = lib.randomCharacter(num(a, 'seed', Date.now())); made = { id: a.save ? lib.saveCharacter(spec) : '', spec }; }
+      if (sub === 'create') {
+        const spec = lib.normalizeCharacter({ name: str(a, 'name', 'Mascot'), body: str(a, 'body'), species: str(a, 'species'), eyes: str(a, 'eyes'), hair: str(a, 'hair'), accessories: str(a, 'accessories')?.split(',').map((x) => x.trim()), render: str(a, 'render'), colors: { body: str(a, 'color'), belly: str(a, 'belly'), accent: str(a, 'accent'), hair: str(a, 'hair-color'), skin: str(a, 'skin') } });
+        made = { id: lib.saveCharacter(spec, str(a, 'id')), spec };
+      }
+      if (sub === 'peeps') made = await lib.fetchPeeps({ head: str(a, 'head'), skin: str(a, 'skin'), clothing: str(a, 'clothing'), accessories: str(a, 'accessories'), facialHair: str(a, 'facial-hair'), seed: str(a, 'seed'), name: str(a, 'name') });
+      if (sub === 'import') { if (!rest[0]) throw new CliError('character import <picture.png|svg>'); made = await lib.importImage(resolve(rest[0]), str(a, 'name')); }
+      if (sub === 'reference') {
+        if (!rest[0]) throw new CliError('character reference <picture> [--brain claude|noai]');
+        const spec = await lib.characterFromReference(resolve(rest[0]), (str(a, 'brain', 'claude') as 'claude' | 'noai'), (m) => { if (!a.json) process.stderr.write(`${m}\n`); });
+        if (str(a, 'name')) spec.name = str(a, 'name');
+        made = { id: lib.saveCharacter(spec), spec };
+      }
+      if (made) return { ok: true, verb, action: sub, ...made };
+      if (sub === 'sheet') {
+        const spec = lib.getCharacter(rest[0] ?? '');
+        if (!spec) throw new CliError(`no character "${rest[0]}"`);
+        const { characterSheet } = await import('../character/sheet.js');
+        const out = resolve(str(a, 'out') ?? `character-${rest[0]}.png`);
+        await characterSheet(spec, out);
+        return { ok: true, verb, file: out };
+      }
+      if (sub === 'add') {
+        // Puts a library character into this project and onto one scene (or all of them).
+        const l = load(projectDir);
+        const spec = lib.getCharacter(rest[0] ?? '');
+        if (!spec) throw new CliError(`no character "${rest[0]}" (character list)`);
+        const cid = str(a, 'as', lib.safeId(rest[0]!).replace(/-/g, '_'));
+        const ops = lib.installOps(l.project, l.dir, cid!, spec);
+        const fmt = l.project.formats[0];
+        const scenes = a.all ? l.project.scenes : l.project.scenes.filter((s) => s.id === str(a, 'scene', l.project.scenes[0]?.id));
+        if (!scenes.length) throw new CliError('no such scene');
+        for (const s of scenes) ops.push({ op: 'add', path: `/scenes/${s.id}/layers/-`, value: { id: `${s.id}_${cid}`, type: 'character', name: spec.name ?? cid!, anchor: 'center', props: { character: cid, h: num(a, 'h', Math.round(fmt.h * 0.42)), x: num(a, 'x', Math.round(fmt.w * 0.3)), y: num(a, 'y', Math.round(fmt.h * 0.36)), expression: 'happy', talk: 1 } } });
+        const res = patchProject(l, ops, { who, expectRev: num(a, 'expect-rev'), changeRequest: str(a, 'change-request') });
+        return ok(verb, res.loaded, { action: 'add', character: cid, scenes: scenes.map((s) => s.id) });
+      }
+      throw new CliError(usage);
+    }
+    case 'channel': {
+      // Channel profiles for end screens and upload kits (saved once, reused for every video).
+      const ch = { ...(await import('../gen/channels.js')), ...(await import('../gen/outro.js')) };
+      if (!sub || sub === 'list') return { ok: true, verb, channels: ch.listChannels() };
+      if (sub === 'show') { const p = ch.getChannel(rest[0] ?? ''); if (!p) throw new CliError(`no channel "${rest[0]}"`); return { ok: true, verb, id: rest[0], profile: p }; }
+      if (sub === 'delete') { ch.deleteChannel(rest[0] ?? ''); return { ok: true, verb, deleted: rest[0] }; }
+      if (sub === 'save') {
+        const name = str(a, 'name');
+        if (!name) throw new CliError('channel save --name "My Channel" [--tagline T] [--logo logo.png] [--cta Subscribe] [--youtube @me --tiktok @me --instagram @me --x @me --website example.com ...] [--watch-next off]');
+        const links = ch.PLATFORMS.filter((p) => str(a, p)).map((p) => ({ platform: p, handle: str(a, p)! }));
+        const id = ch.saveChannel({ name, tagline: str(a, 'tagline'), cta: str(a, 'cta'), outroLine: str(a, 'line'), links, watchNext: str(a, 'watch-next') !== 'off' }, str(a, 'id'), str(a, 'logo') ? resolve(str(a, 'logo')!) : undefined);
+        return { ok: true, verb, id, profile: ch.getChannel(id) };
+      }
+      throw new CliError('channel list | show <id> | save --name N [...] | delete <id>');
     }
     case 'graphics': {
       // The built-in procedural illustration library.
@@ -450,6 +525,15 @@ async function main(argv: string[]): Promise<Out> {
         writeFileSync(subtitles, toSrt(captionCues(l.project)));
       }
       return ok(verb, l, { ...res, subtitles, loudness, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+    }
+    case 'publish': {
+      // Upload kit per platform: video in the right shape and loudness, captions, thumbnail, title/description/tags.
+      const { publishKit, KIT_PLATFORMS } = await import('../render/publish.js');
+      const platforms = (str(a, 'platforms') ?? sub ?? 'youtube').split(',').map((x) => x.trim()).filter(Boolean);
+      const quality = str(a, 'quality', 'draft') as 'draft' | 'final';
+      const kit = await publishKit(l.dir, platforms, { quality, res: str(a, 'res'), onProgress: a.json ? undefined : (m) => process.stderr.write(`\r  ${m}`.padEnd(70)) });
+      if (!a.json) process.stderr.write('\n');
+      return ok(verb, l, { quality, kit, platforms: Object.keys(KIT_PLATFORMS) });
     }
     case 'reflow': {
       // The same video in another shape, as a new project beside this one.

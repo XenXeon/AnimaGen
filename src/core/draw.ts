@@ -8,6 +8,7 @@ import type { GlyphText } from './fonts.js';
 import { cachedPlan, flatten, morphPathData, parsePath, planMorph, type Cmd } from './morph.js';
 import { resolveEase } from './easing.js';
 import { withAlpha } from './color.js';
+import { drawCharacter } from './character.js';
 import type { Tokens } from './tokens.js';
 
 // Minimal structural types so the same code accepts browser and napi contexts.
@@ -297,6 +298,7 @@ function drawNode(ctx: Ctx, n: Node, o: DrawOpts, W: number, H: number, top: boo
 
   const body = () => {
     if (n.type === 'text') drawText(ctx, n, o);
+    else if (n.type === 'character') drawCharacter(ctx, n, o);
     else if (n.type === 'image') {
       const img = n.layer.asset ? o.images?.get(n.layer.asset) : undefined;
       if (img) {

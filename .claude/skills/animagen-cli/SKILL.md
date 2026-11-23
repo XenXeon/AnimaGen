@@ -55,6 +55,20 @@ description: Reference for the AnimaGen CLI - every verb, JSON envelopes, error 
 | `sound design [--mood calm\|curious\|upbeat\|inspiring\|tech\|dramatic\|playful\|lofi\|gentle\|wonder] [--no-music] [--no-sfx] [--seed n]` / `sound clear` | Music composed for the cut plus restrained, levelled effects. Replaces only generated clips (`source.library: "animagen"`). |
 | `sounds list` / `render <id> [--variant n] [--out f.wav]` / `search "<words>" [--music\|--sfx]` / `add <id\|ov:ID> --at <frame\|12.5s> [--lane sfx] [--gain -14] [--variant n] [--music]` | The built-in effects library (about 35, made in code) and Openverse (CC0/CC BY; credit saved in `source`). |
 
+### Characters, channel, upload kit
+| Verb | Use |
+|---|---|
+| `character list` / `parts` / `show <id>` | The library (12 starters plus saved ones) and the building blocks: bodies, species, eyes, hair, accessories, expressions, gestures. |
+| `character create --name N --body bean\|ball\|ghost\|blob\|human\|robot\|critter\|box [--species cat\|bear\|bunny\|dog\|mouse\|fox\|monster\|alien\|bird] [--eyes round\|dot\|oval\|screen] [--hair …] [--accessories glasses,cap,…] [--color "#5b8cff" --belly … --accent … --skin … --hair-color …] [--render pixel]` | Design and save a procedural mascot. |
+| `character random [--seed n] [--save]` / `peeps [--head short2 --skin edb98a --clothing 8fa7df --accessories glasses --facial-hair …] [--name N]` | A random mascot, or an Open Peeps person (CC0) with every face downloaded once (internet). |
+| `character import <picture.png\|svg> [--name N]` / `reference <picture> [--brain claude\|noai]` | The user's own picture as a character (flat background removed), or a mascot designed from a reference image (Claude looks at it; `noai` uses its colours). |
+| `character sheet <id> [--out f.png]` | Every expression and several gestures in one PNG. Look at it. |
+| `character add <id> [--scene s01 \| --all] [--as host] [--x --y --h]` | Puts it in this project (files copied in) and on a scene. |
+| `channel save --name N [--tagline T] [--logo f.png] [--cta Subscribe] [--youtube @x --tiktok @x --instagram @x --x @x --facebook … --linkedin … --twitch … --threads … --website …] [--line "custom outro"] [--watch-next off]` / `list` / `show` / `delete` | Channel profiles for end screens and upload kits. |
+| `publish [--platforms youtube,shorts,tiktok,reels,square] [--quality draft\|final] [--res 1080p]` | Upload kit in `renders/publish/<platform>/`: the video (reflowed to 9:16 when needed), `.srt`, `thumbnail.png`, `upload.txt/json`. Final only after "go". |
+
+`generate` also takes `--presenter auto|<library id>` and `--channel <id>`.
+
 ### Reference videos (Phase 6)
 | Verb | Use |
 |---|---|

@@ -34,6 +34,20 @@ CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name
 - Levels: music about 10 dB under the voice and ducked a further 11 dB under spoken words; effects 17 to 24 dB under the voice, at most one per scene, none on dissolves. Don't add an effect to every move.
 - Add one sound: `sounds add <id> --at 12.5s --lane sfx` (`sounds list` for ids, `sounds search "rain" --sfx` for Openverse CC0/CC BY).
 
+## Characters (presenters and mascots)
+- **The layer:** a `character` layer (`props.character` names a spec in `project.characters`) draws a rigged cartoon. Blinking, breathing and lip-sync to `cues.words` happen on their own.
+- **Acting:**
+  - Set `props.expression`: `happy`, `curious`, `amazed`, `worried`, `thinking`… (`character parts` lists all 30).
+  - Switch it at a moment with `char.say {expression}`.
+  - Add gestures as motions: `char.wave`, `char.point {side, dir}`, `char.present`, `char.explain`, `char.think`, `char.shrug`, `char.celebrate`, `char.surprise`, `char.nod`, `char.shake`, `char.thumbsUp`, `char.walkIn` and more.
+- **Placing one:** `character list`, then `character add <id> --scene s02` (or `--all`). After designing or changing one, look at `character sheet <id>`.
+- **In generated videos:** `generate … --presenter auto|<id>`. Direct each scene with `presenter: {expression, gesture}` in the plan.
+- **Taste:** one gesture per idea, timed to the word it's about. React (amazed, worried) to the line's emotion. Never gesture all the time: the idle life is enough between beats.
+
+## End screens and upload kits
+- `channel save --name "…" --logo logo.png --youtube @x --tiktok @x …` stores a profile once. `generate … --channel <id>` adds the end-screen scene, and the voice reads its line.
+- `publish --platforms youtube,shorts,tiktok,reels,square` writes `renders/publish/<platform>/`: the video, `.srt`, a thumbnail, and `upload.txt` with the title, a description with chapters, credits and links, and tags. Use `--quality final` only after the user says "go".
+
 ## Finishing
 - `render --quality final` (after "go") adds motion blur, levels the mix to -14 LUFS and writes an `.srt`. Then `check <mp4> --platform youtube`.
 - Exports use one worker per spare core, limited by free memory (motion blur at 4K is heavy). If an export fails with a memory error, use a lower `--res` or `--workers 2`.

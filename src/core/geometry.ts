@@ -2,6 +2,7 @@
 // layer origins and screen-space bounding boxes for lint/inspect.
 import type { Node, Props, SceneFrame } from './evaluate.js';
 import { layoutText, type Measurer } from './text.js';
+import { characterBox } from './character.js';
 
 export function anchorPoint(anchor: string | undefined, W: number, H: number): [number, number] {
   if (!anchor) return [0, 0];
@@ -29,6 +30,7 @@ export function localBox(n: Node, m: Measurer, imageSize?: (asset: string) => [n
       const w = Number(p.w ?? 100), h = Number(p.h ?? 100);
       return [-w / 2, -h / 2, w, h];
     }
+    case 'character': return characterBox(p, n.char?.spec);
     case 'image': {
       const nat = n.layer.asset ? imageSize?.(n.layer.asset) : undefined;
       const w = Number(p.w ?? nat?.[0] ?? 100), h = Number(p.h ?? nat?.[1] ?? 100);

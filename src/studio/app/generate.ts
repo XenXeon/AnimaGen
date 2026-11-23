@@ -21,7 +21,7 @@ const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixe
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '' };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -50,6 +50,25 @@ export function generatorPanel(): HTMLElement {
   moodSel.addEventListener('change', () => { st.music = moodSel.value === 'off' ? false : moodSel.value; });
   const sfxOn = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
   sfxOn.addEventListener('change', () => { st.sfx = sfxOn.checked; });
+  // Presenter: a mascot that stands beside the content and acts out the narration.
+  const hostSel = h('select', { class: 'mini', title: 'A cartoon presenter that talks, reacts and points at things (design your own in the editor’s Characters panel)' }, h('option', { value: 'none' }, 'No presenter'), h('option', { value: 'auto' }, 'Presenter: pick for the topic')) as HTMLSelectElement;
+  hostSel.addEventListener('change', () => { st.host = hostSel.value; });
+  void getJSON<{ id: string; spec: { name?: string; kind: string } }[]>('/api/characters').then((list) => { for (const c of list) hostSel.add(new Option(`${c.spec.name ?? c.id}${c.spec.kind === 'peeps' ? ' (person)' : c.spec.kind === 'image' ? ' (your picture)' : ''}`, c.id)); }).catch(() => {});
+  // End screen: the channel's logo, handles and a subscribe button, from a saved profile.
+  const chanSel = h('select', { class: 'mini', title: 'An end screen with your logo, channel name, handles and a subscribe/follow button' }) as HTMLSelectElement;
+  const chanForm = h('div', { class: 'chan-form', style: 'display:none' });
+  const loadChannels = (pick?: string) => void getJSON<{ id: string; profile: { name: string } }[]>('/api/channels').then((list) => {
+    chanSel.innerHTML = '';
+    chanSel.add(new Option('No end screen', ''));
+    for (const c of list) chanSel.add(new Option(`End screen: ${c.profile.name}`, c.id));
+    chanSel.add(new Option('+ New channel profile…', '__new'));
+    chanSel.value = pick ?? st.channel ?? '';
+  }).catch(() => {});
+  loadChannels();
+  chanSel.addEventListener('change', () => {
+    if (chanSel.value === '__new') { chanForm.style.display = ''; chanSel.value = st.channel; renderChanForm(chanForm, (id) => { st.channel = id; chanForm.style.display = 'none'; loadChannels(id); }); return; }
+    st.channel = chanSel.value;
+  });
   const go = h('button', { class: 'primary big', onclick: async () => {
     if (idea.value.trim().length < 3) { toast('Describe the video first', 'err'); idea.focus(); return; }
     go.disabled = true;
@@ -96,9 +115,33 @@ export function generatorPanel(): HTMLElement {
       h('div', { class: 'field' }, h('span', null, 'Shape'), seg([['16x9', 'Landscape'], ['9x16', 'Vertical'], ['1x1', 'Square']], st.aspect, (v) => { st.aspect = v; })),
       h('div', { class: 'field' }, h('span', null, 'Voice'), h('div', { class: 'row2' }, h('label', { class: 'check' }, voiceOn, 'Narration'), voiceSel, h('label', { class: 'check' }, capOn, 'Captions'))),
       h('div', { class: 'field' }, h('span', null, 'Sound'), h('div', { class: 'row2' }, moodSel, h('label', { class: 'check', title: 'Whooshes, pops and hits on the moments that matter (never on every move)' }, sfxOn, 'Sound effects'))),
+      h('div', { class: 'field' }, h('span', null, 'Presenter'), hostSel),
+      h('div', { class: 'field' }, h('span', null, 'Ending'), h('div', null, chanSel, chanForm)),
       h('div', { class: 'field wide' }, h('span', null, 'Who writes it'), brains),
       h('div', { class: 'field wide' }, h('span', null, 'Look'), palettes)),
     h('div', { class: 'gen-actions' }, h('span', { class: 'muted tiny' }, 'Ctrl+Enter'), go));
+}
+
+/** A small form for a channel profile (name, logo, tagline, handles, call to action). */
+function renderChanForm(el: HTMLElement, saved: (id: string) => void) {
+  el.innerHTML = '';
+  const PLAT: [string, string][] = [['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['x', 'X'], ['facebook', 'Facebook'], ['linkedin', 'LinkedIn'], ['twitch', 'Twitch'], ['website', 'Website']];
+  const name = h('input', { type: 'text', placeholder: 'Channel or company name' });
+  const tagline = h('input', { type: 'text', placeholder: 'Tagline (optional), e.g. "Science in 3 minutes"' });
+  const cta = h('input', { type: 'text', placeholder: 'Button text: Subscribe / Follow / Visit…' });
+  const logo = h('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.svg' });
+  const handles = PLAT.map(([p, l]) => [p, h('input', { type: 'text', placeholder: l === 'Website' ? 'example.com' : `${l} handle, e.g. @name` })] as const);
+  const save = h('button', { class: 'primary', onclick: async () => {
+    if (!name.value.trim()) { toast('Give the channel a name', 'err'); return; }
+    let logoUpload: string | undefined;
+    const f = logo.files?.[0];
+    if (f) { const r = await fetch(`/api/channels/logo?file=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }).then((x) => x.json()); if (!r.ok) { toast(r.error ?? 'Logo upload failed', 'err'); return; } logoUpload = r.file; }
+    const profile = { name: name.value.trim(), tagline: tagline.value.trim() || undefined, cta: cta.value.trim() || undefined, links: handles.filter(([, i]) => i.value.trim()).map(([p, i]) => ({ platform: p, handle: i.value.trim() })) };
+    const r = await postJSON<{ ok: boolean; id: string }>('/api/channels/save', { profile, logoUpload });
+    toast('Channel saved: it is used for this and future videos', 'ok');
+    saved(r.id);
+  } }, 'Save channel');
+  el.append(name, tagline, h('label', { class: 'c-field' }, h('span', null, 'Logo'), logo), cta, ...handles.map(([, i]) => i), h('div', { class: 'row2' }, save, h('button', { onclick: () => { el.style.display = 'none'; } }, 'Cancel')));
 }
 
 let installEvents: EventSource | null = null;

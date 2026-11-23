@@ -74,7 +74,16 @@ export async function loadImages(project: Project, id: string) {
     try { await img.decode(); images.set(key, img as unknown as ImageLike); images.set(aid, img as unknown as ImageLike); } catch { /* lint reports missing assets */ }
   }
 }
-export const imageSize = (aid: string): [number, number] | undefined => { const i = images.get(aid); return i ? [i.width, i.height] : undefined; };
+/** Library pictures referenced as "lib:<id>/<file>" (creator previews before a character is in a project). */
+export async function loadLibImages(spec: { image?: string; faces?: Record<string, string> }) {
+  const refs = [spec.image, ...Object.values(spec.faces ?? {})].filter((v): v is string => !!v && v.startsWith('lib:') && !images.has(v));
+  await Promise.all(refs.map(async (ref) => {
+    const img = new Image();
+    img.src = `/api/characters/file?f=${encodeURIComponent(ref.slice(4))}`;
+    try { await img.decode(); images.set(ref, img as unknown as ImageLike); } catch { /* missing file: drawn as a placeholder */ }
+  }));
+}
+export const imageSize =(aid: string): [number, number] | undefined => { const i = images.get(aid); return i ? [i.width, i.height] : undefined; };
 
 // One canvas maker for the whole page: the engine pools its scratch canvases per maker,
 // so a fresh closure per frame meant two new full-size canvases on every transition frame

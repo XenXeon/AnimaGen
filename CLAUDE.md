@@ -27,6 +27,17 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - Vertical layouts size from the band between headline and captions (`Builder.G`, `band()`); caption zones are shared with `src/core/layoutzones.ts`. Steps and annotate have tall variants (rows; labels above/below).
   - Editor ask bar (`src/studio/aiedit.ts`, `app/askbar.ts`): prompt + scope + model (Sonnet/Opus/Haiku/built-in). The model returns patch ops or replacement plan scenes; only those scenes are rebuilt, in one undoable save.
   - Studio lints in a child process; never run lint (or other long CPU work) inside the server process.
+- Characters (`src/core/character.ts`, `src/character`):
+  - A `character` layer draws a rigged cartoon presenter. It has 30 expressions and `char.*` gestures, and blinks, breathes and lip-syncs to the voice on its own.
+  - Kinds:
+    - procedural, from parts;
+    - Open Peeps (CC0) busts, one face per expression;
+    - the user's own picture.
+  - The library is in `~/.animagen/characters`. Use `character sheet <id>` to check a design.
+  - Generated videos take `--presenter`. The presenter gets a strip beside the content (`src/gen/presenter.ts`).
+- End screens and upload kits:
+  - Channel profiles are in `~/.animagen/channels` (`src/gen/channels.ts`). `--channel <id>` adds an end-screen scene (`outro.ts`, which must stay browser-safe).
+  - `publish --platforms youtube,shorts,…` writes `renders/publish/<platform>/`: the video, `.srt`, thumbnail and `upload.txt`. Final quality only on the user's go.
 - Finishing (`src/render`):
   - `check.ts`: the exported file is measured for loudness, true peak, drop-outs, freezes, black and flashing (`animagen check <mp4> --platform`).
   - Final renders are levelled to -14 LUFS (two-pass loudnorm) and get an `.srt` (`subtitles.ts`).

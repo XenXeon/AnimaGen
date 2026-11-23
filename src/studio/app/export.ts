@@ -77,6 +77,8 @@ export function exportDialog() {
       h('label', { class: 'check', title: hasWords ? 'A .srt file timed to the voice, to upload with the video' : 'Needs a voiceover' }, subs, 'Caption file (.srt)'),
       h('div', { class: 'modal-actions' }, h('span', { class: 'muted small grow' }, 'Saved in the project’s renders folder.'), startBtn),
       progress, result,
+      h('h4', { class: 'p-sub' }, 'Upload kit'),
+      publishRow(),
       h('h4', { class: 'p-sub' }, 'Other shapes'),
       shapesRow(),
       h('h4', { class: 'p-sub' }, 'Previous exports'), list);
@@ -115,4 +117,25 @@ function shapesRow(): HTMLElement {
   } }, label);
   return h('div', { class: 'shapes' }, h('div', { class: 'row2' }, btn('16x9', 'Landscape 16:9'), btn('9x16', 'Vertical 9:16'), btn('1x1', 'Square 1:1')),
     h('p', { class: 'hint' }, 'Makes a copy in the new shape with the same voice and captions. Videos made from an idea are laid out again for the new frame.'), note);
+}
+
+/** One click: a folder per platform with the video in the right shape, captions, thumbnail and upload text. */
+function publishRow() {
+  const all: [string, string][] = [['youtube', 'YouTube'], ['shorts', 'Shorts'], ['tiktok', 'TikTok'], ['reels', 'Reels'], ['square', 'Square']];
+  const chosen = new Set(['youtube']);
+  const note = h('p', { class: 'hint' }, 'Makes renders/publish/<platform>/ with the video (vertical platforms get a re-laid-out vertical version), captions, a thumbnail and upload.txt: title, description with chapters, credits and your channel links, and tags. Final quality.');
+  const btn = h('button', { class: 'primary' }, 'Make the upload kit');
+  let job = '';
+  const onJob = (e: Event) => {
+    const j = (e as CustomEvent).detail as { id: string; status: string; done: number; total: number; message: string };
+    if (j.id !== job) return;
+    note.textContent = j.status === 'running' ? `${j.message} ${j.total ? Math.round((j.done / j.total) * 100) + '%' : ''}` : j.message;
+    if (j.status !== 'running') { btn.disabled = false; document.removeEventListener('ag-job', onJob); if (j.status === 'done') void postJSON(`${S.client.base()}/reveal`, { file: 'publish' }); }
+  };
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const r = await postJSON<{ job?: { id: string; message: string } }>(`${S.client.base()}/publish`, { platforms: [...chosen] });
+    if (r.job) { job = r.job.id; note.textContent = r.job.message; document.addEventListener('ag-job', onJob); } else btn.disabled = false;
+  };
+  return h('div', null, h('div', { class: 'chips' }, all.map(([k, l]) => h('button', { class: `chip${chosen.has(k) ? ' on' : ''}`, onclick: (ev: Event) => { if (chosen.has(k)) chosen.delete(k); else chosen.add(k); (ev.currentTarget as HTMLElement).classList.toggle('on'); } }, l))), note, btn);
 }

@@ -2,7 +2,7 @@
 // stay visible on hover (title attributes) so Claude-speak and UI-speak meet.
 import type { Tokens } from '../../core/tokens.js';
 
-export type Category = 'entrance' | 'emphasis' | 'exit' | 'move' | 'camera' | 'text' | 'other';
+export type Category = 'entrance' | 'emphasis' | 'exit' | 'move' | 'camera' | 'text' | 'character' | 'other';
 
 export const CATEGORY: Record<Category, { label: string; hint: string; color: string }> = {
   entrance: { label: 'Entrance', hint: 'How it appears', color: '#3ccf8e' },
@@ -11,11 +11,31 @@ export const CATEGORY: Record<Category, { label: string; hint: string; color: st
   move: { label: 'Move & morph', hint: 'Go somewhere or turn into something else', color: '#6aa6ff' },
   exit: { label: 'Exit', hint: 'How it leaves', color: '#ff6b7f' },
   camera: { label: 'Camera', hint: 'Moves the whole scene', color: '#b38cff' },
+  character: { label: 'Acting', hint: 'Gestures and reactions for characters', color: '#ff8fb1' },
   other: { label: 'Other', hint: '', color: '#9a97a4' },
 };
 
 export interface PresetName { name: string; cat: Category; blurb: string }
 export const PRESET_NAMES: Record<string, PresetName> = {
+  'char.wave': { name: 'Wave', cat: 'character', blurb: 'Waves hello or goodbye.' },
+  'char.point': { name: 'Point', cat: 'character', blurb: 'Points at something beside it (choose the side).' },
+  'char.present': { name: 'Here it is', cat: 'character', blurb: 'Opens both palms toward the content.' },
+  'char.explain': { name: 'Explain', cat: 'character', blurb: 'Small hand beats while talking.' },
+  'char.think': { name: 'Think', cat: 'character', blurb: 'Hand to chin, eyes up.' },
+  'char.shrug': { name: 'Shrug', cat: 'character', blurb: '"Who knows?"' },
+  'char.celebrate': { name: 'Celebrate', cat: 'character', blurb: 'Arms up and a happy hop.' },
+  'char.jump': { name: 'Jump', cat: 'character', blurb: 'Squash, jump, land.' },
+  'char.nod': { name: 'Nod', cat: 'character', blurb: 'Yes.' },
+  'char.shake': { name: 'Shake head', cat: 'character', blurb: 'No.' },
+  'char.surprise': { name: 'Startle', cat: 'character', blurb: 'A surprised jump back with hands up.' },
+  'char.thumbsUp': { name: 'Thumbs up', cat: 'character', blurb: 'Approves.' },
+  'char.clap': { name: 'Clap', cat: 'character', blurb: 'Claps a few times.' },
+  'char.facepalm': { name: 'Facepalm', cat: 'character', blurb: '"Oh no."' },
+  'char.bounce': { name: 'Bounce', cat: 'character', blurb: 'Bounces with energy for a while.' },
+  'char.walkIn': { name: 'Walk in', cat: 'character', blurb: 'Walks in from off screen.' },
+  'char.walkOut': { name: 'Walk out', cat: 'character', blurb: 'Walks off screen.' },
+  'char.popIn': { name: 'Pop on', cat: 'character', blurb: 'Springs into the frame.' },
+  'char.say': { name: 'Change expression', cat: 'character', blurb: 'Switches the face at this moment (a blink hides the swap).' },
   'enter.scaleSettle': { name: 'Grow & settle', cat: 'entrance', blurb: 'Grows from a little smaller and settles softly. Great for logos and hero shapes.' },
   'enter.popIn': { name: 'Pop in', cat: 'entrance', blurb: 'Springs up from nothing with a lively overshoot. Icons, badges, stickers.' },
   'enter.drop': { name: 'Drop & bounce', cat: 'entrance', blurb: 'Falls in from above and lands with a bounce.' },
@@ -139,4 +159,4 @@ export const WEIGHT_NAMES: Record<number, string> = { 300: 'Light', 400: 'Regula
 
 export const KIT_NAMES: Record<string, string> = { none: 'Original', flat: 'Original + finish', pixel: '16-bit pixel', riso: 'Risograph print', ascii: 'ASCII terminal', blueprint: 'Blueprint', ink: 'Ink silhouette' };
 
-export const layerKindName = (type: string, role?: string) => role === 'caption' ? 'Caption' : role === 'illustration' ? 'Illustration' : ({ text: 'Text', rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', image: 'Image', group: 'Group' } as Record<string, string>)[type] ?? type;
+export const layerKindName = (type: string, role?: string) => role === 'caption' ? 'Caption' : role === 'illustration' ? 'Illustration' : ({ text: 'Text', rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', image: 'Image', group: 'Group', character: 'Character' } as Record<string, string>)[type] ?? type;

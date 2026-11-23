@@ -15,6 +15,7 @@ import { skeleton, buildScenes, type GenOptions } from '../gen/build.js';
 import { resolvePlan, resolveItem } from '../gen/resolve.js';
 import { PALETTES } from '../gen/palettes.js';
 import type { Project } from '../schema/types.js';
+import { presenterSpec, channelProfile, withOutro, installExtras } from '../gen/extras.js';
 
 export const GENERATOR = 'animagen-generator';
 
@@ -32,7 +33,7 @@ export interface GenDeps {
   body: (req: IncomingMessage) => Promise<Record<string, unknown>>;
 }
 
-type Gen = { idea: string; options: GenOptions & { aspect: string; fps: number }; plan?: VideoPlan; status: 'planning' | 'plan' | 'building' | 'built' | 'error'; error?: string; credits?: unknown[]; sources?: string[] };
+type Gen = { idea: string; options: GenOptions & { aspect: string; fps: number; host?: string; channel?: string }; plan?: VideoPlan; status: 'planning' | 'plan' | 'building' | 'built' | 'error'; error?: string; credits?: unknown[]; sources?: string[] };
 const genOf = (p: Project): Gen | undefined => (p.extensions as { generator?: Gen } | undefined)?.generator;
 
 function writeGen(l: Loaded, patch: Partial<Gen>, who: string, note: string): Loaded {
@@ -50,7 +51,7 @@ export function generateRoutes(d: GenDeps) {
     const j = d.newJob(id, 'plan', 'Writing the plan…');
     running.add(id);
     try {
-      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds, lengthNote: g.options.length }, (m, f) => d.progress(j, m, f));
+      const plan = await makePlan(brain, { idea: g.idea, seconds: g.options.seconds, lengthNote: g.options.length, presenter: !!g.options.host && g.options.host !== 'none' }, (m, f) => d.progress(j, m, f));
       writeGen(load(dir), { plan, status: 'plan', options: { ...g.options, brain } }, GENERATOR, `plan written (${brain})`);
       const l = load(dir);
       if (l.project.meta.title !== plan.title) { const p = { ...l.project, meta: { ...l.project.meta, title: plan.title } }; save(l, p, GENERATOR, 'patch', 'title from plan'); }
@@ -65,11 +66,17 @@ export function generateRoutes(d: GenDeps) {
     const dir = d.dirOf(id);
     const g = genOf(load(dir).project);
     if (!g?.plan) throw Object.assign(new Error('no plan to build'), { status: 400 });
-    const plan = g.plan, o = g.options;
+    let plan = g.plan;
+    const o = { ...g.options };
     const j = d.newJob(id, 'build', 'Building the video…');
     running.add(id);
     try {
       writeGen(load(dir), { status: 'building' }, GENERATOR, 'building');
+      // 0. The presenter and the channel end screen (the voice reads the outro line).
+      const host = presenterSpec(o.host, g.idea);
+      const ex = installExtras(load(dir), { presenter: host, channel: channelProfile(o.channel) }, GENERATOR);
+      o.presenter = !!host;
+      if (ex.channel) { plan = withOutro(plan, ex.channel, o.aspect === '9x16'); writeGen(load(dir), { plan }, GENERATOR, 'end screen added'); }
       // 1. Skeleton: palette, beats, estimated scene lengths.
       d.progress(j, 'Laying out the scenes…', 0.04);
       let l = load(dir);
@@ -146,6 +153,7 @@ export function generateRoutes(d: GenDeps) {
         const options = {
           idea, brain, ...(() => { const L = parseLength((b.length as string | undefined) ?? (b.seconds as number | undefined)); return { seconds: L.seconds, length: L.note }; })(), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
           palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, music: b.music === false ? false : typeof b.music === 'string' && b.music !== 'auto' ? b.music : true, sfx: b.sfx !== false, voiceName: String(b.voiceName ?? 'af_heart'),
+          host: typeof b.host === 'string' && b.host ? b.host : 'none', channel: typeof b.channel === 'string' && b.channel ? b.channel : undefined,
         };
         const title = idea.replace(/^(make|create|generate)\s+(a\s+)?(video|explainer)\s+(about|on|that explains|explaining)\s+/i, '').slice(0, 60);
         const id = d.uniqueId(d.slug(title));

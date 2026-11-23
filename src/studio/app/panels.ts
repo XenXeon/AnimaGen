@@ -12,6 +12,7 @@ import { seek, select } from './editor.js';
 import { field, numberCtl, selectCtl } from './inspector.js';
 import { getJSON } from './api.js';
 import { soundBoxes } from './soundpanel.js';
+import { charactersPanel } from './charpanel.js';
 
 export function openAnimate() {
   S.panel = 'animate';
@@ -23,7 +24,7 @@ export function renderPanel(el: HTMLElement) {
   el.innerHTML = '';
   if (!S.prep) return;
   stopPreviews();
-  ({ scenes: scenesPanel, add: addPanel, animate: animatePanel, style: stylePanel, sound: soundPanel, claude: claudePanel })[S.panel](el);
+  void ({ scenes: scenesPanel, add: addPanel, animate: animatePanel, characters: charactersPanel, style: stylePanel, sound: soundPanel, claude: claudePanel })[S.panel](el);
 }
 const head = (title: string, sub?: string) => h('div', { class: 'p-head' }, h('h3', null, title), sub ? h('p', { class: 'muted small' }, sub) : null);
 
@@ -96,10 +97,11 @@ function animatePanel(el: HTMLElement) {
   const sl = selectedLayer();
   const layer = sl?.layer ?? null;
   const isText = layer?.type === 'text';
+  const isChar = layer?.type === 'character';
   el.append(head('Animate', layer ? `Hover to preview on “${layer.name ?? layer.id}”, click to add it at the playhead.` : 'Select something in the frame to animate it. Camera moves work on the whole scene.'));
-  const cats: Category[] = ['entrance', 'text', 'emphasis', 'move', 'exit', 'camera'];
+  const cats: Category[] = [...(isChar ? ['character' as Category] : []), 'entrance', 'text', 'emphasis', 'move', 'exit', 'camera'];
   for (const cat of cats) {
-    const items = Object.values(PRESETS).filter((p) => (PRESET_NAMES[p.id]?.cat ?? 'other') === cat && (cat === 'camera' ? true : layer && (p.targets === 'any' || (p.targets === 'text' && isText))));
+    const items = Object.values(PRESETS).filter((p) => (PRESET_NAMES[p.id]?.cat ?? 'other') === cat && (cat === 'camera' ? true : layer && (p.targets === 'any' || (p.targets === 'text' && isText) || (p.targets === 'character' && isChar))));
     if (cat === 'camera') items.splice(0, items.length, ...Object.values(PRESETS).filter((p) => p.id === 'ambient.push' || p.id === 'move.camera'));
     if (!items.length) continue;
     el.appendChild(h('h4', { class: 'p-sub', style: `--c:${CATEGORY[cat].color}` }, h('span', { class: 'dot' }), CATEGORY[cat].label, h('span', { class: 'muted tiny' }, ` · ${CATEGORY[cat].hint}`)));

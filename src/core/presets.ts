@@ -60,7 +60,7 @@ export interface PresetDef {
   id: string;
   kind: 'enter' | 'exit' | 'accent' | 'move' | 'ambient' | 'hold';
   description: string;
-  targets: 'any' | 'text' | 'camera';
+  targets: 'any' | 'text' | 'camera' | 'character';
   params: Record<string, ParamDef>;
   expand(c: ExpandCtx): Expansion;
 }
@@ -657,6 +657,123 @@ def({
   expand(c) {
     return { span: [c.start, c.start + frames(c, 'dur')], channels: [], eases: [] };
   },
+});
+
+// ---- character gestures (character layers, src/core/character.ts) -------------------------
+// Each gesture springs into a pose, holds it (with any repeated beats), and eases back to
+// where the character was. String props (hands, expression) switch with a hold.
+const CHAR_DEFAULTS: Record<string, number | string> = { armL: 12, armR: 12, elbowL: 4, elbowR: 4, handL: 'open', handR: 'open', headTilt: 0, lean: 0, squash: 0, hop: 0, turn: 0, nod: 0, lookX: 0, lookY: 0, walk: 0, x: 0 };
+type Beat = [number, Record<string, number | string>];
+function gesture(c: ExpandCtx, beats: Beat[], hold: number, back = 8): Expansion {
+  const s = c.start;
+  const sp: EaseSpec = { spring: c.tokens.resolve('{motion.spring.playful}') as never };
+  const props = new Set(beats.flatMap(([, v]) => Object.keys(v)));
+  const baseOf = (k: string) => (c.base[k] !== undefined ? c.base[k] : CHAR_DEFAULTS[k]) as number | string;
+  const channels: Channel[] = [];
+  const last = beats[beats.length - 1][0];
+  for (const k of props) {
+    const b = baseOf(k);
+    const str = typeof b === 'string';
+    const keys: Keyframe[] = [{ f: s, v: b, ease: str ? 'hold' : sp }];
+    let cur = b;
+    for (const [f, vals] of beats) if (k in vals) { cur = vals[k]; keys.push({ f: s + f, v: cur, ease: str ? 'hold' : sp }); }
+    keys.push({ f: s + last + hold, v: cur, ease: str ? 'hold' : '{motion.ease.move}' });
+    keys.push({ f: s + last + hold + back, v: b });
+    channels.push({ prop: k, keys });
+  }
+  return { span: [s, s + last + hold + back], channels, eases: [{ prop: 'armR', ease: sp, dir: 'accent' }] };
+}
+const gp = (c: ExpandCtx, k: string, d: number) => num(c.params[k], d);
+const sideOf = (c: ExpandCtx) => (String(c.params.side ?? 'right') === 'left' ? 'L' : 'R');
+const charDef = (id: string, description: string, params: Record<string, ParamDef>, expand: (c: ExpandCtx) => Expansion) =>
+  def({ id, kind: 'accent', description, targets: 'character', params, expand });
+
+charDef('char.wave', 'Waves hello (or goodbye).', { times: { type: 'number', default: 3, min: 1, max: 6 }, side: { type: 'enum', default: 'right', options: ['left', 'right'] } }, (c) => {
+  const S = sideOf(c), n = Math.round(gp(c, 'times', 3));
+  const beats: Beat[] = [[0, { [`arm${S}`]: 150, [`elbow${S}`]: 25, [`hand${S}`]: 'open', headTilt: S === 'R' ? -5 : 5 }]];
+  for (let i = 0; i < n * 2; i++) beats.push([8 + i * 5, { [`elbow${S}`]: i % 2 ? 25 : 60 }]);
+  return gesture(c, beats, 6);
+});
+charDef('char.point', 'Points at something (left, right or up).', { side: { type: 'enum', default: 'right', options: ['left', 'right'] }, dir: { type: 'enum', default: 'side', options: ['side', 'up', 'down'] }, hold: { type: 'duration', default: '1.6s' } }, (c) => {
+  const S = sideOf(c), dir = String(c.params.dir ?? 'side');
+  const a = dir === 'up' ? 150 : dir === 'down' ? 55 : 95;
+  return gesture(c, [[0, { [`arm${S}`]: a, [`elbow${S}`]: 0, [`hand${S}`]: 'point', lean: S === 'R' ? 3 : -3, headTilt: S === 'R' ? 4 : -4, lookX: S === 'R' ? 0.7 : -0.7, lookY: dir === 'up' ? -0.6 : 0 }]], frames(c, 'hold'));
+});
+charDef('char.present', 'Open palms: "here it is" / "let me show you".', { hold: { type: 'duration', default: '1.4s' } }, (c) =>
+  gesture(c, [[0, { armL: 60, armR: 60, elbowL: 35, elbowR: 35, handL: 'open', handR: 'open', hop: 2 }], [6, { hop: 0 }]], frames(c, 'hold')));
+charDef('char.explain', 'Talking hands: small beats while explaining.', { dur: { type: 'duration', default: '3s' } }, (c) => {
+  const d = frames(c, 'dur'), beats: Beat[] = [[0, { armR: 45, elbowR: 60, armL: 25, elbowL: 30 }]];
+  for (let f = 10, i = 0; f < d - 8; f += 11, i++) beats.push([f, i % 2 ? { armR: 45, elbowR: 60, lean: 1 } : { armR: 62, elbowR: 40, armL: i % 4 === 0 ? 40 : 25, lean: -1 }]);
+  return gesture(c, beats, 4);
+});
+charDef('char.think', 'Hand to chin, eyes up: thinking it over.', { hold: { type: 'duration', default: '1.8s' } }, (c) =>
+  gesture(c, [[0, { armR: 38, elbowR: 150, handR: 'fist', headTilt: 8, lookX: 0.6, lookY: -0.6 }]], frames(c, 'hold')));
+charDef('char.shrug', 'Shoulders up, palms up: "who knows?"', { hold: { type: 'duration', default: '0.9s' } }, (c) =>
+  gesture(c, [[0, { armL: 42, armR: 42, elbowL: 95, elbowR: 95, headTilt: 7, squash: 0.05 }], [5, { squash: 0 }]], frames(c, 'hold')));
+charDef('char.celebrate', 'Both arms up and a happy hop.', { hops: { type: 'number', default: 2, min: 1, max: 4 } }, (c) => {
+  const n = Math.round(gp(c, 'hops', 2)), beats: Beat[] = [[0, { armL: 160, armR: 160, elbowL: 10, elbowR: 10, squash: 0.08 }]];
+  for (let i = 0; i < n; i++) beats.push([4 + i * 12, { hop: 12, squash: -0.06 }], [10 + i * 12, { hop: 0, squash: 0.06 }]);
+  beats.push([10 + n * 12, { squash: 0 }]);
+  return gesture(c, beats, 6);
+});
+charDef('char.jump', 'Anticipation squash, jump, landing squash.', { height: { type: 'number', default: 18, min: 4, max: 60 } }, (c) =>
+  gesture(c, [[0, { squash: 0.12 }], [5, { squash: -0.1, hop: gp(c, 'height', 18), armL: 60, armR: 60 }], [12, { squash: 0, hop: 0 }], [15, { squash: 0.1 }], [20, { squash: 0 }]], 2));
+charDef('char.nod', 'Nods yes.', { times: { type: 'number', default: 2, min: 1, max: 4 } }, (c) => {
+  const beats: Beat[] = [];
+  for (let i = 0; i < Math.round(gp(c, 'times', 2)); i++) beats.push([i * 8, { nod: 5, lookY: 0.3 }], [i * 8 + 4, { nod: -1, lookY: 0 }]);
+  return gesture(c, beats, 2);
+});
+charDef('char.shake', 'Shakes head no.', { times: { type: 'number', default: 2, min: 1, max: 4 } }, (c) => {
+  const beats: Beat[] = [];
+  for (let i = 0; i < Math.round(gp(c, 'times', 2)); i++) beats.push([i * 8, { turn: -0.6, headTilt: -3 }], [i * 8 + 4, { turn: 0.6, headTilt: 3 }]);
+  return gesture(c, beats, 2);
+});
+charDef('char.surprise', 'A startled jump back, hands up.', {}, (c) =>
+  gesture(c, [[0, { squash: -0.12, hop: 8, armL: 70, armR: 70, elbowL: 110, elbowR: 110, lean: -4 }], [6, { hop: 0, squash: 0.05 }], [10, { squash: 0 }]], 14));
+charDef('char.thumbsUp', 'Thumbs up.', { hold: { type: 'duration', default: '1.2s' } }, (c) =>
+  gesture(c, [[0, { armR: 70, elbowR: 105, handR: 'thumb', headTilt: -5, hop: 3 }], [5, { hop: 0 }]], frames(c, 'hold')));
+charDef('char.clap', 'Claps a few times.', { times: { type: 'number', default: 3, min: 1, max: 6 } }, (c) => {
+  const beats: Beat[] = [[0, { armL: 55, armR: 55, elbowL: 80, elbowR: 80 }]];
+  for (let i = 0; i < Math.round(gp(c, 'times', 3)); i++) beats.push([5 + i * 6, { armL: 50, armR: 50, elbowL: 100, elbowR: 100, squash: 0.03 }], [8 + i * 6, { armL: 58, armR: 58, elbowL: 70, elbowR: 70, squash: 0 }]);
+  return gesture(c, beats, 3);
+});
+charDef('char.facepalm', 'Hand to face: "oh no".', { hold: { type: 'duration', default: '1.2s' } }, (c) =>
+  gesture(c, [[0, { armR: 30, elbowR: 160, handR: 'open', headTilt: 10, nod: 3 }]], frames(c, 'hold')));
+charDef('char.bounce', 'Bounces on the beat for a while (idle energy).', { dur: { type: 'duration', default: '3s' }, every: { type: 'duration', default: '0.5s' } }, (c) => {
+  const d = frames(c, 'dur'), e = Math.max(6, frames(c, 'every')), beats: Beat[] = [];
+  for (let f = 0; f < d; f += e) beats.push([f, { hop: 5, squash: -0.03 }], [f + Math.round(e / 2), { hop: 0, squash: 0.04 }]);
+  return gesture(c, beats, 2);
+});
+charDef('char.walkIn', 'Walks in from off screen to where it stands.', { from: { type: 'enum', default: 'right', options: ['left', 'right'] }, distance: { type: 'number', default: 700, min: 100, max: 3000 }, dur: { type: 'duration', default: '1.6s' } }, (c) => {
+  const s = c.start, d = frames(c, 'dur'), dir = String(c.params.from ?? 'right') === 'left' ? -1 : 1;
+  const x = num(c.base.x, 0), dist = gp(c, 'distance', 700), steps = Math.max(2, Math.round(d / 9));
+  const facing = num(c.base.facing, 1);
+  return { span: [s, s + d + 2], eases: [{ prop: 'x', ease: '{motion.ease.enterSoft}', dir: 'in' }], channels: [
+    { prop: 'x', keys: [{ f: s, v: x + dir * dist, ease: '{motion.ease.enterSoft}' }, { f: s + d, v: x }] },
+    { prop: 'walk', keys: [{ f: s, v: 0, ease: '{motion.ease.enterSoft}' }, { f: s + d, v: steps / 2 }] },
+    { prop: 'facing', keys: [{ f: s, v: -dir, ease: 'hold' }, { f: s + d, v: facing }] },
+  ] };
+});
+charDef('char.walkOut', 'Walks off screen.', { to: { type: 'enum', default: 'right', options: ['left', 'right'] }, distance: { type: 'number', default: 700, min: 100, max: 3000 }, dur: { type: 'duration', default: '1.4s' } }, (c) => {
+  const s = c.start, d = frames(c, 'dur'), dir = String(c.params.to ?? 'right') === 'left' ? -1 : 1;
+  const x = num(c.base.x, 0), steps = Math.max(2, Math.round(d / 9));
+  return { span: [s, s + d], eases: [{ prop: 'x', ease: '{motion.ease.exit}', dir: 'out' }], channels: [
+    { prop: 'x', keys: [{ f: s, v: x, ease: '{motion.ease.exit}' }, { f: s + d, v: x + dir * gp(c, 'distance', 700) }] },
+    { prop: 'walk', keys: [{ f: s, v: 0, ease: 'linear' }, { f: s + d, v: steps / 2 }] },
+    { prop: 'facing', keys: [{ f: s, v: dir, ease: 'hold' }, { f: s + d, v: dir }] },
+  ] };
+});
+charDef('char.popIn', 'Pops into the frame with a springy squash.', {}, (c) => {
+  const s = c.start, sc = num(c.base.scale, 1);
+  const sp: EaseSpec = { spring: c.tokens.resolve('{motion.spring.playful}') as never };
+  return { span: [s, s + 18], eases: [{ prop: 'scale', ease: sp, dir: 'in' }], channels: [
+    { prop: 'scale', keys: [{ f: s, v: 0.01, ease: sp }, { f: s + 18, v: sc }] },
+    { prop: 'opacity', keys: [{ f: s, v: 0, ease: 'linear' }, { f: s + 3, v: num(c.base.opacity, 1) }] },
+  ] };
+});
+charDef('char.say', 'Changes the expression at this moment (and keeps it).', { expression: { type: 'string', default: 'happy' } }, (c) => {
+  const s = c.start, b = String(c.base.expression ?? 'neutral');
+  return { span: [s, s + 1], eases: [], channels: [{ prop: 'expression', keys: [{ f: Math.max(0, s - 1), v: b, ease: 'hold' }, { f: s, v: String(c.params.expression ?? 'happy') }] }] };
 });
 
 /** Scene transitions (scene.transitionIn.preset). Frames come from transition.* tokens. */

@@ -44,7 +44,7 @@ export async function showEditor(root: HTMLElement, id: string) {
 
 // ---- layout -------------------------------------------------------------------
 let stage: HTMLElement, view: HTMLCanvasElement, overlay: HTMLElement, transport: HTMLElement;
-const RAIL: [PanelId, string, string][] = [['scenes', 'scenes', 'Scenes'], ['add', 'add', 'Add'], ['animate', 'motion', 'Animate'], ['style', 'style', 'Style'], ['sound', 'sound', 'Sound'], ['claude', 'claude', 'Claude']];
+const RAIL: [PanelId, string, string][] = [['scenes', 'scenes', 'Scenes'], ['add', 'add', 'Add'], ['animate', 'motion', 'Animate'], ['characters', 'mascot', 'Characters'], ['style', 'style', 'Style'], ['sound', 'sound', 'Sound'], ['claude', 'claude', 'Claude']];
 
 function layout() {
   view = cpuCanvas(320, 180);

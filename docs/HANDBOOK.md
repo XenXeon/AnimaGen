@@ -46,6 +46,8 @@ Hardware it was built on: Ryzen 7 3750H (4 cores/8 threads), 16 GB RAM, Windows 
 | Nov 23 | Phase 6 rebuilt | The first version of Recreate was "unusable" (it traced every colour as a separate blob and had no text). It was rebuilt the OpenMotion way: read each element, then rebuild it natively. Windows OCR, a settled plate that splits static from moving pieces, artwork cut-outs, a backdrop plate. Test clips scored 92–94%. |
 | Nov 23 | Stability | The owner reported crashes: "memory allocation failed" during export, and a crash with nothing running. Changes:<br>- exports moved out of the Studio process (stoppable, isolated);<br>- export workers capped by free memory;<br>- thumbnail renderers reused;<br>- files streamed instead of buffered;<br>- the editor's per-frame canvas allocation fixed;<br>- decoded sound evicted;<br>- a crash log added. |
 
+| Nov 23 | Characters | The owner asked for mascots/presenters: rigged cartoon characters with many expressions, a creator, free online assets, their own picture rigged, and a design from a reference image; plus end screens with logo and channel details, and upload-ready output for several channels. Built the `character` layer type (`src/core/character.ts`), gesture presets, the library (`src/character`), the presenter in generated videos (`src/gen/presenter.ts`), end screens (`src/gen/outro.ts`, profiles in `channels.ts`) and the upload kit (`src/render/publish.ts`). Research: Adobe Character Animator's layer naming (visemes, blink layers), the Preston Blair / Rhubarb mouth set, DiceBear style licences (Open Peeps and Notionists are CC0; Bottts and Fun Emoji are not), YouTube end screens (last 5-20 s). |
+
 The git history has the detail: `git log --stat`.
 
 ---
@@ -133,6 +135,24 @@ idea ──► brain (claude -p | llama.cpp | Wikipedia) ──► VideoPlan (sm
 - `read.ts` reads each shot. `ocr.ts` + `scripts/ocr.ps1` read text with Windows.Media.Ocr. A settled plate, built from the frame where each pixel stops changing, splits static pieces from moving ones; artwork becomes cut-outs (soft alpha), plain shapes become vectors, and the background becomes a plate image.
 - `rebuild.ts` builds the project and `REVERSE.md`; `diff.ts` scores it per shot. `analyze.ts` holds shot detection, background fitting and ease fitting. (Its old `analyzeShot` is unused.)
 
+### Characters (`src/core/character.ts`, `src/character`, `src/gen/presenter.ts`)
+- **Layer type `character`.** `props.character` names a spec in `project.characters`. The core draws it in canonical rig space: 100 units tall, origin at the feet.
+- **Pose props**, numbers animated by tracks or presets: `armL/armR` (shoulder angle from hanging down), `elbowL/elbowR`, `headTilt`, `lean`, `squash`, `hop`, `walk` (cycles), `turn`, `nod`, `lookX/lookY`, `facing`, `h` (height in px).
+- **String props**, which step: `expression` (30 names in `EXPRESSIONS`) and `handL/handR` (open, point, thumb, fist).
+- **Automatic life**, computed in `evaluate.ts` (`node.char`):
+  - time, for breathing, idle sway and blinks;
+  - a blink on every expression change, which hides the swap;
+  - lip-sync from `cues.visemes` (Rhubarb) or, without it, from the letters of each spoken word (`visemeAt`). Mouths change no faster than about every 3 frames.
+- **Kinds:**
+  - **procedural:** 8 bodies, 10 species, hair, 14 accessories, any colours, vector or pixel look;
+  - **peeps:** an Open Peeps bust, one SVG per face, from DiceBear (CC0); `PEEPS_FACE` maps expressions to faces and gives each an open-mouth twin for talking;
+  - **image:** the user's picture with a neck split, sway and squash, plus an optional drawn face and arms.
+- **Gestures** are presets with `targets: 'character'` (`char.*` in `presets.ts`). Each springs into a pose with the "playful" spring, holds, and eases back to rest.
+- **Library:** `~/.animagen/characters`, plus 12 built-in starters. Library specs point at files as `lib:<id>/<file>`; `installOps` copies them into the project and swaps in asset ids. The browser loads `lib:` files through `/api/characters/file` (`loadLibImages`).
+- **Presenter in generated videos:** `presenterPlace` takes a strip beside the content by widening the safe inset: right in 16:9 and 1:1, bottom in 9:16. `performScene` gives each scene an expression and gestures, from the brain's `presenter` cue or from heuristics, timed to the word that names the first item.
+- **End screen:** `withOutro` appends a plan scene with `outro` set to a channel profile; `buildScene` sends it to the `outro()` recipe. Profiles live in `~/.animagen/channels` (`channels.ts`, Node only; `outro.ts` must stay browser-safe).
+- **Upload kit:** `publishKit` writes `renders/publish/<platform>/` per platform: the video (reflowing to 9:16 when needed), an `.srt`, `thumbnail.png` and `upload.txt/json` (title, a description with chapters, credits and links, tags).
+
 ### CLI (`src/cli`)
 One verb per case in `main.ts`; `args.ts` parses flags (add boolean flags to `BOOL`). Output is one JSON line with `--json`. `audio.ts` bridges to the Python voice helper.
 
@@ -184,14 +204,16 @@ The full benchmark tables are in `spikes/RESULTS.md`.
 
 ## 7. Testing
 
-- `npm test` builds, then runs these suites (55 tests):
+- `npm test` builds, then runs these suites (63 tests):
   - `contract`: CLI and patch contract
   - `motion`: smoothness and easing
   - `studio`: the API, edits, undo/redo, export jobs and stopping them
   - `generate`: plans, diagrams, layouts
   - `media`: captions, export check, beats, reflow, reverse, brand, effects, music, sound design, mix levels
+  - `character`: lip-sync, gestures returning to rest, presenter placement, plan cues, library specs, background removal, a generated video with a presenter and an end screen, the upload sheet
 - Visual checks: `still --overlay ids,grid,safe`, `board`, `sheet --review`. Open the PNGs and look.
 - Memory: `ANIMAGEN_MEMLOG=1 node bin/animagen.mjs render ...` prints memory every 2 s. Studio's own memory is in `~/.animagen/studio.log` when it is under pressure.
+- `character sheet <id>` renders every expression and several gestures of a character; look at it after changing `character.ts`.
 - **Sound:** no automated test can judge whether music or effects sound good. Levels and timing are tested; taste needs a human listener.
 
 ---
@@ -200,8 +222,12 @@ The full benchmark tables are in `spikes/RESULTS.md`.
 
 1. **The owner's listening pass.** The music and effects have never been judged by ear. Expect tuning in `music.ts` (voicing, mix, high-cut) and in `design.ts` (how many effects, and which).
 2. **Cross-platform.** Test on macOS and Linux. The OCR needs a non-Windows path (e.g. Tesseract), and the setup script needs a shell version.
-3. **Character rigs and lip-sync.** `cues.visemes` already exist (Rhubarb).
-4. **3D-look styles:** clay, low-poly, paper cut-out, rubber hose.
+3. **Characters, next steps:**
+   - auto-rig layered SVGs (named head, arm, mouth-* and eye groups as separate parts);
+   - profile and three-quarter head turns;
+   - held props (pointer, sign);
+   - character-to-character dialogue (two speakers: the lip-sync needs to know who speaks which words).
+4. **3D-look styles:** clay, low-poly, paper cut-out. The characters are already rubber-hose style.
 5. **Recreate:**
    - small edge bites on floating objects;
    - faint thin rings get lost;

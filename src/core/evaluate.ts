@@ -2,6 +2,7 @@
 // no unseeded randomness. Output is a resolved display list the renderer draws.
 import type { CueRef, EaseSpec, Format, Keyframe, Layer, MotionInstance, Project, Scene, StyleRef } from '../schema/types.js';
 import { findWord } from './words.js';
+import { visemeAt, expressionChangeAgo, charSeed, type CharLive } from './character.js';
 import { resolveEase } from './easing.js';
 import { isColorString, lerpColor, luminance } from './color.js';
 import { PRESETS, presetParams, TRANSITIONS, type Channel, type Expansion, type TextReveal } from './presets.js';
@@ -20,6 +21,8 @@ export interface Node {
   effects?: Layer['effects'];
   children?: Node[];
   reveal?: { spec: TextReveal; t: number };
+  /** character layers: automatic life (time, lip-sync, blinks) and the spec they draw. */
+  char?: CharLive;
 }
 
 export interface SceneFrame {
@@ -280,6 +283,17 @@ export function evaluateScene(prep: Prepared, ps: PreparedScene, t: number): Sce
       node.reveal = { spec: active, t };
     }
     if (l.children) node.children = l.children.filter((c) => !c.hidden).map(build);
+    if (l.type === 'character') {
+      const g = ps.start + t;
+      const ex = ps.channels.get(l.id)?.get('expression');
+      let keys: { f: number; v: unknown }[] | undefined;
+      if (ex?.length) { let a = ex[0]; for (const c of ex) if (c.start <= t) a = c; keys = a.keys; }
+      node.char = {
+        t: g / prep.fps, seed: charSeed(l.id), changeAgo: expressionChangeAgo(keys, t),
+        viseme: Number(node.props.talk ?? 1) > 0.5 ? visemeAt(g, prep.project.cues?.words ?? [], prep.project.cues?.visemes) : undefined,
+        spec: prep.project.characters?.[String(node.props.character ?? '')],
+      };
+    }
     return node;
   };
   const cam = animate('camera', { x: 0, y: 0, zoom: 1, rotation: 0, ...(ps.scene.camera ?? {}) } as Props);

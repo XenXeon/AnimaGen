@@ -29,6 +29,24 @@ export interface AudioClip {
   duck?: boolean; muted?: boolean;
   source?: { library?: string; id?: string; license?: string; credit?: string; url?: string };
 }
+export interface CharacterSpec {
+  /** procedural = drawn from these parameters; peeps = Open Peeps bust (CC0) per expression; image = the user's own picture. */
+  kind: 'procedural' | 'peeps' | 'image';
+  name?: string;
+  body?: string; species?: string; eyes?: string; hair?: string; accessories?: string[];
+  arms?: boolean; legs?: boolean; outline?: number; headSize?: number;
+  /** vector (default) or pixel (drawn small and scaled up crisp). */
+  render?: 'vector' | 'pixel'; pixelRows?: number;
+  colors?: { body?: string; belly?: string; outline?: string; cheek?: string; accent?: string; hair?: string; shoes?: string; visor?: string; iris?: string; skin?: string };
+  /** peeps: asset id per Open Peeps face name. */
+  faces?: Record<string, string>;
+  peeps?: { head?: string; skin?: string; clothing?: string; accessories?: string; facialHair?: string; seed?: string };
+  /** image: the picture's asset id, its width/height, the neck line (fraction from the top) and an optional drawn face. */
+  image?: string; aspect?: number; neck?: number;
+  face?: { x: number; y: number; w: number; cover?: string };
+  /** Where it came from (credit and licence). */
+  source?: { from: string; license?: string; credit?: string; url?: string };
+}
 export interface AudioLane { id: string; name?: string; muted?: boolean; solo?: boolean; gainDb?: number }
 
 export interface Keyframe {
@@ -54,7 +72,7 @@ export interface MotionInstance {
   role?: string;
 }
 
-export type LayerType = 'rect' | 'ellipse' | 'path' | 'text' | 'image' | 'group';
+export type LayerType = 'rect' | 'ellipse' | 'path' | 'text' | 'image' | 'group' | 'character';
 
 export interface Effects {
   glow?: { color: string; blur: number; opacity?: number; passes?: number };
@@ -207,6 +225,8 @@ export interface Project {
     /** A music track's beat map in global frames (from `audio beats`): cut on these. */
     beats?: { track?: Id; bpm: number; frames: number[]; downbeats: number[]; hits?: number[] };
   };
+  /** Rigged presenters by id; a character layer names one in props.character (src/core/character.ts). */
+  characters?: Record<string, CharacterSpec>;
   audio?: { tracks: AudioClip[]; lanes?: AudioLane[]; duckDb?: number; target?: { lufs: number; truePeakDb: number } };
   tokens?: Record<string, unknown> & { $extends?: string };
   /** Style kit for the whole video (scenes may override). */

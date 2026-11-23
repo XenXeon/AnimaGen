@@ -9,6 +9,8 @@ import { removeMotion, deleteLayer, duplicateLayer, reorderLayer, addScene, dele
 import { seek } from './editor.js';
 import { openAnimate } from './panels.js';
 import { clipInspector } from './clipinspector.js';
+import { addMotion } from './actions.js';
+import { EXPRESSION_NAMES } from '../../core/character.js';
 
 let fontList: string[] = [];
 void fetch('/fonts/list').then((r) => r.json()).then((l: { family: string }[]) => { fontList = l.map((x) => x.family); }).catch(() => {});
@@ -152,7 +154,7 @@ function layerInspector(el: HTMLElement, layer: Layer, path: string, scene: Scen
       field('Letter spacing', numberCtl(p.letterSpacing as number | undefined, { min: -20, max: 120, step: 0.5, def: 0, unit: 'px' }, setProp('letterSpacing', 120))),
       field('Line height', numberCtl(p.lineHeight as number | undefined, { min: 0.7, max: 2.5, step: 0.01, def: 1.15 }, setProp('lineHeight', 120))),
       field('Wrap width', numberCtl(p.maxWidth as number | undefined, { min: 0, max: S.prep.format.w, def: 0, unit: 'px' }, setProp('maxWidth', 150)), 'Lines wrap at this width (empty = never wrap)')));
-  } else if (layer.type !== 'group' && layer.type !== 'image') {
+  } else if (layer.type !== 'group' && layer.type !== 'image' && layer.type !== 'character') {
     el.append(section('Shape',
       layer.type !== 'path' ? field('Width', numberCtl(p.w as number | undefined, { min: 0, max: S.prep.format.w, def: 100, unit: 'px' }, setProp('w', 120))) : null,
       layer.type !== 'path' ? field('Height', numberCtl(p.h as number | undefined, { min: 0, max: S.prep.format.h, def: 100, unit: 'px' }, setProp('h', 120))) : null,
@@ -160,6 +162,24 @@ function layerInspector(el: HTMLElement, layer: Layer, path: string, scene: Scen
       field('Fill', colorCtl(p.fill ?? '#ffffff', setProp('fill', 120))),
       field('Outline', colorCtl(p.stroke ?? '#ffffff', setProp('stroke', 120))),
       field('Outline width', numberCtl(p.strokeWidth as number | undefined, { min: 0, max: 40, step: 0.5, def: 0, unit: 'px' }, setProp('strokeWidth', 120)))));
+  } else if (layer.type === 'character') {
+    // Expression is the face at rest (scene start); "Change expression" adds a switch at the playhead.
+    const spec = S.project.characters?.[String(p.character ?? '')];
+    const chars = Object.entries(S.project.characters ?? {}).map(([id, c]) => ({ value: id, label: c.name ?? id }));
+    const gestures = Object.keys(PRESETS).filter((k) => PRESETS[k].targets === 'character' && !['char.say', 'char.walkOut'].includes(k));
+    const exprSel = selectCtl(EXPRESSION_NAMES.map((e) => ({ value: e, label: e.charAt(0).toUpperCase() + e.slice(1) })), String(p.expression ?? 'neutral'), setProp('expression'));
+    const sayAt = selectCtl(EXPRESSION_NAMES.map((e) => ({ value: e, label: e })), undefined, (v) => { if (v) addMotion('char.say', layer.id, { expression: v }); }, 'Switch face at the playhead…');
+    el.append(section('Character',
+      spec ? null : h('p', { class: 'hint warn' }, 'This character is missing from the project. Pick one below or add one from the Characters panel.'),
+      field('Who', selectCtl(chars, String(p.character ?? ''), setProp('character'), 'Choose…')),
+      field('Expression', exprSel, 'The face at the start of the scene'),
+      field('', sayAt),
+      field('Height', numberCtl(p.h as number | undefined, { min: 40, max: S.prep.format.h * 1.5, def: 400, unit: 'px' }, setProp('h', 120))),
+      field('Talks with the voice', segCtl([{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }], String(Number(p.talk ?? 1) > 0.5 ? 1 : 0), (v) => setProp('talk')(Number(v))), 'The mouth moves with the narration'),
+      field('Looks', numberCtl(p.lookX as number | undefined, { min: -1, max: 1, step: 0.05, def: 0 }, setProp('lookX', 120)), 'Where the eyes look: left (−1) to right (+1)'),
+      field('Facing', segCtl([{ value: '1', label: 'Right' }, { value: '-1', label: 'Left' }], String(Number(p.facing ?? 1) < 0 ? -1 : 1), (v) => setProp('facing')(Number(v)))),
+      h('div', { class: 'gesture-grid' }, gestures.map((g) => h('button', { class: 'mini', title: PRESET_NAMES[g]?.blurb ?? g, onclick: () => addMotion(g, layer.id) }, PRESET_NAMES[g]?.name ?? g))),
+      h('p', { class: 'hint' }, 'Gestures are added at the playhead. Blinking, breathing and lip-sync happen on their own.')));
   } else if (layer.type === 'image') {
     el.append(section('Image',
       field('Width', numberCtl(p.w as number | undefined, { min: 0, max: S.prep.format.w * 2, unit: 'px' }, setProp('w', 120))),

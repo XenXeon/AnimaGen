@@ -25,6 +25,7 @@ import type { Project, Scene } from '../schema/types.js';
 import { generateRoutes, GENERATOR } from './generate.js';
 import { runAiEdit, type EditRequest } from './aiedit.js';
 import { studioLog } from './log.js';
+import { characterRoutes } from './characters.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TYPES: Record<string, string> = {
@@ -260,6 +261,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
 
   const gen = generateRoutes({ root, human, uniqueId: (b) => uniqueId(b), slug, dirOf, newJob, progress: progressJob, finish, runCli, body });
 
+  const chars = characterRoutes({ body, saveUpload, dirOf, humanPatch: (l, ops, note) => humanPatch(l, ops, note) });
+
   const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840 };
 
   async function projectPost(id: string, action: string, req: IncomingMessage, url: URL): Promise<unknown> {
@@ -292,6 +295,15 @@ export async function startStudio(o: StudioOptions): Promise<string> {
       case 'approve': out = approve(l, { stage: String(b.stage), who: human, via: 'review-page', note: b.note as string | undefined }); break;
       case 'request-changes': out = requestChanges(l, { stage: String(b.stage), who: human, note: String(b.note ?? ''), sceneId: b.sceneId as string | undefined, frame: b.frame as number | undefined }); break;
       case 'resolve': out = resolveComment(l, String(b.id), human, b.note as string | undefined); break;
+      case 'publish': {
+        // Upload kit per platform (child process: renders and reflows). The user clicked it in Studio.
+        const platforms = (Array.isArray(b.platforms) ? b.platforms : ['youtube']).map(String).filter((x) => /^[a-z]+$/.test(x));
+        const quality = b.quality === 'draft' ? 'draft' : 'final';
+        const j = newJob(id, 'publish', `Making the upload kit (${platforms.join(', ')})…`);
+        runCli(dir, ['publish', '--platforms', platforms.join(','), '--quality', quality, '--res', String(b.res ?? '1080p')], (d, n) => { j.done = d; j.total = n; emit(id, 'job', j); }, j.id)
+          .then((r) => r.ok ? finish(j, 'done', `Upload kit ready: ${(r.kit as { name: string; skipped?: string }[]).map((k) => k.skipped ? `${k.name} (skipped: ${k.skipped})` : k.name).join(', ')}.`, r) : finish(j, 'error', exportError(String((r.error as { message?: string })?.message ?? 'failed'))));
+        return { ok: true, job: j };
+      }
       case 'stop-job': {
         // Stops a running export (its process and its ffmpeg end; the half-written file is removed).
         const j = jobs.get(String(b.job ?? ''));
@@ -593,6 +605,9 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length });
           return res.end(buf);
         }
+        const cg = await chars.get(path, url, res);
+        if (cg === null) return;
+        if (cg !== undefined) return send(res, 200, cg);
         const gg = await gen.get(path, url);
         if (gg !== undefined) return send(res, 200, gg);
         const m = /^\/api\/p\/([^/]+)\/(.*)$/.exec(path);
@@ -679,6 +694,8 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           });
           return send(res, 200, { ok: true, job: j, project: id });
         }
+        const cp = await chars.post(path, url, req);
+        if (cp !== undefined) return send(res, 200, cp);
         const gp = await gen.post(path, req);
         if (gp !== undefined) return send(res, 200, gp);
         const m = /^\/api\/p\/([^/]+)\/([a-z-]+)$/.exec(path);

@@ -12,12 +12,16 @@ import { Tokens } from '../core/tokens.js';
 import { glyphMeasurer, approxMeasurer } from '../core/text.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { parseFamily } from '../core/fonts.js';
+import { presenterPlace, performScene } from './presenter.js';
 
 export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string;
   /** Background music: true (mood from the plan or the topic), a mood id, or false. Default true. */
   music?: boolean | string;
   /** Sound effects on the moments that matter. Default true. */
-  sfx?: boolean }
+  sfx?: boolean;
+  /** A presenter (project.characters.host) stands beside the content and acts out the narration. */
+  presenter?: boolean;
+}
 
 const wps = 2.5;
 export function estimateFrames(narration: string, fps: number, layout: string): number {
@@ -84,7 +88,17 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
     const local: WordT[] = words.filter((w) => w.f0 >= starts[i] - 2 && w.f0 < starts[i] + sc.durationFrames).map((w) => ({ text: w.text, f0: w.f0 - starts[i], f1: w.f1 - starts[i] }));
     const graphics = ps.items.map((_, k) => resolved.get(`${i}:${k}`)!.layer);
     for (let k = 0; k < ps.items.length; k++) { const c = resolved.get(`${i}:${k}`)?.credit; if (c && !credits.some((x) => x.source === c.source)) credits.push(c); }
-    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions: o.captions && o.voice, safe, measure });
+    const captions = o.captions && o.voice;
+    const host = o.presenter && !!next.characters?.host;
+    const place = host ? presenterPlace(fmt.w, fmt.h, safe, captions) : undefined;
+    // On the end screen the presenter stands in the middle; elsewhere it keeps its strip.
+    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions, safe: place && !ps.outro ? place.contentSafe : safe, measure, presenter: host });
+    if (place) {
+      const pl = ps.outro ? { ...place, x: place.portrait ? 0 : Math.round(fmt.w * (ps.outro.watchNext === false ? 0.2 : -0.03)), h: place.portrait ? Math.round(fmt.h * 0.17) : Math.round(fmt.h * 0.34) } : place;
+      const perf = performScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, dur: sc.durationFrames, fps, words: local, place: pl, outro: !!ps.outro });
+      out.layers.push(perf.layer);
+      out.motions.push(...perf.motions);
+    }
     const scene: Scene = { ...sc, layers: out.layers, motions: out.motions, background: out.background };
     if (Object.keys(out.tracks).length) scene.tracks = out.tracks; else delete scene.tracks;
     if (out.transitionIn) scene.transitionIn = out.transitionIn; else delete scene.transitionIn;
