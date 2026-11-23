@@ -11,6 +11,7 @@ import { renderTimeline } from './timeline.js';
 import { renderInspector } from './inspector.js';
 import { renderPanel } from './panels.js';
 import { askBar } from './askbar.js';
+import { refreshAudio, preloadAudio, playAudio, stopAudio, keepInSync, isMuted, setMuted, describeSound } from './audio.js';
 import { exportDialog } from './export.js';
 import { duplicateLayer, deleteLayer } from './actions.js';
 
@@ -114,6 +115,7 @@ async function reload(first = false): Promise<void> {
     if (first) sizeCanvas();
     redraw('all');
     void refreshLint();
+    void refreshAudio().then(() => { preloadAudio(); updateTransport(); redraw('timeline'); });
     if (!first && prevRev !== undefined && prevRev !== S.project.meta.rev && prevWho && !prevWho.startsWith('human:')) toast(`${whoName(prevWho)} updated the video`, 'info');
   })();
   try { await reloading; } finally {
@@ -279,6 +281,7 @@ function updateTransport() {
       h('button', { class: 'play-btn', title: 'Play / pause (Space)', onclick: () => setPlaying(!S.playing) }, icon(S.playing ? 'pause' : 'play', 20)),
       h('button', { class: 'icon-btn flip', title: 'Next scene', onclick: () => { const nx = S.prep.scenes[ps.index + 1]; seek(nx ? nx.start : total - 1); } }, icon('back', 16)),
       h('span', { class: 'tc' }, h('b', null, fmtTime(S.time / S.prep.fps)), ` / ${fmtTime(total / S.prep.fps)}`),
+      soundButton(),
       h('span', { class: 'muted small' }, `${ps.scene.name ?? ps.scene.id}`)),
     h('div', { class: 't-right' },
       toggle('loop', 'Loop', S.loop, () => { S.loop = !S.loop; updateTransport(); }),
@@ -287,6 +290,13 @@ function updateTransport() {
       S.project.style || S.project.scenes.some((s) => s.style) ? toggle('style', 'Show the style', S.styleOn, () => { S.styleOn = !S.styleOn; redraw('canvas'); }) : null,
       h('button', { class: `icon-btn${S.noteMode ? ' on' : ''}`, title: 'Leave a note for Claude (N): drag a box on the frame', onclick: () => setNoteMode(!S.noteMode) }, icon('note', 16)),
       qualitySelect()));
+}
+/** Shows whether the video has sound, and mutes the preview (exports keep the sound). */
+function soundButton() {
+  const d = describeSound();
+  if (!d.has) return h('button', { class: 'sound-btn none', title: d.text, onclick: () => { S.panel = 'sound'; document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.p === 'sound')); redraw('panel'); } }, icon('mute', 15), 'No sound');
+  const m = isMuted();
+  return h('button', { class: `sound-btn${m ? ' off' : ''}`, title: `${d.text}. Click to ${m ? 'unmute' : 'mute'} the preview (M).`, 'aria-pressed': String(!m), onclick: () => setMuted(!m) }, icon(m ? 'mute' : 'sound', 15), m ? 'Muted' : 'Sound');
 }
 function toggle(ic: string, title: string, on: boolean, fn: () => void) {
   return h('button', { class: `icon-btn${on ? ' on' : ''}`, title, 'aria-pressed': String(on), onclick: fn }, icon(ic, 16));
@@ -301,19 +311,10 @@ function qualitySelect() {
 
 // ---- playback --------------------------------------------------------------------
 let playStart = 0, playFrom = 0;
-const audios: HTMLAudioElement[] = [];
 function syncAudio(play: boolean) {
-  audios.splice(0).forEach((a) => a.pause());
-  if (!play) return;
-  for (const t of S.project.audio?.tracks ?? []) {
-    const a = new Audio(`/api/p/${encodeURIComponent(S.id)}/files/${t.path}`);
-    a.volume = Math.min(1, Math.pow(10, (t.gainDb ?? 0) / 20));
-    const off = S.time / S.prep.fps - (t.startFrame ?? 0) / S.prep.fps;
-    if (off >= 0) { a.currentTime = off; void a.play().catch(() => {}); }
-    else window.setTimeout(() => { if (S.playing) void a.play().catch(() => {}); }, -off * 1000);
-    audios.push(a);
-  }
+  if (play) playAudio(S.time / S.prep.fps); else stopAudio();
 }
+document.addEventListener('ag-audio', () => { if (transport) { updateTransport(); redraw('timeline'); } });
 export function setPlaying(p: boolean) {
   if (p === S.playing) return;
   S.playing = p;
@@ -342,6 +343,7 @@ function tick(now: number) {
   updatePlayhead();
   if (sceneAtTime(Math.floor(t)).scene.id !== shownScene) followScene();
   if (Math.floor(t) % 6 === 0) updateTransportTime();
+  if (Math.floor(t) % 15 === 0) keepInSync(t / S.prep.fps);
   requestAnimationFrame(tick);
 }
 function updateTransportTime() { const b = transport.querySelector('.tc b'); if (b) b.textContent = fmtTime(S.time / S.prep.fps); }
@@ -504,6 +506,7 @@ function onKey(e: KeyboardEvent) {
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); return; }
   if (e.code === 'Escape') { if (S.noteMode) setNoteMode(false); else select(null); return; }
   if (e.code === 'KeyN') { setNoteMode(!S.noteMode); return; }
+  if (e.code === 'KeyM' && !mod) { setMuted(!isMuted()); return; }
   if ((e.code === 'Delete' || e.code === 'Backspace') && S.sel) { e.preventDefault(); deleteLayer(); return; }
   if (e.code === 'Home') { seek(0); return; }
   if (e.code === 'End') { seek(S.prep.total - 1); return; }

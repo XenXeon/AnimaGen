@@ -1013,6 +1013,44 @@
               }
             }
           }
+        },
+        "beats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bpm",
+            "frames",
+            "downbeats"
+          ],
+          "properties": {
+            "track": {
+              "type": "string"
+            },
+            "bpm": {
+              "type": "number"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "downbeats": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "hits": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
         }
       }
     },

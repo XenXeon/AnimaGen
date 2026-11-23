@@ -32,6 +32,8 @@ CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name
 | New video from an idea, script or brief | `animagen-direct` |
 | Exact verbs, patch examples, error codes | `animagen-cli` |
 | Check quality, fix lint, answer comments, polish | `animagen-review` |
+| Recreate or restyle an existing video (reference → project) | `animagen-reverse` |
+| Before publishing: loudness, flashing, captions file, other shapes | `animagen check <mp4> --platform`, `subtitles`, `reflow` |
 | Format details | `src/schema/project.schema.json`, `src/schema/types.ts` |
 | Token values and sources | `node bin/animagen.mjs tokens list --json` |
 | Presets and their params | `preset list` / `preset show <id>` |

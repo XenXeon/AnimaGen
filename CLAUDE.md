@@ -20,6 +20,15 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - Vertical layouts size from the band between headline and captions (`Builder.G`, `band()`); caption zones are shared with `src/core/layoutzones.ts`. Steps and annotate have tall variants (rows; labels above/below).
   - Editor ask bar (`src/studio/aiedit.ts`, `app/askbar.ts`): prompt + scope + model (Sonnet/Opus/Haiku/built-in). The model returns patch ops or replacement plan scenes; only those scenes are rebuilt, in one undoable save.
   - Studio lints in a child process; never run lint (or other long CPU work) inside the server process.
+- Finishing (`src/render`):
+  - `check.ts`: the exported file is measured for loudness, true peak, drop-outs, freezes, black and flashing (`animagen check <mp4> --platform`).
+  - Final renders are levelled to -14 LUFS (two-pass loudnorm) and get an `.srt` (`subtitles.ts`).
+  - `--alpha prores|webm|png` gives a transparent overlay.
+- Music (`beats.ts`, `src/project/music.ts`): `audio beats` stores `cues.beats`; `audio snap` moves cuts onto bars and beats, never inside a word.
+- One video, every shape: `reflow --aspect` (`src/gen/reflow.ts`) rebuilds a generated video from its plan and voice.
+- Phase 6, reference to project: `src/reverse` (shots, palette, background surface fit, tracked shapes, keyframes with fitted eases, REVERSE.md, diff). Skill: `.claude/skills/animagen-reverse`. Only for videos the user has rights to.
+- Brand kit from a website: `src/gen/brand.ts` (`animagen brand <site> --apply`).
+- raea comparison and what was borrowed (ideas only, FSL licence): `reports/raea-comparison.md`.
   - The built-in model lives in `models/` (gitignored). Wikipedia and icon fetches are cached in `~/.animagen`.
 - Background: `reports/` (research) and `spikes/RESULTS.md` (measured decisions).
 - Audio helper: `audio/animagen_audio.py`. It uses the venv and models in `spikes/audio/` (or `ANIMAGEN_PY` / `ANIMAGEN_MODELS`).

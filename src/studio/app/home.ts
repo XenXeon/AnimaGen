@@ -27,7 +27,9 @@ export async function showHome(root: HTMLElement) {
           startTile('Vertical', '9:16 · Shorts, Reels, TikTok', 9, 16, () => newVideo({ aspect: '9x16' })),
           startTile('Square', '1:1 · feeds', 1, 1, () => newVideo({ aspect: '1x1' })),
           h('button', { class: 'start-tile script', onclick: () => newVideo({ start: 'script' }) },
-            h('div', { class: 'tile-art' }, icon('text', 34)), h('b', null, 'From a script'), h('span', null, 'One scene per paragraph, words animate in')))),
+            h('div', { class: 'tile-art' }, icon('text', 34)), h('b', null, 'From a script'), h('span', null, 'One scene per paragraph, words animate in')),
+          h('button', { class: 'start-tile script', onclick: () => recreateDialog() },
+            h('div', { class: 'tile-art' }, icon('film', 34)), h('b', null, 'Recreate a video'), h('span', null, 'Rebuild a motion-graphics clip as editable shapes, then restyle it')))),
       h('section', null, h('div', { class: 'sec-head' }, h('h2', null, 'Your videos')), grid)));
   root.appendChild(page);
 
@@ -134,4 +136,46 @@ export function howItWorks() {
       h('div', null, h('h3', null, icon('lock'), 'Checkpoints (optional)'),
         h('p', null, 'When Claude directs a whole video it pauses at checkpoints (brief, story, look, storyboard, timing, animation) for your OK. Approving locks that part so it isn\'t changed by accident. You never need checkpoints for your own edits.'))),
     h('p', { class: 'muted small' }, 'Everything runs on your computer: no account, no API key, no upload.')), { wide: true });
+}
+
+/** Phase 6: a reference clip rebuilt as an editable, restylable project. */
+export function recreateDialog() {
+  void modal('Recreate a video', (close) => {
+    const file = h('input', { type: 'file', accept: 'video/*,.gif' }) as HTMLInputElement;
+    const rights = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    const keep = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
+    const status = h('div', { class: 'progress', style: 'display:none' }, h('div', { class: 'bar' }), h('span', { class: 'small' }));
+    const go = h('button', { class: 'primary', disabled: true }, icon('film', 16), 'Recreate') as HTMLButtonElement;
+    const sync = () => { go.disabled = !file.files?.length || !rights.checked; };
+    file.addEventListener('change', sync);
+    rights.addEventListener('change', sync);
+    let src: EventSource | null = null;
+    go.onclick = async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      go.disabled = true;
+      status.style.display = '';
+      const label = status.querySelector('span') as HTMLElement, bar = status.querySelector('.bar') as HTMLElement;
+      label.textContent = `Uploading ${f.name}…`; bar.style.width = '5%';
+      const r = await fetch(`/api/reverse?name=${encodeURIComponent(f.name)}&keepAudio=${keep.checked ? 1 : 0}`, { method: 'POST', body: f }).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+      if (!r.job) { label.textContent = r.error ?? 'Could not start'; status.classList.add('err'); go.disabled = false; return; }
+      label.textContent = r.job.message; bar.style.width = '30%';
+      src = new EventSource('/api/events');
+      src.addEventListener('job', (e) => {
+        const j = JSON.parse((e as MessageEvent).data) as { id: string; status: string; message: string; result?: { project?: string } };
+        if (j.id !== r.job.id) return;
+        label.textContent = j.message;
+        if (j.status === 'done') { bar.style.width = '100%'; src?.close(); toast('Recreated: opening it', 'ok'); close(null); location.hash = `#/p/${encodeURIComponent(j.result?.project ?? r.project)}`; }
+        if (j.status === 'error') { status.classList.add('err'); src?.close(); go.disabled = false; }
+      });
+    };
+    return h('div', { class: 'form' },
+      h('p', null, 'AnimaGen measures the clip: where the shots cut, its colours and background, every flat shape and how it moves. It then rebuilds it as editable layers with keyframes. After that you can restyle it (pixel, riso, ink…), recolour it, retime it, or replace the shapes.'),
+      h('div', { class: 'field' }, h('span', null, 'Video'), file),
+      h('label', { class: 'check' }, rights, 'I made this video or have the rights to use it'),
+      h('label', { class: 'check' }, keep, 'Keep its sound (for timing and beats)'),
+      h('p', { class: 'hint' }, 'Best for flat motion graphics: solid shapes, simple backgrounds, titles. Text comes back as placeholder blocks for you to type. Photos and footage do not convert. Everything runs on this computer; nothing is uploaded anywhere.'),
+      h('div', { class: 'modal-actions' }, h('span', { class: 'grow' }), go),
+      status);
+  });
 }

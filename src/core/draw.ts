@@ -26,6 +26,8 @@ export interface DrawOpts {
   images?: Map<string, ImageLike>;
   /** Vector glyph text. Without it (or for unknown fonts) text falls back to fillText, which steps under slow motion. */
   glyphs?: GlyphText;
+  /** Overlay mode: no scene background and no ambient decoration, so the frame keeps its alpha. */
+  transparent?: boolean;
 }
 
 export function ctxMeasurer(ctx: Ctx): Measurer {
@@ -359,14 +361,14 @@ class DOMMatrixLike {
 
 /** Draws one scene (background, camera, layers) in design units. */
 export function drawScene(ctx: Ctx, sf: SceneFrame, W: number, H: number, o: DrawOpts) {
-  paintBackground(ctx, sf.background, W, H);
+  if (!o.transparent) paintBackground(ctx, sf.background, W, H);
   ctx.save();
   const { x, y, zoom, rotation } = sf.camera;
   ctx.translate(W / 2, H / 2);
   ctx.rotate((rotation * Math.PI) / 180);
   ctx.scale(zoom, zoom);
   ctx.translate(-W / 2 - x, -H / 2 - y);
-  for (const n of sf.nodes) if (!isScreenSpace(n)) drawNode(ctx, n, o, W, H, true, o.scale * zoom);
+  for (const n of sf.nodes) if (!isScreenSpace(n) && !(o.transparent && n.layer.role === 'ambient')) drawNode(ctx, n, o, W, H, true, o.scale * zoom);
   ctx.restore();
   // Captions sit on the screen, not in the world: camera moves never push them around.
   for (const n of sf.nodes) if (isScreenSpace(n)) drawNode(ctx, n, o, W, H, true, o.scale);

@@ -46,6 +46,15 @@ Pictures
   animatic [--width 960]           storyboard stills held for their durations (+ audio)
   render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--fps 60] [--motion-blur on|off] [--format id] [--force] [--out file]
   smooth [--range a:b] [--fps 60] [--motion-blur on]   motion smoothness report (stepping ratio, pops, frozen frames)
+  render ... [--loudness -14|off] [--alpha prores|webm|png]   final renders are levelled to -14 LUFS and get an .srt beside them; --alpha = transparent overlay
+  check <video.mp4> [--platform youtube|shorts|tiktok|reels|podcast|broadcast] [--target -14]   the exported file: loudness, true peak, sound drop-outs, freezes, black, flashing
+  subtitles [--format srt|vtt|both] [--max-words 7] [--out file]   caption files timed to the voice
+  reflow --aspect 16x9|9x16|1x1 [--out dir]   the same video in another shape (generated videos are laid out again)
+Reference videos (Phase 6)
+  reverse <video> [--out dir] [--title T] [--max-objects 40] [--no-audio]   rebuild a motion-graphics clip as an editable project + REVERSE.md
+  reverse diff [--reference file]  rebuild vs reference, shot by shot (score + side-by-side sheet)
+Brand
+  brand <website> [--apply]        colours, fonts and logo from a site; --apply puts them on this project
 Look (Phase 5)
   style list                       kits and their params
   style set <pixel|riso|ascii|blueprint|ink|flat> [--scene id] [--params k=v,k=v]   restyle the video (or one scene)
@@ -54,6 +63,8 @@ Voice (Phase 3, offline: Kokoro TTS + faster-whisper + Rhubarb)
   audio voiceover [--script file|"text"] [--voice af_heart] [--speed 1] [--fit]   TTS -> audio/vo.wav + cues.words (--fit: scene lengths follow the voice)
   audio align --file my-voice.wav [--script file|"text"] [--fit]                  your recording -> cues.words
   audio visemes                    mouth shapes for lip-sync -> cues.visemes
+  audio beats [--track id | --file music.mp3]   a music track's tempo, beats, bars, sections and drops -> cues.beats
+  audio snap [--tolerance 9]       move scene cuts onto bars and beats (never inside a spoken word)
   captions [--max-words 4] [--position bottom|center|top] [--size N] [--remove]   word-synced caption layers per scene
   probe <video>
 Editing (shared with the review GUI)
@@ -186,6 +197,32 @@ async function main(argv: string[]): Promise<Out> {
     case 'schema': {
       return { ok: true, verb, schema: JSON.parse(readFileSync(new URL('./project.schema.json', import.meta.url), 'utf8')) };
     }
+    case 'check': {
+      // An exported video file, measured: loudness, peaks, dropouts, freezes, black, flashing.
+      const file = sub && /\.(mp4|mov|webm|mkv|m4v)$/i.test(sub) ? resolve(sub) : null;
+      if (!file) throw new CliError('check <video.mp4> [--platform youtube|shorts|tiktok|reels|podcast|broadcast] [--target -14]');
+      const { checkVideo } = await import('../render/check.js');
+      const r = await checkVideo(file, { platform: str(a, 'platform'), target: num(a, 'target') });
+      const counts = { error: r.findings.filter((f) => f.severity === 'error').length, warn: r.findings.filter((f) => f.severity === 'warn').length };
+      if (!a.json) for (const f of r.findings) process.stderr.write(`${f.severity.padEnd(5)} ${f.code}${f.at ? ` ${f.at[0]}-${f.at[1]}s` : ''}: ${f.message}\n`);
+      return { ok: true, verb, counts, ...r };
+    }
+    case 'reverse': {
+      const { reverseCommand } = await import('../reverse/cli.js');
+      return reverseCommand(sub, rest, a);
+    }
+    case 'brand': {
+      const { brandFromSite } = await import('../gen/brand.js');
+      if (!sub) throw new CliError('brand <website> [--apply --project dir]');
+      const kit = await brandFromSite(sub);
+      if (!a.apply) return { ok: true, verb, ...kit };
+      // Put the brand on the project: its colours and fonts become the palette tokens.
+      const lp = load(projectDir);
+      const cur = (lp.project.tokens ?? {}) as Record<string, Record<string, unknown>>;
+      const next = { ...cur, color: { ...(cur.color ?? {}), ...(kit.tokens.color as object) }, ...(kit.tokens.type ? { type: { ...(cur.type ?? {}), family: { ...((cur.type?.family as object) ?? {}), ...((kit.tokens.type as { family: object }).family) } } } : {}) };
+      const res = patchProject(lp, [{ op: 'add', path: '/tokens', value: next }], { who, expectRev: num(a, 'expect-rev') });
+      return ok(verb, res.loaded, { ...kit, applied: true });
+    }
   }
 
   const l = load(projectDir);
@@ -314,18 +351,50 @@ async function main(argv: string[]): Promise<Out> {
         if (errs.length) throw Object.assign(new CliError(`final render blocked by ${errs.length} lint error(s); fix them or pass --force`, 'E_LINT'), { findings: errs });
       }
       const range = str(a, 'range')?.split(':').map(Number) as [number, number] | undefined;
-      const out = str(a, 'out') ?? join(renderDir(l), `${quality}${range ? `-${range[0]}-${range[1]}` : ''}.mp4`);
+      const alpha = str(a, 'alpha') as 'prores' | 'webm' | 'png' | undefined;
+      if (alpha && !['prores', 'webm', 'png'].includes(alpha)) throw new CliError('--alpha prores|webm|png');
+      const ext = alpha === 'webm' ? 'webm' : alpha ? 'mov' : 'mp4';
+      const out = str(a, 'out') ?? join(renderDir(l), `${quality}${alpha ? '-overlay' : ''}${range ? `-${range[0]}-${range[1]}` : ''}.${ext}`);
+      // Final renders are normalised to -14 LUFS (YouTube/TikTok/Reels) unless told otherwise.
+      const loudFlag = str(a, 'loudness');
+      const loudness = loudFlag === 'off' ? undefined : loudFlag !== undefined ? Number(loudFlag) : quality === 'final' ? -14 : undefined;
       const t0 = Date.now();
       let last = 0;
       const mbFlag = str(a, 'motion-blur');
       const motionBlur = mbFlag ? mbFlag !== 'off' : quality === 'final';
       const res = await exportVideo({
         project: l.project, dir: l.dir, out, quality, formatId: str(a, 'format'), width: widthFor(l, a), range,
-        audio: !a['no-audio'], workers: num(a, 'workers'), fps: num(a, 'fps'), motionBlur,
+        audio: !a['no-audio'], workers: num(a, 'workers'), fps: num(a, 'fps'), motionBlur, loudness, alpha,
         onProgress: a.json ? undefined : (d, n) => { if (Date.now() - last > 500) { last = Date.now(); process.stderr.write(`\r  rendering ${d}/${n}`); } },
       });
       if (!a.json) process.stderr.write('\n');
-      return ok(verb, l, { ...res, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+      // A caption file travels with every final render, for platforms that take one.
+      let subtitles: string | undefined;
+      if (quality === 'final' && !range && l.project.cues?.words?.length) {
+        const { captionCues, toSrt } = await import('../render/subtitles.js');
+        subtitles = out.replace(/\.[a-z0-9]+$/i, '.srt');
+        writeFileSync(subtitles, toSrt(captionCues(l.project)));
+      }
+      return ok(verb, l, { ...res, subtitles, loudness, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+    }
+    case 'reflow': {
+      // The same video in another shape, as a new project beside this one.
+      const { reflow } = await import('../gen/reflow.js');
+      const aspect = str(a, 'aspect') ?? sub;
+      if (!aspect) throw new CliError('reflow --aspect 16x9|9x16|1x1 [--out dir]');
+      const r = await reflow(l.dir, aspect, str(a, 'out') ? resolve(str(a, 'out')!) : undefined);
+      return ok(verb, l, r as unknown as Out);
+    }
+    case 'subtitles': {
+      const { captionCues, toSrt, toVtt } = await import('../render/subtitles.js');
+      if (!l.project.cues?.words?.length) throw new CliError('no timed words: add a voiceover first (audio voiceover or audio align)', 'E_NO_WORDS');
+      const cues = captionCues(l.project, { maxWords: num(a, 'max-words') });
+      const fmt = str(a, 'format', 'both')!;
+      const base = str(a, 'out') ?? join(renderDir(l), 'captions');
+      const files: string[] = [];
+      if (fmt !== 'vtt') { const f = `${base.replace(/\.(srt|vtt)$/i, '')}.srt`; writeFileSync(f, toSrt(cues)); files.push(f); }
+      if (fmt !== 'srt') { const f = `${base.replace(/\.(srt|vtt)$/i, '')}.vtt`; writeFileSync(f, toVtt(cues)); files.push(f); }
+      return ok(verb, l, { files, cues: cues.length });
     }
     case 'smooth': {
       const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: num(a, 'scale', 0.5) });
@@ -376,6 +445,29 @@ async function main(argv: string[]): Promise<Out> {
         if (!file) throw new CliError('audio align --file <voice.wav> [--script file|"text"] [--fit]');
         const r = alignRecording(l, { file, script: str(a, 'script'), startFrame: num(a, 'start-frame'), model: str(a, 'model'), fit: !!a.fit }, o);
         return ok(verb, r.loaded, { action: 'align', ...r.out });
+      }
+      if (sub === 'beats') {
+        // A music track's beat map: tempo, beats, bars, energy, drops. Stored as cues.beats.
+        const { analyzeMusic } = await import('../render/beats.js');
+        const { beatsCue } = await import('../project/music.js');
+        const tracks = l.project.audio?.tracks ?? [];
+        const tr = str(a, 'track') ? tracks.find((t) => t.id === str(a, 'track')) : tracks.find((t) => t.id !== 'vo') ?? tracks[0];
+        const file = str(a, 'file') ?? rest[0] ?? (tr ? join(l.dir, tr.path) : undefined);
+        if (!file) throw new CliError('audio beats [--track id | --file music.mp3]: no music track in the project');
+        const map = await analyzeMusic(resolve(l.dir, file));
+        writeFileSync(join(renderDir(l), 'beats.json'), JSON.stringify(map, null, 1));
+        const cue = beatsCue(map, fps, tr && !str(a, 'file') ? tr.startFrame ?? 0 : 0, tr?.id);
+        const res = patchProject(l, [{ op: 'add', path: '/cues', value: { ...(l.project.cues ?? {}), beats: cue } }], o);
+        return ok(verb, res.loaded, { action: 'beats', bpm: map.bpm, beats: map.beats.length, bars: map.downbeats.length, sections: map.sections, moments: map.moments });
+      }
+      if (sub === 'snap') {
+        // Scene cuts onto the beat (never inside a spoken word).
+        const { snapCuts } = await import('../project/music.js');
+        const r = snapCuts(l.project, { tol: num(a, 'tolerance') });
+        if (!l.project.cues?.beats) throw new CliError('no beat map yet: run "audio beats" first', 'E_NO_BEATS');
+        if (!r.ops.length) return ok(verb, l, { action: 'snap', moved: [], kept: r.kept.length });
+        const res = patchProject(l, r.ops, o);
+        return ok(verb, res.loaded, { action: 'snap', moved: r.moved, kept: r.kept.length });
       }
       if (sub === 'visemes') {
         const r = visemes(l, o);

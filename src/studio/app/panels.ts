@@ -148,6 +148,15 @@ function stylePanel(el: HTMLElement) {
     h('div', { class: 'seg small block' },
       h('button', { class: styleScope === 'video' ? 'on' : '', onclick: () => { styleScope = 'video'; redraw('panel'); } }, 'Whole video'),
       h('button', { class: styleScope === 'scene' ? 'on' : '', onclick: () => { styleScope = 'scene'; redraw('panel'); } }, `Only “${scene.name ?? scene.id}”`)));
+  // Brand: a company's colours and fonts, read from its website, become the palette.
+  const site = h('input', { type: 'text', placeholder: 'yourcompany.com' }) as HTMLInputElement;
+  site.addEventListener('keydown', (e) => e.stopPropagation());
+  el.append(h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('style', 15), 'Brand colours from a website'),
+    h('div', { class: 'row2' }, site, h('button', { onclick: async () => {
+      if (!site.value.trim()) { toast('Type the website first', 'err'); return; }
+      if (await S.client.post('brand', { url: site.value.trim() })) toast('Reading the website’s colours and fonts…', 'info', 4000);
+    } }, 'Apply')),
+    h('p', { class: 'hint' }, 'Reads the site’s colours, fonts and logo on this computer and recolours the video with them. Undo puts the old colours back.')));
   const grid = h('div', { class: 'style-grid' });
   const W = 320, H = Math.round((W * S.prep.format.h) / S.prep.format.w);
   // A fully built moment of this scene (not mid-transition).
@@ -262,7 +271,10 @@ function soundPanel(el: HTMLElement) {
         h('span', { class: 'nm', title: t.path }, t.id === 'vo' ? 'Voiceover' : t.path.split('/').pop()),
         numberCtl(t.gainDb ?? 0, { min: -40, max: 6, step: 1, def: 0, unit: 'dB' }, (v) => edit(() => [{ op: 'add', path: `/audio/tracks/${t.id}/gainDb`, value: v ?? 0 }], { key: `vol${i}`, local: () => { t.gainDb = v ?? 0; }, parts: [] })),
         h('button', { class: 'icon-btn danger', title: 'Remove', onclick: () => edit([{ op: 'remove', path: `/audio/tracks/${t.id}` }], { local: () => { p.audio!.tracks.splice(i, 1); }, parts: ['panel', 'timeline'] }) }, icon('trash', 14)))),
-      h('button', { class: 'block', onclick: () => music.click() }, 'Add music…'), music),
+      h('button', { class: 'block', onclick: () => music.click() }, 'Add music…'), music,
+      (p.audio?.tracks ?? []).some((t) => t.id !== 'vo') ? h('div', { class: 'row2' },
+        h('button', { title: 'Find the tempo, beats, bars and big moments of the music', onclick: async () => { if (await S.client.post('beats', {})) toast('Listening for the beat…', 'info'); } }, icon('music', 14), p.cues?.beats ? `Beat: ${p.cues.beats.bpm} BPM` : 'Find the beat'),
+        p.cues?.beats ? h('button', { title: 'Move each scene cut to the nearest bar or beat (never in the middle of a spoken word)', onclick: async () => { if (await S.client.post('snap', {})) toast('Moving cuts onto the beat…', 'info'); } }, 'Cut on the beat') : null) : null),
     h('div', { class: 'p-box' }, h('h4', { class: 'p-sub' }, icon('cc', 15), 'Captions'),
       words.length ? null : h('p', { class: 'hint' }, 'Captions need a voiceover (generated or your recording) first.'),
       words.length ? field('Words per caption', numberCtl(4, { min: 1, max: 8, def: 4 }, (v) => { maxWords = v ?? 4; })) : null,

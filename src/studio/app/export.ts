@@ -10,6 +10,10 @@ export function exportDialog() {
     const fmt = S.prep.format;
     const portrait = fmt.h > fmt.w;
     let quality: 'draft' | 'final' = 'final', res = '1080p', fps = S.prep.fps >= 60 ? 60 : 60;
+    let kind: 'video' | 'prores' | 'webm' = 'video';
+    let platform = portrait ? 'shorts' : 'youtube';
+    const hasWords = (S.project.cues?.words ?? []).length > 0;
+    const subs = h('input', { type: 'checkbox', checked: hasWords, disabled: !hasWords });
     const seg = <T extends string | number>(opts: [T, string, string?][], cur: T, on: (v: T) => void) => {
       const w = h('div', { class: 'seg-tiles small' });
       for (const [v, label, sub] of opts) {
@@ -38,18 +42,18 @@ export function exportDialog() {
     };
     let jobId = '';
     const onJob = (e: Event) => {
-      const j = (e as CustomEvent).detail as { id: string; status: string; done: number; total: number; message: string; result?: { url: string; name: string } };
+      const j = (e as CustomEvent).detail as { id: string; status: string; done: number; total: number; message: string; result?: { url: string; name: string; subtitles?: string; check?: CheckResult } };
       if (j.id !== jobId) return;
       const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
       (progress.querySelector('.bar') as HTMLElement).style.width = `${j.status === 'done' ? 100 : pct}%`;
       (progress.querySelector('span') as HTMLElement).textContent = j.status === 'running' ? `${j.message} ${j.total ? `${j.done}/${j.total} frames` : ''}` : j.message;
-      if (j.status !== 'running') { startBtn.disabled = false; progress.classList.toggle('err', j.status === 'error'); if (j.result) play(j.result.url, j.result.name); void loadList(); }
+      if (j.status !== 'running') { startBtn.disabled = false; progress.classList.toggle('err', j.status === 'error'); if (j.result) { play(j.result.url, j.result.name); if (j.result.check) result.appendChild(checkView(j.result.check)); if (j.result.subtitles) result.appendChild(h('p', { class: 'hint' }, icon('cc', 13), ` Caption file saved beside it: ${j.result.subtitles}`)); } void loadList(); }
     };
     document.addEventListener('ag-job', onJob);
     const start = async (force: boolean) => {
       startBtn.disabled = true;
       result.innerHTML = '';
-      const r = await postJSON<{ ok: boolean; job?: { id: string; message: string }; blocked?: { message: string; frame?: number }[] }>(`${S.client.base()}/render`, { quality, res, fps, audio: audio.checked, force });
+      const r = await postJSON<{ ok: boolean; job?: { id: string; message: string }; blocked?: { message: string; frame?: number }[] }>(`${S.client.base()}/render`, { quality, res, fps, audio: audio.checked, force, alpha: kind === 'video' ? undefined : kind, platform, subtitles: subs.checked });
       if (r.blocked) {
         startBtn.disabled = false;
         result.append(h('div', { class: 'blocked' }, h('b', null, `${r.blocked.length} problem${r.blocked.length > 1 ? 's' : ''} found`), h('ul', null, r.blocked.slice(0, 6).map((f) => h('li', null, f.message))),
@@ -64,12 +68,49 @@ export function exportDialog() {
       h('div', { class: 'field' }, h('span', null, 'Quality'), seg<'draft' | 'final'>([['draft', 'Quick preview', 'fast, no motion blur'], ['final', 'Final', 'motion blur, best quality']], quality, (v) => { quality = v; })),
       h('div', { class: 'field' }, h('span', null, 'Resolution'), seg(sizes, res, (v) => { res = v; })),
       h('div', { class: 'field' }, h('span', null, 'Frame rate'), seg<number>([[30, '30 fps', 'standard'], [60, '60 fps', 'buttery smooth']], fps, (v) => { fps = v; })),
+      h('div', { class: 'field' }, h('span', null, 'Kind'), seg<'video' | 'prores' | 'webm'>([['video', 'Video (MP4)', 'to watch or upload'], ['prores', 'Transparent overlay (MOV)', 'ProRes 4444 for Premiere, Resolve, CapCut'], ['webm', 'Transparent overlay (WebM)', 'small, for the web']], kind, (v) => { kind = v; })),
+      h('div', { class: 'field' }, h('span', null, 'Made for'), seg<string>([['youtube', 'YouTube', '-14 LUFS'], ['shorts', 'Shorts', '9:16, up to 3 min'], ['tiktok', 'TikTok', '9:16'], ['reels', 'Reels', '9:16'], ['podcast', 'Podcast', '-16 LUFS']], platform, (v) => { platform = v; })),
+      h('p', { class: 'hint' }, 'Final exports are levelled to the platform’s loudness and checked afterwards for peaks, sound drop-outs, frozen or black stretches and flashing.'),
       h('label', { class: 'check' }, audio, 'Include sound'),
+      h('label', { class: 'check', title: hasWords ? 'A .srt file timed to the voice, to upload with the video' : 'Needs a voiceover' }, subs, 'Caption file (.srt)'),
       h('div', { class: 'modal-actions' }, h('span', { class: 'muted small grow' }, 'Saved in the project’s renders folder.'), startBtn),
       progress, result,
+      h('h4', { class: 'p-sub' }, 'Other shapes'),
+      shapesRow(),
       h('h4', { class: 'p-sub' }, 'Previous exports'), list);
     const obs = new MutationObserver(() => { if (!box.isConnected) { document.removeEventListener('ag-job', onJob); obs.disconnect(); } });
     queueMicrotask(() => obs.observe(document.body, { childList: true }));
     return box;
   }, { wide: true });
+}
+
+interface CheckResult { platform?: string; loudness?: { integrated: number; truePeak: number }; findings: { code: string; severity: string; message: string; fix?: string; at?: [number, number] }[] }
+/** What the post-export check found, in plain words. */
+function checkView(c: CheckResult): HTMLElement {
+  const bad = c.findings.filter((f) => f.severity !== 'info');
+  return h('div', { class: `check-result${bad.some((f) => f.severity === 'error') ? ' err' : bad.length ? ' warn' : ' ok'}` },
+    h('b', null, bad.length ? `${bad.length} thing${bad.length > 1 ? 's' : ''} to look at for ${c.platform ?? 'upload'}` : `Ready for ${c.platform ?? 'upload'}`),
+    c.loudness && isFinite(c.loudness.integrated) ? h('span', { class: 'muted small' }, ` · loudness ${c.loudness.integrated.toFixed(1)} LUFS, peak ${c.loudness.truePeak.toFixed(1)} dBTP`) : null,
+    h('ul', null, c.findings.filter((f) => f.code !== 'ok').map((f) => h('li', { class: f.severity }, f.at ? `${f.at[0].toFixed(1)}–${f.at[1].toFixed(1)} s: ` : '', f.message, f.fix ? h('span', { class: 'muted' }, ` ${f.fix}`) : null))));
+}
+
+/** Make the same video in another shape (a new project; generated videos are re-laid-out, not cropped). */
+function shapesRow(): HTMLElement {
+  const fmt = S.prep.format;
+  const cur = fmt.w > fmt.h ? '16x9' : fmt.w < fmt.h ? '9x16' : '1x1';
+  const note = h('span', { class: 'muted small' });
+  let job = '';
+  const onJob = (e: Event) => {
+    const j = (e as CustomEvent).detail as { id: string; status: string; message: string; result?: { project?: string } };
+    if (j.id !== job) return;
+    note.textContent = j.message;
+    if (j.status === 'done' && j.result?.project) note.append(' ', h('a', { href: `#/p/${encodeURIComponent(j.result.project)}` }, 'Open it'));
+    if (j.status !== 'running') document.removeEventListener('ag-job', onJob);
+  };
+  const btn = (a: string, label: string) => a === cur ? null : h('button', { onclick: async () => {
+    const r = await postJSON<{ job?: { id: string; message: string } }>(`${S.client.base()}/reflow`, { aspect: a });
+    if (r.job) { job = r.job.id; note.textContent = r.job.message; document.addEventListener('ag-job', onJob); }
+  } }, label);
+  return h('div', { class: 'shapes' }, h('div', { class: 'row2' }, btn('16x9', 'Landscape 16:9'), btn('9x16', 'Vertical 9:16'), btn('1x1', 'Square 1:1')),
+    h('p', { class: 'hint' }, 'Makes a copy in the new shape with the same voice and captions. Videos made from an idea are laid out again for the new frame.'), note);
 }

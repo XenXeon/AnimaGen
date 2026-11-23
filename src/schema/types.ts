@@ -188,6 +188,8 @@ export interface Project {
     words?: Word[];
     /** Mouth shapes (Rhubarb A-H, X) with global frame times. */
     visemes?: { f0: number; f1: number; v: string }[];
+    /** A music track's beat map in global frames (from `audio beats`): cut on these. */
+    beats?: { track?: Id; bpm: number; frames: number[]; downbeats: number[]; hits?: number[] };
   };
   audio?: { tracks: { id: Id; path: string; gainDb?: number; startFrame?: number }[]; target?: { lufs: number; truePeakDb: number } };
   tokens?: Record<string, unknown> & { $extends?: string };

@@ -45,7 +45,29 @@ Illustrations come from four sources:
   - Sound (voice, your own recording, music, captions)
   - Claude (notes and checkpoints)
 - **Ask AI (under the preview):** type a change, e.g. *turn this into a bar chart* or *add more going on here*. Choose what it applies to (selected element, this scene, whole video) and which model does it (Claude Sonnet, Opus, Haiku, or the offline built-in AI). It applies in seconds; Undo reverts it.
+- **Sound:**
+  - The voice and music show as waveforms under the scene strip, with the spoken words and the music's beats.
+  - The **Sound** button under the preview mutes or unmutes the preview (M). It reads **No sound** when a video has none.
+  - In Sound, *Find the beat* reads a music track's tempo and bars. *Cut on the beat* then moves scene cuts onto them, never in the middle of a spoken word.
+- **Style → Brand colours from a website:** reads a company's colours, fonts and logo, then recolours the video.
 - **Undo / redo:** Ctrl+Z / Ctrl+Shift+Z. Everything saves automatically.
+
+## Export
+- **Made for:** pick the platform (YouTube, Shorts, TikTok, Reels, Podcast).
+  - Final exports are levelled to that platform's loudness.
+  - Afterwards the finished file is checked for distorting peaks, sound drop-outs, frozen or black stretches, and flashing that could trigger seizures.
+- **Caption file (.srt):** saved beside the video, timed to the voice.
+- **Transparent overlay:** ProRes 4444 MOV for Premiere, Resolve and CapCut, or WebM. The background is left out.
+- **Other shapes:** makes the same video in 16:9, 9:16 or 1:1. Videos made from an idea are laid out again for the new frame, with the same voice. Nothing is cropped.
+
+## Recreate a video
+On the home page, **Recreate a video** takes a motion-graphics clip you made or have the rights to. AnimaGen measures it:
+- where the shots cut and how
+- its colours and background
+- every flat shape, traced once, and how it moves (keyframes with fitted easing)
+- the beat of its sound
+
+It rebuilds the clip as an editable project, so you can restyle, recolour, retime or swap the shapes. `REVERSE.md` in the project lists what was measured and what was approximated. Text comes back as placeholder blocks to retype. `animagen reverse diff` compares the rebuild with the reference shot by shot.
 
 ## With Claude Code
 Claude edits the same project files through the CLI (`node bin/animagen.mjs --help`):

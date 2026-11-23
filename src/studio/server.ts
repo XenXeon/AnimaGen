@@ -6,10 +6,10 @@
 // Single-project mode (`animagen review --project X`) also keeps the original
 // root-level endpoints (/project, /patch, /approve, ...) for that project.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFileSync, existsSync, watch, statSync, readdirSync, mkdirSync, writeFileSync, renameSync, cpSync, type FSWatcher } from 'node:fs';
+import { readFileSync, existsSync, watch, statSync, readdirSync, mkdirSync, writeFileSync, renameSync, cpSync, rmSync, type FSWatcher } from 'node:fs';
 import { extname, join, normalize, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { userInfo } from 'node:os';
+import { userInfo, tmpdir } from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { create, load, patchProject, readHistory, save, snapshot, type Loaded } from '../project/store.js';
 import { validateSchema } from '../project/validate.js';
@@ -289,14 +289,65 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         const width = fmt.w >= fmt.h ? long : Math.round((long * 9) / 16);
         const fps = Number(b.fps ?? l.project.timebase.fps);
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-        const out = join(dir, 'renders', `${quality === 'final' ? 'final' : 'preview'}-${b.res ?? '1080p'}-${fps}fps-${stamp}.mp4`);
+        const alpha = b.alpha === 'prores' || b.alpha === 'webm' ? b.alpha : undefined;
+        const platform = typeof b.platform === 'string' ? b.platform : 'youtube';
+        const { PLATFORMS, checkVideo } = await import('../render/check.js');
+        const loudness = b.loudness === null || alpha ? undefined : Number(b.loudness ?? (quality === 'final' ? (PLATFORMS[platform]?.lufs ?? -14) : NaN));
+        const out = join(dir, 'renders', `${quality === 'final' ? 'final' : 'preview'}${alpha ? '-overlay' : ''}-${b.res ?? '1080p'}-${fps}fps-${stamp}.${alpha === 'webm' ? 'webm' : alpha ? 'mov' : 'mp4'}`);
         mkdirSync(dirname(out), { recursive: true });
         const j = newJob(id, 'render', quality === 'final' ? 'Rendering the final video (with motion blur)…' : 'Rendering a quick preview…');
         let last = 0;
-        exportVideo({ project: l.project, dir, out, quality, width, fps, audio: b.audio !== false, motionBlur: b.motionBlur ?? quality === 'final',
+        exportVideo({ project: l.project, dir, out, quality, width, fps, audio: b.audio !== false, motionBlur: b.motionBlur ?? quality === 'final', alpha, loudness: isFinite(Number(loudness)) ? loudness : undefined,
           onProgress: (d, n) => { j.done = d; j.total = n; if (Date.now() - last > 250) { last = Date.now(); emit(id, 'job', j); } } })
-          .then((r) => finish(j, 'done', `Saved ${basename(r.file)} (${r.width}×${r.height}, ${r.fps} fps).`, { ...r, url: `/api/p/${id}/files/renders/${basename(r.file)}`, name: basename(r.file) }))
+          .then(async (r) => {
+            // A caption file beside it, and the finished file measured for where it's going.
+            let subtitles: string | undefined;
+            if (b.subtitles !== false && l.project.cues?.words?.length) {
+              const { captionCues, toSrt } = await import('../render/subtitles.js');
+              subtitles = basename(out).replace(/\.[a-z0-9]+$/i, '.srt');
+              writeFileSync(join(dir, 'renders', subtitles), toSrt(captionCues(l.project)));
+            }
+            j.message = 'Checking the finished file…'; emit(id, 'job', j);
+            const check = alpha ? undefined : await checkVideo(r.file, { platform }).catch(() => undefined);
+            finish(j, 'done', `Saved ${basename(r.file)} (${r.width}×${r.height}, ${r.fps} fps).`, { ...r, url: `/api/p/${id}/files/renders/${basename(r.file)}`, name: basename(r.file), subtitles, check: check && { loudness: check.loudness, findings: check.findings, platform: PLATFORMS[platform]?.name } });
+          })
           .catch((e: Error) => finish(j, 'error', e.message));
+        return { ok: true, job: j };
+      }
+      case 'reflow': {
+        // The same video in another shape, as a new project (child process: rebuilds every scene).
+        const aspect = String(b.aspect ?? '');
+        if (!['16x9', '9x16', '1x1'].includes(aspect)) throw new HttpError(400, 'shape must be 16x9, 9x16 or 1x1');
+        const target = join(root, `${id}-${aspect}`);
+        let outDir = target, n = 2;
+        while (existsSync(join(outDir, 'project.json'))) outDir = `${target}-${n++}`;
+        const j = newJob(id, 'reflow', `Rebuilding the video as ${aspect.replace('x', ':')}…`);
+        void runCli(dir, ['reflow', '--aspect', aspect, '--out', outDir]).then((r) => {
+          if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed'));
+          finish(j, 'done', r.mode === 'rebuilt' ? 'Done: every scene was laid out again for the new shape.' : 'Done: elements were moved and scaled to the new shape; give it a look.', { ...r, project: basename(outDir) });
+        });
+        return { ok: true, job: j };
+      }
+      case 'brand': {
+        const site = String(b.url ?? '').trim();
+        if (!/^[\w.-]+\.[a-z]{2,}([/:?#].*)?$|^https?:\/\//i.test(site)) throw new HttpError(400, 'Type a website, e.g. example.com');
+        const j = newJob(id, 'brand', `Reading ${site}…`);
+        void runCli(dir, ['brand', site, '--apply']).then((r) => {
+          if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'could not read the site'));
+          const fonts = (r.fonts as string[] | undefined)?.length ? ` Fonts: ${(r.fonts as string[]).join(', ')}.` : '';
+          finish(j, 'done', `${r.name ?? site}: colours applied.${fonts}${r.note ? ` ${r.note}` : ''}`, r);
+        });
+        return { ok: true, job: j };
+      }
+      case 'beats':
+      case 'snap': {
+        // Music: find the beat (child process: decoding and analysis take a few seconds), or cut on it.
+        const j = newJob(id, action, action === 'beats' ? 'Listening for the beat…' : 'Moving cuts onto the beat…');
+        void runCli(dir, ['audio', action, ...(b.track ? ['--track', String(b.track)] : [])]).then((r) => {
+          if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed'));
+          if (action === 'beats') finish(j, 'done', `${r.bpm} BPM: ${r.beats} beats in ${r.bars} bars${(r.moments as unknown[])?.length ? `, ${(r.moments as unknown[]).length} big moments` : ''}.`, r);
+          else finish(j, 'done', (r.moved as unknown[])?.length ? `Moved ${(r.moved as unknown[]).length} cuts onto the beat.` : 'Every cut is already on the beat (or a word is in the way).', r);
+        });
         return { ok: true, job: j };
       }
       case 'ai-edit': {
@@ -420,6 +471,14 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           const dir = dirOf(id);
           if (rest === 'project') { ensureWatch(id); return send(res, 200, { project: load(dir).project, human, id, jobs: [...jobs.values()].filter((j) => j.project === id && (j.status === 'running' || Date.now() - j.startedAt < 60_000)) }); }
           if (rest === 'lint') return send(res, 200, await runLint(id));
+          if (rest === 'audio') {
+            // What the editor needs to show and play the sound: does each file exist, and a version key.
+            return send(res, 200, (load(dir).project.audio?.tracks ?? []).map((t) => {
+              const f = join(dir, t.path);
+              const st = existsSync(f) ? statSync(f) : null;
+              return { id: t.id, path: t.path, exists: !!st, size: st?.size ?? 0, version: st ? `${Math.round(st.mtimeMs)}-${st.size}` : '' };
+            }));
+          }
           if (rest === 'history') return send(res, 200, readHistory(dir).slice(-Number(url.searchParams.get('last') ?? 50)));
           if (rest === 'thumb.png') {
             const f = url.searchParams.get('f');
@@ -436,7 +495,7 @@ export async function startStudio(o: StudioOptions): Promise<string> {
           }
           if (rest === 'renders') {
             const rdir = join(dir, 'renders');
-            const list = existsSync(rdir) ? readdirSync(rdir).filter((f) => f.endsWith('.mp4')).map((f) => { const st = statSync(join(rdir, f)); return { name: f, size: st.size, mtime: st.mtimeMs, url: `/api/p/${id}/files/renders/${f}` }; }).sort((a, b) => b.mtime - a.mtime) : [];
+            const list = existsSync(rdir) ? readdirSync(rdir).filter((f) => /\.(mp4|mov|webm)$/i.test(f)).map((f) => { const st = statSync(join(rdir, f)); return { name: f, size: st.size, mtime: st.mtimeMs, url: `/api/p/${id}/files/renders/${f}` }; }).sort((a, b) => b.mtime - a.mtime) : [];
             return send(res, 200, list);
           }
           if (rest.startsWith('files/')) {
@@ -465,6 +524,23 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         const origin = req.headers.origin;
         if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return send(res, 403, { error: 'cross-origin' });
         if (path === '/api/projects') return send(res, 200, createProject(await body(req)));
+        if (path === '/api/reverse') {
+          // Recreate a reference video as an editable project (Phase 6). The upload is the raw file.
+          const name = basename(url.searchParams.get('name') ?? 'reference.mp4').replace(/[^A-Za-z0-9 ._-]/g, '_');
+          if (!/\.(mp4|mov|webm|mkv|m4v|gif)$/i.test(name)) return send(res, 400, { error: 'Choose a video file (MP4, MOV, WebM, MKV or GIF).' });
+          const tmp = join(tmpdir(), `animagen-ref-${Date.now()}-${name}`);
+          writeFileSync(tmp, await rawBody(req));
+          const id = uniqueId(slug(`recreate ${name.replace(/\.[a-z0-9]+$/i, '')}`));
+          const outDir = join(root, id);
+          const j = newJob(id, 'reverse', 'Studying the video: shots, colours, shapes and motion…');
+          const args = ['reverse', tmp, '--out', outDir, '--title', `${name.replace(/[.][a-z0-9]+$/i, '')} (recreated)`, ...(url.searchParams.get('keepAudio') === '0' ? ['--no-audio'] : [])];
+          void runCli(outDir, args).then((r) => {
+            try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
+            if (!r.ok) return finish(j, 'error', String((r.error as { message?: string })?.message ?? 'could not recreate the video'));
+            finish(j, 'done', `Rebuilt ${r.shots} shots with ${r.objects} editable shapes${r.text ? ` and ${r.text} text blocks to retype` : ''}.`, { ...r, project: id });
+          });
+          return send(res, 200, { ok: true, job: j, project: id });
+        }
         const gp = await gen.post(path, req);
         if (gp !== undefined) return send(res, 200, gp);
         const m = /^\/api\/p\/([^/]+)\/([a-z-]+)$/.exec(path);

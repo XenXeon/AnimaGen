@@ -50,7 +50,7 @@ export interface NodeRenderer {
   renderBuffer(frame: number, mb?: MotionBlurOpts | null): { data: Uint8Array; samples: number };
 }
 
-export async function makeRenderer(project: Project, dir: string, o: { formatId?: string; width?: number; scale?: number } = {}): Promise<NodeRenderer> {
+export async function makeRenderer(project: Project, dir: string, o: { formatId?: string; width?: number; scale?: number; transparent?: boolean } = {}): Promise<NodeRenderer> {
   const prep = prepare(project, { formatId: o.formatId, measurer: nodeMeasurer() });
   if (prep.errors.length) throw new Error('project has errors:\n  ' + prep.errors.join('\n  '));
   const W = prep.format.w, H = prep.format.h;
@@ -64,6 +64,7 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
     // ANIMAGEN_CANVAS_TEXT=1 forces the old bitmap-glyph path (diagnostics only).
     glyphs: process.env.ANIMAGEN_CANVAS_TEXT ? undefined : nodeGlyphText(),
     makeCanvas: (w, h) => createCanvas(w, h) as unknown as ReturnType<DrawOpts['makeCanvas']>,
+    transparent: o.transparent,
   };
   /** Draws the frame without the style kit (motion blur accumulates these, then styles once). */
   const drawRaw = (frame: number) => {

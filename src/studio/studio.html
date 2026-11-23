@@ -269,6 +269,24 @@
   .voice .word { position: absolute; top: 5px; bottom: 5px; background: color-mix(in srgb, var(--info) 25%, transparent); border-radius: 3px; font-size: 10px; overflow: hidden; padding: 0 3px; white-space: nowrap; color: var(--fg2); }
   .cap-block { position: absolute; top: 5px; bottom: 5px; background: color-mix(in srgb, var(--fg) 14%, transparent); border-radius: 3px; font-size: 10px; overflow: hidden; padding: 0 3px; white-space: nowrap; color: var(--fg2); cursor: pointer; }
   .audio-bar { position: absolute; top: 4px; bottom: 4px; background: color-mix(in srgb, var(--ok) 18%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); border-radius: 5px; font-size: 11px; padding: 0 8px; display: flex; align-items: center; }
+  .check-result { margin-top: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .check-result.ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+  .check-result.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+  .check-result.err { border-color: color-mix(in srgb, var(--danger) 60%, transparent); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+  .check-result ul { margin: 6px 0 0; padding-left: 18px; }
+  .check-result li.error { color: var(--fg); font-weight: 600; }
+  .tl-track.sound { height: 38px; }
+  .sound .beat { position: absolute; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--fg) 22%, transparent); pointer-events: none; }
+  .sound .beat.down { background: color-mix(in srgb, var(--fg) 55%, transparent); }
+  .sound .beat.hit { width: 3px; margin-left: -1px; background: var(--accent); top: 0; bottom: 0; }
+  .sound .wave { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background-color: color-mix(in srgb, var(--ok) 16%, transparent); background-size: 100% 100%; background-repeat: no-repeat; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); opacity: .9; }
+  .sound .wave.vo { background-color: color-mix(in srgb, var(--info) 16%, transparent); border-color: color-mix(in srgb, var(--info) 45%, transparent); }
+  .sound .wave.missing { background: color-mix(in srgb, var(--danger, #e5484d) 18%, transparent); border-color: var(--danger, #e5484d); font-size: 11px; padding: 0 8px; display: flex; align-items: center; color: var(--fg); }
+  .sound .word { position: absolute; bottom: 4px; height: 13px; background: color-mix(in srgb, var(--info) 30%, transparent); border-radius: 3px; font-size: 9.5px; line-height: 13px; overflow: hidden; padding: 0 3px; white-space: nowrap; color: var(--fg); pointer-events: auto; }
+  .sound-empty { height: 28px; display: flex; align-items: center; color: var(--muted); font-size: 11px; padding-left: 8px; }
+  .sound-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); font-size: 12px; cursor: pointer; }
+  .sound-btn.off { border-color: var(--line, #444); background: transparent; color: var(--muted); }
+  .sound-btn.none { border-color: color-mix(in srgb, var(--warn, #f5a524) 55%, transparent); background: color-mix(in srgb, var(--warn, #f5a524) 12%, transparent); }
   .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; z-index: 4; margin-left: -1px; }
   .tl-playhead::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: var(--accent); }
 

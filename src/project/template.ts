@@ -17,7 +17,7 @@ export const STAGE_TARGET: Record<StageName, string> = {
   animatic: '@animatic', build: '@build', review: '@build', export: '@export',
 };
 
-const ASPECTS: Record<string, [number, number, string]> = {
+export const ASPECTS: Record<string, [number, number, string]> = {
   '16x9': [1920, 1080, '{layout.safe.16x9}'],
   '9x16': [1080, 1920, '{layout.safe.9x16}'],
   '1x1': [1080, 1080, '{layout.safe.1x1}'],

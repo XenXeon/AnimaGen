@@ -7,6 +7,7 @@ import { S, currentScene, edit, redraw, sceneById, motionsOf, isRig } from './st
 import { CATEGORY, PRESET_NAMES, presetName, layerKindName, TRANSITION_NAMES } from './names.js';
 import { h, icon, fmtTime } from './ui.js';
 import { seek, select } from './editor.js';
+import { infoOf, waveOf, isMuted } from './audio.js';
 
 const LABEL_W = 184;
 let zoom = 1;
@@ -80,6 +81,7 @@ export function renderTimeline(el: HTMLElement) {
     scenesTrack.appendChild(block);
   }
   rows.appendChild(row(h('span', { class: 'lbl-main' }, icon('scenes', 14), 'Scenes'), scenesTrack, 'scene-row'));
+  soundRows(rows, trackW, fps);
 
   // Element tracks of the current scene (top of the list = drawn on top).
   const flat: { layer: Layer; depth: number }[] = [];
@@ -122,18 +124,6 @@ export function renderTimeline(el: HTMLElement) {
   const camTrack = h('div', { class: 'tl-track', style: `width:${trackW}px` }, h('div', { class: 'scene-span', style: `left:${ps.start * ppf}px;width:${scene.durationFrames * ppf}px` }));
   camTrack.style.height = `${laneBars(camMotions, ps, camTrack) * 22 + 4}px`;
   rows.appendChild(row(h('span', { class: 'lbl-main' }, icon('film', 14), 'Camera'), camTrack, 'cam-row'));
-  // Voice
-  const words = S.project.cues?.words ?? [];
-  if (words.length) {
-    const vt = h('div', { class: 'tl-track voice', style: `width:${trackW}px` });
-    for (const w of words) vt.appendChild(h('span', { class: 'word', title: `"${w.text}" at ${fmtTime(w.f0 / fps)}`, style: `left:${w.f0 * ppf}px;width:${Math.max(2, (w.f1 - w.f0) * ppf - 1)}px` }, ppf * (w.f1 - w.f0) > 24 ? w.text : ''));
-    rows.appendChild(row(h('span', { class: 'lbl-main' }, icon('mic', 14), 'Voice'), vt, 'voice-row'));
-  }
-  for (const t of S.project.audio?.tracks ?? []) {
-    if (t.id === 'vo' && words.length) continue;
-    const at = h('div', { class: 'tl-track', style: `width:${trackW}px` }, h('div', { class: 'audio-bar', style: `left:${(t.startFrame ?? 0) * ppf}px;right:0` }, t.path.split('/').pop()));
-    rows.appendChild(row(h('span', { class: 'lbl-main' }, icon('music', 14), t.id), at, ''));
-  }
   rows.appendChild(h('div', { class: 'tl-playhead', style: `left:${LABEL_W + S.time * ppf}px` }));
   const scroll = h('div', { class: 'tl-scroll' }, rows);
   scroll.addEventListener('wheel', (e) => {
@@ -144,6 +134,43 @@ export function renderTimeline(el: HTMLElement) {
   }, { passive: false });
   el.append(head, scroll);
   scroll.scrollLeft = keepScroll;
+}
+
+/** Sound tracks for the whole video, right under the scenes: waveform, words, missing files. */
+function soundRows(rows: HTMLElement, trackW: number, fps: number) {
+  const tracks = S.project.audio?.tracks ?? [];
+  const words = S.project.cues?.words ?? [];
+  if (!tracks.length) {
+    rows.appendChild(row(h('span', { class: 'lbl-main muted' }, icon('mute', 14), 'No sound'), h('div', { class: 'tl-track sound-empty', style: `width:${trackW}px` }, h('span', null, 'No voice or music yet: add them in Sound (left).')), 'sound-row'));
+    return;
+  }
+  for (const t of tracks) {
+    const info = infoOf(t.id);
+    const isVo = t.id === 'vo';
+    const tr = h('div', { class: 'tl-track sound', style: `width:${trackW}px` });
+    const x0 = (t.startFrame ?? 0) * ppf;
+    const bar = h('div', { class: `wave${isVo ? ' vo' : ''}${info && !info.exists ? ' missing' : ''}`, style: `left:${x0}px;right:0` });
+    if (info && !info.exists) bar.textContent = `File missing: ${t.path}`;
+    tr.appendChild(bar);
+    void waveOf(t.id).then((w) => {
+      if (!w) return;
+      bar.style.right = '';
+      bar.style.width = `${Math.max(4, w.seconds * fps * ppf)}px`;
+      bar.style.backgroundImage = `url(${w.img})`;
+      bar.title = `${t.path} · ${fmtTime(w.seconds)}${t.gainDb ? ` · ${t.gainDb} dB` : ''}`;
+    });
+    const bm = S.project.cues?.beats;
+    if (bm && !isVo && (!bm.track || bm.track === t.id)) {
+      const down = new Set(bm.downbeats);
+      const every = ppf * (bm.frames[1] - bm.frames[0] || 1) < 4 ? 4 : 1; // thin out when zoomed far out
+      bm.frames.forEach((f, i) => { if (down.has(f) || i % every === 0) tr.appendChild(h('span', { class: `beat${down.has(f) ? ' down' : ''}`, style: `left:${f * ppf}px` })); });
+      for (const f of bm.hits ?? []) tr.appendChild(h('span', { class: 'beat hit', title: 'Big moment in the music', style: `left:${f * ppf}px` }));
+    }
+    if (isVo) for (const w of words) tr.appendChild(h('span', { class: 'word', title: `"${w.text}" at ${fmtTime(w.f0 / fps)}`, style: `left:${w.f0 * ppf}px;width:${Math.max(2, (w.f1 - w.f0) * ppf - 1)}px` }, ppf * (w.f1 - w.f0) > 24 ? w.text : ''));
+    tr.addEventListener('mousedown', (e) => { if (e.target === tr || (e.target as HTMLElement).classList.contains('wave')) seek(Math.round((e.offsetX + (e.target === tr ? 0 : x0)) / ppf)); });
+    const name = isVo ? 'Voice' : t.path.split('/').pop()!.replace(/\.[a-z0-9]+$/i, '');
+    rows.appendChild(row(h('span', { class: `lbl-main${isMuted() ? ' muted' : ''}`, title: isMuted() ? 'Muted in the preview (M)' : t.path }, icon(isMuted() ? 'mute' : isVo ? 'mic' : 'music', 14), name), tr, 'sound-row'));
+  }
 }
 
 /** Places bars in as few lanes as possible so overlapping animations stay visible. Returns the lane count. */
