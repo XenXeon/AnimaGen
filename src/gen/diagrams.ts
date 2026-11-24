@@ -9,6 +9,7 @@ import { evalExpr } from './mathexpr.js';
 import { layoutTex, type TexBox } from './tex.js';
 import { tokenizeCode } from './code.js';
 import { scatter } from './scatter.js';
+import { screen } from './screen.js';
 
 export const DIAGRAMS = ['orbit', 'angle', 'rays', 'wave', 'forces', 'annotate', 'body', 'meter', 'signal', 'chart', 'graph', 'equation', 'code', 'flow', 'timeline', 'counter', 'scatter'] as const;
 export type DiagramType = typeof DIAGRAMS[number];
@@ -35,6 +36,10 @@ export interface Diagram {
   /** scatter: the data pattern and what is drawn over it, in order. */
   points?: string;
   show?: string[];
+  /** screen: a screenshot (asset id once built), its pixel size, and the region to zoom to. */
+  image?: string;
+  size?: number[];
+  focus?: number[];
 }
 
 export const DIAGRAM_INFO: Record<DiagramType, { use: string; example: string }> = {
@@ -730,9 +735,12 @@ function timeline(b: Builder, d: Diagram) {
     b.motion('enter.popIn', dot, ts[i]);
     const up = i % 2 === 0;
     const [wx, wy, tx, ty, align] = vertical ? [x + b.U * 0.05, y - b.U * 0.022, x + b.U * 0.05, y + b.U * 0.03, 'left'] : [x, up ? y - b.U * 0.065 : y + b.U * 0.065, x, up ? y - b.U * 0.12 : y + b.U * 0.12, 'center'];
-    const w = b.text(`tw${i}`, e.when, wx, wy, b.U * 0.04, { weight: 800, color: COLORS[i % COLORS.length], align });
+    // Centred labels at the ends are pulled in so they never cross the frame edge.
+    const mw = vertical ? b.cw * 0.62 : Math.min(b.cw * 0.22, L / n * 1.6);
+    const cx2 = vertical ? tx : Math.max(-b.cw / 2 + mw / 2, Math.min(b.cw / 2 - mw / 2, tx));
+    const w = b.text(`tw${i}`, e.when, vertical ? wx : cx2, wy, b.U * 0.04, { weight: 800, color: COLORS[i % COLORS.length], align });
     b.motion('enter.popIn', w, ts[i] + 2);
-    const t = b.text(`tt${i}`, e.what, tx, ty, b.U * 0.03, { weight: 600, align, maxWidth: vertical ? b.cw * 0.62 : Math.min(b.cw * 0.22, L / n * 1.6) });
+    const t = b.text(`tt${i}`, e.what, cx2, ty, b.U * 0.03, { weight: 600, align, maxWidth: mw });
     b.motion('enter.perWord', t, ts[i] + 6);
   });
 }
@@ -912,6 +920,7 @@ function signal(b: Builder, d: Diagram) {
 }
 
 export function buildDiagram(b: Builder, d: Diagram) {
+  if ((d.type as string) === 'screen') return screen(b, d);
   ({ orbit, angle, rays, wave, forces, annotate, chart, graph, equation, code, flow, timeline, counter, body, meter, signal, scatter } as Record<DiagramType, (b: Builder, d: Diagram) => void>)[d.type](b, d);
 }
 

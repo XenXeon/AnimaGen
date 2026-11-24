@@ -98,3 +98,12 @@ End screen: `--channel <id>` (from `animagen channel save …`) adds a final sce
   9. ring [points, lift]
 - Pair every equation with a scene that shows what it means in the example.
 - Studio and `generate --brain claude` use Claude Opus by default (`--model opus|sonnet|haiku`). It writes a draft, then reviews it against this checklist and rewrites weak scenes (`--review off` skips the review).
+
+## Screenshots (software tutorials and product showcases)
+When the plan comes with screenshots, a scene can show one with `"diagram": {"type": "screen", "image": "shots/editor.png", "title": "Window title", "focus": [x, y, w, h], "notes": ["x,y,w,h: Label", …]}`.
+- **Coordinates:** all are fractions (0–1) of the screenshot.
+- **Highlights:** each note is a box with a label that pops in on the narration word matching the label.
+- **Zoom:** the view eases towards `focus`, or towards the area holding every note.
+- **Paths:** paths are relative to the plan file. `generate --plan` copies the pictures into the project.
+- **Not for brains:** this type isn't offered to brains, because they have no screenshots.
+- **Capturing screens:** take your own screenshots at 1920×1080. The AnimaGen showcase used headless Edge through the DevTools protocol.

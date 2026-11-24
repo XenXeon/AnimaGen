@@ -58,6 +58,7 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 
   The geometry is computed, not drawn by hand: the maximum-margin line is the real one.
 - **Code and process:** code with line highlights, flowcharts and timelines.
+- **Software tutorials:** screenshots in a window frame that zooms to what's being explained, with labelled highlight boxes on cue. Use them from a plan with `"type": "screen"`.
 - **Illustrations:** a library of 55 procedurally drawn graphics, drawings the AI makes as SVG, and open-source icon sets fetched online (credited).
 
 **Sound**
@@ -315,7 +316,7 @@ AnimaGen is designed to be driven by an agent as well as by a person.
 
 ## What works well, and what doesn't yet
 
-**Works well (covered by 66 automated tests)**
+**Works well (covered by 68 automated tests)**
 - Idea → plan → finished video with all three brains, diagrams, voice, captions, music and effects.
 - Studio editing: canvas, timeline, inspector, multi-lane sound, undo/redo, Ask AI and notes.
 - Smooth text and motion: vector glyph text, motion blur, 60 fps, and a smoothness measurement (`animagen smooth`).

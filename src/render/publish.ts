@@ -76,7 +76,7 @@ async function thumbnail(l: ReturnType<typeof load>, out: string, size: [number,
 export interface KitResult { platform: string; name: string; folder: string; video?: string; thumbnail: string; sheet: string; skipped?: string; source: string }
 
 /** Builds the kit for each platform into <project>/renders/publish/<platform>/. */
-export async function publishKit(dir: string, platforms: string[], o: { quality: 'draft' | 'final'; res?: string; onProgress?: (msg: string, frac: number) => void }): Promise<KitResult[]> {
+export async function publishKit(dir: string, platforms: string[], o: { quality: 'draft' | 'final'; res?: string; video?: boolean; onProgress?: (msg: string, frac: number) => void }): Promise<KitResult[]> {
   const base = load(dir);
   const out: KitResult[] = [];
   const shapes = new Map<string, string>([[ASPECT_OF(base.project), dir]]);
@@ -102,6 +102,7 @@ export async function publishKit(dir: string, platforms: string[], o: { quality:
     writeFileSync(sheetFile, `TITLE\n${sheet.title}\n\nDESCRIPTION\n${sheet.description}\n\nTAGS\n${sheet.tags.join(', ')}\n`);
     writeFileSync(join(folder, 'upload.json'), JSON.stringify({ platform: k, ...sheet, seconds: +seconds.toFixed(1) }, null, 2));
     if (l.project.cues?.words?.length) writeFileSync(join(folder, 'captions.srt'), toSrt(captionCues(l.project)));
+    if (o.video === false) { out.push({ platform: k, name: pf.name, folder, thumbnail: thumb, sheet: sheetFile, source: src }); continue; }
     if (pf.maxSeconds && seconds > pf.maxSeconds) { out.push({ platform: k, name: pf.name, folder, thumbnail: thumb, sheet: sheetFile, source: src, skipped: `${Math.round(seconds)} s is longer than ${pf.name} allows (${pf.maxSeconds} s)` }); continue; }
     const fmt = l.project.formats[0];
     const long = { '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840 }[o.res ?? '1080p'] ?? 1920;

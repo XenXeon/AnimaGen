@@ -33,8 +33,9 @@ export function presenterPlace(W: number, H: number, safe: [number, number, numb
     return { side: 'left', portrait, h, y: feet, x: Math.round(-W / 2 + W * l + h * 0.42), contentSafe: [t, r, b + (h * 1.02) / H, l] };
   }
   const h = Math.round(H * (square ? 0.4 : 0.5));
-  const strip = (h * 0.62) / W;
-  return { side: 'right', portrait, h, y: feet, x: Math.round(W / 2 - W * r - h * 0.33), contentSafe: [t, r + strip + 0.01, b, l] };
+  // The character is about 0.75 of its height wide (arms out when gesturing): its strip, plus a gap.
+  const strip = (h * 0.8) / W;
+  return { side: 'right', portrait, h, y: feet, x: Math.round(W / 2 - W * r - h * 0.4), contentSafe: [t, r + strip + 0.015, b, l] };
 }
 
 const firstWordAt = (words: WordT[], w: string | undefined, fallback: number) => {

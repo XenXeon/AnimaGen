@@ -57,6 +57,15 @@ Changes:
 - Opus by default, with a model picker;
 - TeX fixes (`\text{}` keeps its spaces, ⇒, ξ and others; plain words become upright text). |
 
+| Nov 24 | Showcase video | The owner asked for a YouTube video showcasing AnimaGen itself. Changes:
+- the `screen` diagram (`src/gen/screen.ts`) for screenshots;
+- `installPlanImages` (`extras.ts`), which copies plan screenshots into a project;
+- labels: TeX cleaned to Unicode;
+- layout: timeline labels clamped, presenter strip widened;
+- the plan-page header layout.
+
+The video is `projects/animagen-showcase` (plan written by Claude Code, screenshots captured from Studio with headless Edge over the DevTools protocol). |
+
 The git history has the detail: `git log --stat`.
 
 ---
@@ -217,7 +226,7 @@ The full benchmark tables are in `spikes/RESULTS.md`.
 
 ## 7. Testing
 
-- `npm test` builds, then runs these suites (66 tests):
+- `npm test` builds, then runs these suites (68 tests):
   - `contract`: CLI and patch contract
   - `motion`: smoothness and easing
   - `studio`: the API, edits, undo/redo, export jobs and stopping them

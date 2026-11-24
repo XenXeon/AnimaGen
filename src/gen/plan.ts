@@ -138,7 +138,8 @@ export function normalizeDiagram(raw: unknown): Diagram | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
   const type = String(r.type ?? '').toLowerCase();
-  if (!(DIAGRAMS as readonly string[]).includes(type)) return undefined;
+  // "screen" (screenshots) is for plans that come with pictures; brains aren't offered it.
+  if (!(DIAGRAMS as readonly string[]).includes(type) && type !== 'screen') return undefined;
   const strs = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean).slice(0, n) : undefined);
   const nums = (v: unknown, n: number) => (Array.isArray(v) ? v.map(Number).filter((x) => isFinite(x)).slice(0, n) : undefined);
   const str = (v: unknown, n = 400) => (typeof v === 'string' && v.trim() ? v.slice(0, n) : undefined);
@@ -155,6 +156,14 @@ export function normalizeDiagram(raw: unknown): Diagram | undefined {
   if (d.labels) d.labels = plain(d.labels);
   if (d.axes) d.axes = plain(d.axes);
   if ((SCATTER_DATA as readonly string[]).includes(String(r.points))) d.points = String(r.points);
+  if (type === 'screen') {
+    if (typeof r.image !== 'string' || !r.image) return undefined;
+    d.image = r.image;
+    const size = nums(r.size, 2), focus = nums(r.focus, 4);
+    if (size?.length === 2) d.size = size;
+    if (focus?.length === 4) d.focus = focus;
+    d.notes = strs(r.notes, 5);
+  }
   set('show', strs(r.show, 11)?.map((x) => x.toLowerCase()).filter((x) => (SCATTER_SHOW as readonly string[]).includes(x)));
   // Small models often put labels in notes: move them where the diagram reads them.
   if (!d.labels && d.notes && ['rays', 'wave', 'orbit', 'angle', 'chart', 'counter'].includes(type)) { d.labels = d.notes; delete d.notes; }
@@ -187,10 +196,15 @@ export function normalizePlan(raw: unknown, fallbackTitle: string): VideoPlan {
       word: (it.word ?? '').trim() || undefined,
       ...(typeof it.svg === 'string' && /<svg[\s>]/i.test(it.svg) ? { svg: it.svg } : {}),
     }));
-    if (!items.length) { const v = s.caption || s.narration.split(/\s+/).slice(0, 2).join(' '); items = [{ visual: v, label: clampWords(v, 3) }]; }
+    const diagram = normalizeDiagram((s as { diagram?: unknown }).diagram);
+    // A stand-in item only where something must be drawn: icon layouts and the diagrams that draw an
+    // object (orbit, angle…). Data diagrams, screenshots and code need none (a stand-in would fetch an
+    // icon that is never shown, and credit it).
+    const drawsItems = !diagram || ['orbit', 'angle', 'rays', 'forces', 'annotate', 'counter'].includes(diagram.type);
+    if (!drawsItems) items = [];
+    if (!items.length && drawsItems) { const v = s.caption || s.narration.split(/\s+/).slice(0, 2).join(' '); items = [{ visual: v, label: clampWords(v, 3) }]; }
     items = items.slice(0, info.items[1]);
     let lay: LayoutId = layout;
-    const diagram = normalizeDiagram((s as { diagram?: unknown }).diagram);
     if (diagram) lay = 'diagram';
     else if (layout === 'diagram' || items.length < info.items[0]) lay = items.length >= 2 ? 'steps' : 'hero';
     return {

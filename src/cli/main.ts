@@ -173,7 +173,7 @@ async function main(argv: string[]): Promise<Out> {
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
       const { stopLocal } = await import('../gen/brains.js');
-      const { presenterSpec, channelProfile, withOutro, installExtras } = await import('../gen/extras.js');
+      const { presenterSpec, channelProfile, withOutro, installExtras, installPlanImages } = await import('../gen/extras.js');
       const host = presenterSpec(str(a, 'presenter'), idea);
       const channel = channelProfile(str(a, 'channel'));
       let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host, model: str(a, 'model'), review: str(a, 'review') !== 'off' }, (m) => say(m));
@@ -190,6 +190,10 @@ async function main(argv: string[]): Promise<Out> {
       // The presenter (project.characters.host) and the channel end screen, before the voice.
       const ex = installExtras(l, { presenter: host, channel }, who);
       l = ex.loaded;
+      // Screenshots named by "screen" diagrams, relative to the plan file.
+      const pi = installPlanImages(l, plan, planFile ? dirname(resolve(planFile)) : process.cwd(), who);
+      l = pi.loaded;
+      if (pi.plan !== plan) { plan = pi.plan; l = patchProject(l, [{ op: 'replace', path: '/extensions/generator/plan', value: plan }], { who }).loaded; }
       if (ex.channel) {
         plan = withOutro(plan, ex.channel, str(a, 'aspect', '16x9') === '9x16');
         l = patchProject(l, [{ op: 'replace', path: '/extensions/generator/plan', value: plan }], { who }).loaded;
@@ -550,7 +554,7 @@ async function main(argv: string[]): Promise<Out> {
       const { publishKit, KIT_PLATFORMS } = await import('../render/publish.js');
       const platforms = (str(a, 'platforms') ?? sub ?? 'youtube').split(',').map((x) => x.trim()).filter(Boolean);
       const quality = str(a, 'quality', 'draft') as 'draft' | 'final';
-      const kit = await publishKit(l.dir, platforms, { quality, res: str(a, 'res'), onProgress: a.json ? undefined : (m) => process.stderr.write(`\r  ${m}`.padEnd(70)) });
+      const kit = await publishKit(l.dir, platforms, { quality, res: str(a, 'res'), video: !a['no-video'], onProgress: a.json ? undefined : (m) => process.stderr.write(`\r  ${m}`.padEnd(70)) });
       if (!a.json) process.stderr.write('\n');
       return ok(verb, l, { quality, kit, platforms: Object.keys(KIT_PLATFORMS) });
     }
