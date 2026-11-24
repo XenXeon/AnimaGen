@@ -156,7 +156,10 @@ There are also two ready-made examples on the home page: `demo-intro` (a kinetic
 
 ## Editing in Studio
 
-- **Canvas:** click to select, drag to move, corner handles to scale, arrow keys to nudge. Press **N** and drag a box to leave a note.
+- **Canvas:**
+  - Click to select, drag to move, use the corner handles to scale, and the arrow keys to nudge.
+  - **Double-click a group** to go inside it and select the part under the pointer: a piece of an illustration, or a highlight box in a screenshot. Then drag it, or edit its size and colours in the inspector. **Esc** goes back up one level.
+  - Press **N** and drag a box to leave a note.
 - **Timeline:**
   - **Scenes:** drag scene edges to change lengths.
   - **Animations:** drag animation bars to retime them.

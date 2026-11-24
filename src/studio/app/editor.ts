@@ -232,6 +232,13 @@ export function topBoxes() {
     ex.box = [x0, y0, x1 - x0, y1 - y0];
     ex.opacity = Math.max(ex.opacity, b.opacity);
   }
+  // A clipped group shows only its mask's area, however far its (zoomed) contents reach.
+  const all = boxesNow();
+  for (const l of sc.layers) {
+    const b = out.get(l.id);
+    const mask = l.type === 'group' && l.clip ? all.find((x) => x.id === l.children?.[0]?.id) : undefined;
+    if (b && mask) b.box = [...mask.box] as typeof b.box;
+  }
   // Keep draw order (later = on top).
   return sc.layers.map((l) => out.get(l.id)).filter((b): b is NonNullable<typeof b> => !!b);
 }
@@ -256,7 +263,7 @@ function drawOverlay() {
   if (S.playing || S.noteMode) return;
   const sl = selectedLayer();
   if (!sl || !S.sel || sceneAtTime(Math.floor(S.time)).scene.id !== S.sel.sceneId) return;
-  const b = topBoxes().find((x) => x.id === S.sel!.layerId) ?? boxesNow().find((x) => x.id === S.sel!.layerId);
+  const b = topBoxes().find((x) => x.id === S.sel!.layerId) ?? nestedBox(S.sel!.layerId);
   if (!b) return;
   let [x, y, w, hh] = b.box;
   // Keep the handles clear of tiny elements.
@@ -385,6 +392,94 @@ function hitTest(x: number, y: number) {
   const pool = exact.length ? exact : bs;
   return [...pool].sort((p, q) => p.box[2] * p.box[3] - q.box[2] * q.box[3])[0] ?? null;
 }
+// ---- inside groups ------------------------------------------------------------------
+// Double-click enters a group (like any design tool): it selects the element under the
+// pointer inside it, so parts of illustrations, screenshot highlights and the like can be
+// moved and edited. Escape goes back up one level.
+type LNode = { id: string; children?: LNode[] };
+/** Ancestor ids of `id` in the current scene, outermost first (empty for a top-level layer). */
+function ancestorsOf(id: string): string[] {
+  const sc = sceneAtTime(Math.floor(S.time)).scene;
+  const find = (ls: LNode[], trail: string[]): string[] | null => {
+    for (const l of ls) {
+      if (l.id === id) return trail;
+      const r = l.children ? find(l.children, [...trail, l.id]) : null;
+      if (r) return r;
+    }
+    return null;
+  };
+  return find(sc.layers as LNode[], []) ?? [];
+}
+function descendantsOf(id: string): Set<string> {
+  const sc = sceneAtTime(Math.floor(S.time)).scene;
+  const out = new Set<string>();
+  const add = (l: LNode) => { for (const c of l.children ?? []) { out.add(c.id); add(c); } };
+  const find = (ls: LNode[]): void => { for (const l of ls) { if (l.id === id) add(l); else if (l.children) find(l.children); } };
+  find(sc.layers as LNode[]);
+  return out;
+}
+/** The element to select inside `root` under the point: the smallest part, climbed to its group when that group is barely bigger (box + label = one highlight). */
+function hitInside(root: string, x: number, y: number) {
+  const inside = descendantsOf(root);
+  // Clip masks aren't drawn: never pick one.
+  const sc = sceneAtTime(Math.floor(S.time)).scene;
+  const masks = new Set<string>();
+  const findMasks = (ls: LNode[]) => { for (const l of ls as (LNode & { clip?: boolean })[]) { if (l.clip && l.children?.[0]) masks.add(l.children[0].id); if (l.children) findMasks(l.children); } };
+  findMasks(sc.layers as LNode[]);
+  for (const m of masks) inside.delete(m);
+  const all = boxesNow();
+  const within = (b: (typeof all)[number]) => x >= b.box[0] && x <= b.box[0] + b.box[2] && y >= b.box[1] && y <= b.box[1] + b.box[3];
+  const area = (b: (typeof all)[number]) => Math.max(1, b.box[2] * b.box[3]);
+  const cands = all.filter((b) => inside.has(b.id) && b.opacity > 0.02 && within(b)).sort((p, q) => area(p) - area(q));
+  let pick = cands[0];
+  if (!pick) return null;
+  // Groups have no box of their own: theirs is the union of their parts.
+  const unionOf = (gid: string) => {
+    const ids = descendantsOf(gid);
+    const bs = all.filter((b) => ids.has(b.id) && !masks.has(b.id));
+    if (!bs.length) return undefined;
+    const x0 = Math.min(...bs.map((b) => b.box[0])), y0 = Math.min(...bs.map((b) => b.box[1]));
+    const x1 = Math.max(...bs.map((b) => b.box[0] + b.box[2])), y1 = Math.max(...bs.map((b) => b.box[1] + b.box[3]));
+    return { ...bs[0], id: gid, box: [x0, y0, x1 - x0, y1 - y0] as typeof bs[0]['box'] };
+  };
+  for (const a of ancestorsOf(pick.id).reverse()) {
+    if (a === root || !inside.has(a)) break;
+    const ab = all.find((b) => b.id === a) ?? unionOf(a);
+    if (!ab || area(ab) > area(pick) * 2.2) break;
+    pick = ab;
+  }
+  return pick;
+}
+/** Screen box of any layer, nested or not (a group's is the union of its parts). */
+function nestedBox(id: string) {
+  const all = boxesNow();
+  const own = all.find((b) => b.id === id);
+  if (own) return own;
+  const ids = descendantsOf(id);
+  const bs = all.filter((b) => ids.has(b.id));
+  if (!bs.length) return undefined;
+  const x0 = Math.min(...bs.map((b) => b.box[0])), y0 = Math.min(...bs.map((b) => b.box[1]));
+  const x1 = Math.max(...bs.map((b) => b.box[0] + b.box[2])), y1 = Math.max(...bs.map((b) => b.box[1] + b.box[3]));
+  return { ...bs[0], id, box: [x0, y0, x1 - x0, y1 - y0] as (typeof bs)[0]['box'] };
+}
+/** Combined scale of the groups around `id` (a drag in the frame becomes a move in the parent's space). */
+function parentScale(id: string): number {
+  const chain = ancestorsOf(id);
+  if (!chain.length) return 1;
+  const nodes = evaluate(S.prep, S.time).current.nodes;
+  let k = 1;
+  const walk = (ns: typeof nodes, depth: number): boolean => {
+    for (const n of ns) {
+      if (n.id !== chain[depth]) continue;
+      k *= Number(n.props.scale ?? 1) * Number(n.props.scaleX ?? 1);
+      return depth + 1 >= chain.length ? true : walk(n.children ?? [], depth + 1);
+    }
+    return false;
+  };
+  walk(nodes, 0);
+  return k || 1;
+}
+
 export function select(sceneId: string | null, layerId?: string) {
   S.sel = sceneId && layerId ? { sceneId, layerId } : null;
   S.selMotion = null;
@@ -428,18 +523,29 @@ function wireStage() {
       }
     }
     if (!inside) return;
-    const hit = hitTest(x, y);
+    let hit = hitTest(x, y);
     if (!hit) { select(null); return; }
+    // Inside a group already: clicks stay at that level (pick the part under the pointer).
+    if (S.sel && S.sel.layerId !== hit.id && ancestorsOf(S.sel.layerId)[0] === hit.id) hit = hitInside(hit.id, x, y) ?? hit;
     const ps = sceneAtTime(Math.floor(S.time));
     if (!S.sel || S.sel.layerId !== hit.id) select(ps.scene.id, hit.id);
     const sl = selectedLayer();
     if (sl) {
       const cam = evaluate(S.prep, S.time).current.camera;
-      drag = { kind: 'move', start: [x, y], base: [Number(sl.layer.props.x ?? 0), Number(sl.layer.props.y ?? 0)], baseScale: 1, zoom: cam.zoom || 1, moved: false };
+      // Parts inside zoomed groups move by the pointer's distance in their group's own units.
+      drag = { kind: 'move', start: [x, y], base: [Number(sl.layer.props.x ?? 0), Number(sl.layer.props.y ?? 0)], baseScale: 1, zoom: (cam.zoom || 1) * parentScale(sl.layer.id), moved: false };
     }
     e.preventDefault();
   });
-  stage.addEventListener('dblclick', () => {
+  stage.addEventListener('dblclick', (e) => {
+    if (!S.prep || S.noteMode) return;
+    // Into a group: select the part under the pointer.
+    const [x, y] = designPoint(e);
+    const sl = selectedLayer();
+    if (sl && (sl.layer.children?.length ?? 0) > 0) {
+      const inner = hitInside(sl.layer.id, x, y);
+      if (inner) { select(sceneAtTime(Math.floor(S.time)).scene.id, inner.id); toast('Inside the group: drag to move this part. Esc goes back up.', 'info', 2200); return; }
+    }
     const ta = document.querySelector<HTMLTextAreaElement>('#inspector textarea[data-k=text]');
     if (ta) { ta.focus(); ta.select(); }
   });
@@ -507,7 +613,12 @@ function onKey(e: KeyboardEvent) {
   if (mod && e.code === 'KeyY') { e.preventDefault(); void redo(); return; }
   if (mod && e.code === 'KeyD') { e.preventDefault(); if (S.sel) duplicateLayer(); return; }
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); return; }
-  if (e.code === 'Escape') { if (S.noteMode) setNoteMode(false); else select(null); return; }
+  if (e.code === 'Escape') {
+    if (S.noteMode) setNoteMode(false);
+    else if (S.sel && ancestorsOf(S.sel.layerId).length) select(S.sel.sceneId, ancestorsOf(S.sel.layerId).slice(-1)[0]); // back up one group
+    else select(null);
+    return;
+  }
   if (e.code === 'KeyN') { setNoteMode(!S.noteMode); return; }
   if (e.code === 'KeyM' && !mod) { setMuted(!isMuted()); return; }
   if ((e.code === 'Delete' || e.code === 'Backspace') && S.selClip) {
