@@ -3,6 +3,7 @@
 // mentions the thing), secondary motion is offset, idle things float, and each
 // layout has its own choreography (interactions actually interact).
 import type { Keyframe, Layer, MotionInstance, Scene } from '../schema/types.js';
+import { backdrop, lookBackground, type Look } from './direction.js';
 import type { PlanScene, ActionId } from './plan.js';
 import { arrowPath, makeGraphic, tokenColor as T } from './graphics.js';
 import { buildDiagram } from './diagrams.js';
@@ -31,6 +32,10 @@ export interface RecipeCtx {
   measure?: (text: string, size: number, o?: { weight?: number; font?: string; italic?: boolean }) => number;
   /** A presenter stands beside the content (its strip is already removed from `safe`). */
   presenter?: boolean;
+  /** The video's art direction (fonts, backdrop, finish); absent = the classic look. */
+  look?: Look;
+  /** Per-video seed, so the same look varies between videos. */
+  seed?: number;
 }
 export interface RecipeOut { layers: Layer[]; motions: MotionInstance[]; tracks: Record<string, Keyframe[]>; transitionIn?: Scene['transitionIn']; background: Scene['background'] }
 
@@ -51,7 +56,12 @@ export class Builder {
   /** y of the headline (just inside the top of the safe area). */
   /** Headline font size and how many lines it wraps to (two-line headlines push content down). */
   get headSize() { return this.U * (this.portrait ? 0.062 : 0.068); }
-  get headLines() { const cap = this.c.scene.caption; return cap && this.measure(cap, this.headSize, { weight: 750 }) > this.cw * 0.95 ? 2 : 1; }
+  get headLines() { const cap = this.cap(this.c.scene.caption); return cap && this.measure(cap, this.headSize, { weight: this.headWeight }) > this.cw * 0.95 ? 2 : 1; }
+  get headWeight() { return this.c.look?.type.headWeight ?? 750; }
+  /** Title text as measured in the look's case (drawn via the `case` style, stored as written). */
+  cap(t?: string) { return t && this.c.look?.type.upper ? t.toUpperCase() : t; }
+  /** Extra props for display type: tracking and a gradient (metallic) colour. */
+  get headProps(): Record<string, number | string> { const t = this.c.look?.type; return { ...(t?.upper ? { case: 'upper' } : {}), ...(t?.tracking ? { letterSpacing: +(t.tracking * this.headSize).toFixed(1) } : {}), ...(t?.headColor ? { color: t.headColor } : {}) }; }
   get headY() { return -this.c.H / 2 + this.c.H * this.c.safe[0] + this.headSize * (this.headLines === 2 ? 1.6 : 1.0); }
   /** Unit for illustration sizes: on tall frames, sized from the real content area, not the short side. */
   get G() { if (!this.portrait) return this.U; const [t, bt] = this.band(); return Math.min(this.cw * 1.12, (bt - t) * 0.82); }
@@ -169,16 +179,17 @@ export class Builder {
   label(i: number, x: number, y: number, at: number, size?: number): string | null {
     const lab = this.c.scene.items[i]?.label;
     if (!lab) return null;
-    const id = this.text(`lb${i}`, lab, x, y, size ?? this.U * 0.042, { weight: 600, color: '{color.fg}', maxWidth: this.cw * 0.3 });
+    const id = this.text(`lb${i}`, lab, x, y, size ?? this.U * 0.042, { weight: 600, color: '{color.fg}', maxWidth: this.cw * 0.3, font: this.c.look ? '{type.family.body}' : undefined });
     this.motion('enter.perWord', id, at + 5);
     return id;
   }
   /** Frame after which nothing should move (the end card must settle), or the scene end. */
   get still(): number { return this.c.scene.layout === 'ending' ? Math.max(20, this.c.dur - Math.round(this.c.fps * 2.6)) : this.c.dur; }
   headline(): string | null {
-    const cap = this.c.scene.caption;
+    const cap = this.cap(this.c.scene.caption);
     if (!cap) return null;
-    const id = this.text('hd', cap, 0, this.headY, this.headSize, { weight: 750, maxWidth: this.cw * 0.95 });
+    const id = this.text('hd', this.c.scene.caption!, 0, this.headY, this.headSize, { weight: this.headWeight, maxWidth: this.cw * 0.95 });
+    Object.assign(this.layers[this.layers.length - 1].props, this.headProps);
     this.motion('enter.blurSlide', id, 2);
     return id;
   }
@@ -568,7 +579,9 @@ function stat(b: Builder) {
   b.layers.push({ id: ring, type: 'ellipse', anchor: 'center', props: { x: Math.round(nx), y: Math.round(ny), w: Math.round(numSize * 1.4), h: Math.round(numSize * 1.4), fill: 'none', stroke: '{color.accent2}', strokeWidth: 6, opacity: 0 } });
   b.track(ring, 'opacity', [[tN + 6, 0.7], [tN + 22, 0]], 'linear');
   b.track(ring, 'scale', [[tN + 6, 0.6], [tN + 22, 1.6]], '{motion.ease.enter}');
-  const lab = [unitWord, s.items[0]?.label].filter(Boolean).join(' · ');
+  // The unit word joins the label unless the label already says it ("foragers" + "Foragers a day").
+  const lab0 = s.items[0]?.label ?? '';
+  const lab = unitWord && !lab0.toLowerCase().includes(unitWord.toLowerCase()) ? [unitWord, lab0].filter(Boolean).join(' · ') : lab0 || unitWord;
   if (lab) { const l = b.text('lb0', lab, nx, ny + numSize * 0.98, b.U * 0.045, { weight: 600, color: '{color.muted}', maxWidth: b.cw * 0.6 }); b.motion('enter.perWord', l, tN + 10); }
 }
 
@@ -585,22 +598,35 @@ function statement(b: Builder) {
   const perLine = n <= 4 ? 1 : n <= 6 ? 2 : 3;
   const lines: string[][] = [];
   for (let i = 0; i < n; i += perLine) lines.push(words.slice(i, i + perLine));
-  const size = Math.min(b.U * (b.portrait ? 0.1 : 0.115), ((bot - top) * 0.8) / (lines.length * 1.15));
+  // The payoff word can switch to the look's italic accent face ("can you BELIEVE" → "this *isn't*").
+  const L = b.c.look, wt = L ? L.type.headWeight : 850;
+  const accentFace = !!L?.type.accentItalic;
+  const fontOf = (last: boolean) => (last && L ? { font: '{type.family.accent}', italic: accentFace, weight: accentFace ? 400 : wt } : { weight: wt });
+  // Largest size at which every line (in its real faces) fits the safe width.
+  let size = Math.min(b.U * (b.portrait ? 0.1 : 0.115), ((bot - top) * 0.8) / (lines.length * 1.15));
+  let wi = 0;
+  const widest = Math.max(...lines.map((ln) => ln.reduce((acc, w) => { const last = wi++ === n - 1; return acc + b.measure(last && accentFace ? w : b.cap(w)!, size * (last ? 1.18 : 1), fontOf(last)) + b.measure(' ', size, { weight: wt }); }, 0)));
+  if (widest > b.cw * 0.92) size *= (b.cw * 0.92) / widest;
   const lh = size * 1.12;
   const y0 = (top + bot) / 2 - ((lines.length - 1) * lh) / 2;
   let k = 0, prev = 0;
-  const space = b.measure(' ', size, { weight: 850 });
+  const space = b.measure(' ', size, { weight: wt });
   lines.forEach((ln, li) => {
     // Each word is measured at its own size (the payoff word is larger), so nothing overlaps.
     const sizes = ln.map((_, j) => (k + j === n - 1 ? size * 1.18 : size));
-    const widths = ln.map((w, j) => b.measure(w, sizes[j], { weight: 850 }));
+    const shown = ln;
+    const widths = ln.map((w, j) => (k + j === n - 1 && accentFace ? w : b.cap(w)!)).map((w, j) => b.measure(w, sizes[j], fontOf(k + j === n - 1)));
     const total = widths.reduce((a, v) => a + v, 0) + space * (ln.length - 1);
     let x = -total / 2;
     ln.forEach((w, j) => {
       const last = k === n - 1;
       const t = Math.max(prev + 3, b.at(w, 0.08 + (0.55 * k) / Math.max(1, n - 1), 2));
       prev = t;
-      const id = b.text(`sw${k}`, w, x + widths[j] / 2, y0 + li * lh, sizes[j], { weight: 850, color: last ? '{color.accent2}' : '{color.fg}' });
+      const fo = fontOf(last);
+      const id = b.text(`sw${k}`, shown[j], x + widths[j] / 2, y0 + li * lh, sizes[j], { weight: fo.weight, color: last ? '{color.accent2}' : '{color.fg}', ...(fo.font ? { font: fo.font } : {}) });
+      const lp = b.layers[b.layers.length - 1].props;
+      if (fo.italic) lp.italic = true;
+      if (!last) Object.assign(lp, b.headProps);
       b.motion('enter.land', id, t, { from: last ? 2.4 : 1.6, dur: last ? '500ms' : '330ms', blur: 8 });
       x += widths[j] + space;
       k++;
@@ -698,7 +724,8 @@ const TRANSITIONS: Scene['transitionIn'][] = [
 
 export function buildScene(c: RecipeCtx): RecipeOut {
   const b = new Builder(c);
-  decor(b);
+  if (c.look && c.look.backdrop !== 'orbs') backdrop(b, c.look, c.seed ?? 0);
+  else decor(b);
   const s = c.scene;
   if (s.outro) outro(b, s.outro, { presenter: !!c.presenter });
   else switch (s.diagram ? 'diagram' : s.layout) {
@@ -732,7 +759,7 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   // flashy transitions on every cut read as a template (motionmaxxing, video-shotcraft).
   const signature = TRANSITIONS[c.count % TRANSITIONS.length];
   const transitionIn = c.index === 0 ? undefined : s.outro ? { preset: 'cut.crossfade' } : s.layout === 'ending' ? { preset: 'cut.dip' } : c.index % 5 === 0 ? signature : undefined;
-  const background = { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
+  const background = c.look ? lookBackground(c.look) : { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
   return { layers: b.layers, motions: b.motions, tracks: b.tracks, transitionIn, background };
 }
 

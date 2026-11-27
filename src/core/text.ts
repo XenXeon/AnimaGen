@@ -30,7 +30,9 @@ export function textOf(p: Record<string, unknown>): string {
     const n = p.count.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
     return p.format.replace('[n]', n);
   }
-  return String(p.text ?? '');
+  // `case: "upper"` is a style: the text stays as written (and editable) but draws in capitals.
+  const t = String(p.text ?? '');
+  return p.case === 'upper' ? t.toUpperCase() : t;
 }
 
 export function fontString(p: Record<string, unknown>): string {

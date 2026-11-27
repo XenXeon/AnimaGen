@@ -57,6 +57,39 @@ All 12 measured eases are tokens: cruise, glide, softInOut, softLand, gentleIn, 
 - An end card held for ages. Keep it to 0.6-1.4 s, unless it is a YouTube end screen, which needs 5-20 s.
 - A film you did not look at. Render stills and the board, and look before saying it's done.
 
+## Looks: every video its own world
+A look is a whole art direction, not a palette:
+- a font pairing: display, body and an italic accent for the payoff word;
+- colours;
+- a backdrop drawn in code;
+- a film finish (grain, vignette);
+- for some looks, an ornament.
+
+The writer picks one per video with `plan.look`. Otherwise the topic suggests a few, and AnimaGen avoids the looks of your last four videos.
+
+| Look | Fonts | Backdrop | Use for |
+|---|---|---|---|
+| editorial | Fraunces + Inter, Instrument Serif italic | paper, hairline rules, giant outline numerals | essays, how-tos, business, culture |
+| noir | Anton caps (metallic) + Instrument Serif italic | a burning eclipse ring | reveals, trailers, bold claims, AI news |
+| archive | Playfair Display + IBM Plex Mono | flickering projector light, dust, heavy grain | history, biography, documentary |
+| swiss | Inter 800 + DM Serif italic | 12-column grid, red block, numerals | data, economics, clean step-by-step |
+| aurora | Space Grotesk + Instrument Serif | drifting colour mesh | software, startups, product, space |
+| blueprint | Space Grotesk caps + JetBrains Mono | drafting grid | engineering, machines, physics |
+| impact | Anton caps + Archivo Black | turning sunburst, hot core | promos, ads, sport, hype |
+| storybook | Bricolage Grotesque | low sun, hills, clouds | stories, kids, nature, stick figures |
+| chalk | Caveat + Permanent Marker | green board, chalk smudges | teaching, maths, lessons |
+| luxe | Cormorant Garamond (gold) | stage spotlight | luxury, fashion, art, awards |
+| pastel | DM Serif Display + Inter | soft colour clouds on cream | health, wellness, food, psychology |
+| terminal | JetBrains Mono + Inter | dot field, passing glow | code, security, developer tools |
+
+Engine pieces any agent can use by hand:
+- **Gradient paints** for `fill`, `stroke` and text `color`:
+  - `radial(#ffd27a, #ff7a1a 40%, transparent)`
+  - `linear(90, {color.accent}, {color.accent2})`
+  - Any colour can take `/NN` for opacity, e.g. `{color.accent}/30`.
+- **`case: "upper"`** draws text in capitals but stores it as written.
+- **`letterSpacing`** sets tracking in px.
+
 ## Recipes that carry these rules
 - **`statement`:** kinetic type for hooks, questions and turns. Words land one by one as they are spoken; the payoff word is last, larger and in the accent colour.
 - **`stat`** (number spike): the number crashes in from oversize, counts up and sends out a flash ring. The unit goes in the small label.

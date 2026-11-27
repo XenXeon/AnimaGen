@@ -21,7 +21,7 @@ const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixe
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'vivid', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '', model: 'opus' };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'auto', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '', model: 'opus' };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -104,7 +104,7 @@ export function generatorPanel(): HTMLElement {
       brains.appendChild(btn);
     }
     for (const p of b.palettes) {
-      const btn = h('button', { class: `pal${st.palette === p.id ? ' on' : ''}`, title: p.name, onclick: () => { st.palette = p.id; palettes.querySelectorAll('.pal').forEach((x) => x.classList.toggle('on', x === btn)); } },
+      const btn = h('button', { class: `pal${st.palette === p.id ? ' on' : ''}`, title: (p as { use?: string }).use ? `${p.name}: ${(p as { use?: string }).use}` : p.name, onclick: () => { st.palette = p.id; palettes.querySelectorAll('.pal').forEach((x) => x.classList.toggle('on', x === btn)); } },
         h('span', { class: 'pal-sw', style: `background:linear-gradient(135deg, ${p.bg[0]}, ${p.bg[1]})` }, ['accent', 'accent2', 'accent3'].map((k) => h('i', { style: `background:${p.colors[k]}` }))),
         h('span', null, p.name.split(' (')[0]));
       palettes.appendChild(btn);

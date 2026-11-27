@@ -13,5 +13,7 @@ AnimaGen's code is its own (AGPL-3.0-or-later). Some numbers and rules were take
 | [raea](https://github.com/shinyobjectz/raea) | FSL-1.1 | Ideas only, no code (see `reports/raea-comparison.md`) | research only |
 | [OpenMotion](https://github.com/nexu-io/openmotion) | Apache-2.0 | Ideas only (read-then-rebuild for reference videos, sound restraint) | research only |
 
+Fonts: 15 OFL-1.1 families in `assets/fonts` (Inter, Fraunces, Instrument Serif, Anton, Playfair Display, IBM Plex Mono, Space Grotesk, Bricolage Grotesque, Caveat, Permanent Marker, Cormorant Garamond, Bebas Neue, JetBrains Mono, DM Serif Display, Archivo Black), via Fontsource. Authors are listed in `assets/fonts/README.md`.
+
 Not used, on purpose:
 - AI video models (Google Flow and Veo, Grok Video, Wan, OmniHuman). AnimaGen draws every frame with code, on your computer, with no paid credits.

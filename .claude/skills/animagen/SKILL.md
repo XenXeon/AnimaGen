@@ -42,6 +42,9 @@ Read `docs/CRAFT.md` before directing or polishing.
 - **Cuts:** hard cuts on motion, with one signature transition per film.
 - **Layouts:** use `statement` for hooks and turns, and `stat` for real numbers.
 
+- **Looks:** every generated video gets a whole art direction (fonts, backdrop, finish). Pick it with `generate --look <id>` or `plan.look`; `auto` fits the topic and avoids your last four. The table is in `docs/CRAFT.md`.
+- **By hand:** gradient paints (`radial(...)`, `linear(angle, ...)`, `{color.x}/30`) work in `fill`, `stroke` and text `color`; `case: "upper"` sets capitals as a style.
+
 Credits for these rules are in `THIRD_PARTY.md`.
 
 ## Characters (presenters and mascots)

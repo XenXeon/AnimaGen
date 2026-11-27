@@ -9,7 +9,7 @@ import { GlyphText, type FaceInfo, type FaceSource, type LoadedFace } from '../c
 
 export interface IndexedFace extends FaceInfo { file: string }
 
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;
 
 /** opentype.js warns about harmless table quirks on stderr; keep CLI output clean. */
 function quiet<T>(fn: () => T): T {
@@ -32,7 +32,12 @@ export function describeFont(font: Font, key: string, file: string): IndexedFace
   const names = ((font.names as unknown as { windows?: Record<string, Record<string, string>> }).windows ?? font.names) as unknown as Record<string, Record<string, string> | undefined>;
   const en = (k: string) => { const v = names[k]; return v ? v.en ?? Object.values(v)[0] : undefined; };
   const legacy = en('fontFamily') ?? 'Unknown';
-  const family = en('preferredFamily') ?? en('typographicFamily') ?? legacy;
+  // Static cuts of variable fonts often name the family after the instance ("Space Grotesk Light",
+  // "Bricolage Grotesque 96pt ExtraBold"): drop optical-size and weight words so every cut joins
+  // its real family (the legacy name still matches as an alias).
+  const WEIGHTS = /\s+(\d+pt|Thin|Hairline|ExtraLight|UltraLight|Light|Regular|Book|Medium|SemiBold|DemiBold|Bold|ExtraBold|UltraBold|Black|Heavy|Italic)$/i;
+  const tidy = (f: string) => { let t = f; for (let i = 0; i < 4 && WEIGHTS.test(t); i++) t = t.replace(WEIGHTS, ''); return t || f; };
+  const family = tidy(en('preferredFamily') ?? en('typographicFamily') ?? legacy);
   const sub = en('preferredSubfamily') ?? en('typographicSubfamily') ?? en('fontSubfamily') ?? '';
   const os2 = font.tables.os2 as { usWeightClass?: number; fsSelection?: number } | undefined;
   const fvar = font.tables.fvar as { axes?: { tag: string; minValue: number; maxValue: number }[] } | undefined;

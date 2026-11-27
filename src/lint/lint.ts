@@ -2,9 +2,10 @@
 // timeline (geometry via the evaluator, no rasterizing). Severity: error blocks
 // stage submission and final render; warn/info are advisory. Any rule can be
 // waived per scene via scene.waivers[].
+import { paintValid } from '../core/gradient.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Project, Scene } from '../schema/types.js';
+import type { Layer, Project, Scene } from '../schema/types.js';
 import { evaluateScene, prepare, type Prepared, type PreparedScene } from '../core/evaluate.js';
 import { resolveEase } from '../core/easing.js';
 import { screenBoxes, boxesOverlap, type PlacedBox } from '../core/geometry.js';
@@ -198,6 +199,10 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
   const readable = new Map<string, number[]>(); // text id -> frames readable
   const reported = new Set<string>();
   let staticRun = 0, longestStatic = 0, longestStaticAt = 0, prevSig = '';
+  const ambientIds = new Set<string>();
+  const outSince = new Map<string, number>();
+  const walkAmb = (ls: Layer[]) => ls.forEach((l) => { if (l.role === 'ambient') ambientIds.add(l.id); if (l.children) walkAmb(l.children); });
+  walkAmb(s.layers);
   const sampleOverlap = new Set<number>([0]);
   const firstOverlap = new Map<string, number>();
   for (const k of s.storyboard?.keyframes ?? []) sampleOverlap.add(k.frame);
@@ -224,6 +229,8 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
     }
     for (const b of boxes) {
       if (b.type !== 'text') continue;
+      // Decorative type (a giant outline numeral bleeding off the frame) is backdrop, not reading text.
+      if (ambientIds.has(b.id)) continue;
       const node = findNode(sf.nodes, b.id);
       const rv = node?.reveal;
       // Voice-synced text (explicit word starts) is read as it's spoken: readable from the first word.
@@ -233,7 +240,11 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
         list.push(t);
         readable.set(b.id, list);
         const [x, y, w, h] = b.box;
-        if (!reported.has('safe:' + b.id) && (x < safe[0] - 1 || y < safe[1] - 1 || x + w > safe[0] + safe[2] + 1 || y + h > safe[1] + safe[3] + 1)) {
+        const outside = x < safe[0] - 1 || y < safe[1] - 1 || x + w > safe[0] + safe[2] + 1 || y + h > safe[1] + safe[3] + 1;
+        // Landing from oversize (enter.land) crosses the edge for a few frames by design: only text that
+        // stays outside for 6+ frames, or is still outside when the scene ends, is reported.
+        if (!outside) outSince.delete(b.id); else if (!outSince.has(b.id)) outSince.set(b.id, t);
+        if (outside && !reported.has('safe:' + b.id) && (t - outSince.get(b.id)! >= 6 || t === s.durationFrames - 1)) {
           reported.add('safe:' + b.id);
           add(c, { code: 'safe-area', severity: 'error', category: 'layout', scene: s.id, target: b.id, frame: ps.start + t, path: `/scenes/${s.id}/layers/${b.id}`, message: `${b.id} is outside the safe area at frame ${ps.start + t}`, fix: 'Move it inward, reduce size or set maxWidth.' }, s);
         }
@@ -392,7 +403,7 @@ export function lint(project: Project, o: LintOptions): Finding[] {
   for (const ps of prep.scenes) {
     for (const [id, props] of ps.base) for (const k of ['fill', 'stroke', 'color']) {
       const v = props[k];
-      if (typeof v === 'string' && v !== 'none' && !parseColor(v)) add(c, { code: 'bad-color', severity: 'error', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/props/${k}`, message: `${id}.${k} = "${v}" is not a colour` }, ps.scene);
+      if (typeof v === 'string' && v !== 'none' && !paintValid(v, (x) => !!parseColor(x))) add(c, { code: 'bad-color', severity: 'error', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/props/${k}`, message: `${id}.${k} = "${v}" is not a colour` }, ps.scene);
     }
     for (const [id, fx] of ps.effects) for (const [k, v] of [['glow', fx?.glow?.color], ['shadow', fx?.shadow?.color]] as const) {
       if (typeof v === 'string' && !parseColor(v)) add(c, { code: 'bad-color', severity: 'error', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/effects/${k}/color`, message: `${id} ${k} colour "${v}" is not a colour` }, ps.scene);

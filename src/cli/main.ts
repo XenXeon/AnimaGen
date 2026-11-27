@@ -168,7 +168,7 @@ async function main(argv: string[]): Promise<Out> {
       const { parseLength } = await import('../gen/length.js');
       const L = parseLength(str(a, 'length') ?? num(a, 'seconds') ?? 60);
       const seconds = L.seconds;
-      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'palette', 'vivid')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'], presenter: false };
+      const o = { idea, brain, seconds, length: L.note, palette: str(a, 'look') ?? str(a, 'palette', 'auto')!, voice: !a['no-voice'], captions: !a['no-captions'], voiceName: str(a, 'voice', 'af_heart'), music: a['no-music'] || str(a, 'mood') === 'off' ? false : (str(a, 'mood') ?? true), sfx: !a['no-sfx'], presenter: false };
       const say = (m: string) => { if (!a.json) process.stderr.write(`${m}
 `); };
       const { normalizePlan } = await import('../gen/plan.js');
@@ -199,7 +199,7 @@ async function main(argv: string[]): Promise<Out> {
         l = patchProject(l, [{ op: 'replace', path: '/extensions/generator/plan', value: plan }], { who }).loaded;
       }
       Object.assign(o, { presenter: !!host });
-      l = save(l, skeleton(l.project, plan, o), who, 'patch', 'generated skeleton');
+      l = save(l, skeleton(l.project, plan, o, l.dir), who, 'patch', 'generated skeleton');
       const graphics = resolvePlan(plan, { online: !a.offline });
       if (o.voice) { say('Recording the narration…'); l = voiceover(l, { fit: true, voice: o.voiceName }, { who }).loaded; }
       const resolved = await graphics;

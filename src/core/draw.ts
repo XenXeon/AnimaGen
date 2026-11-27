@@ -2,6 +2,7 @@
 // context: Chrome's canvas (review page) or @napi-rs/canvas (export). Phase 0
 // measured these as pixel-identical for everything except text anti-aliasing.
 import type { FrameState, Node, SceneFrame } from './evaluate.js';
+import { paintFor, isGradient } from './gradient.js';
 import { anchorPoint, isScreenSpace } from './geometry.js';
 import { layoutText, glyphMeasurer, type Measurer, type TextUnit } from './text.js';
 import type { GlyphText } from './fonts.js';
@@ -85,10 +86,10 @@ function shapePath(n: Node, o: DrawOpts): Path2D | null {
 function fillStroke(ctx: Ctx, path: Path2D, p: Node['props'], n?: Node) {
   // Mid-morph shapes are rebuilt from rings: even-odd keeps holes correct.
   const rule: CanvasFillRule = typeof p.morphTo === 'string' && Number(p.morph ?? 0) > 0 && Number(p.morph) < 1 ? 'evenodd' : ((p.fillRule as CanvasFillRule) ?? 'nonzero');
-  if (p.fill !== undefined && p.fill !== 'none') { ctx.fillStyle = String(p.fill); ctx.fill(path, rule); }
+  if (p.fill !== undefined && p.fill !== 'none') { ctx.fillStyle = paintFor(ctx, String(p.fill), Number(p.w ?? 100), Number(p.h ?? 100)); ctx.fill(path, rule); }
   const sw = Number(p.strokeWidth ?? 0);
   if (p.stroke && sw > 0) {
-    ctx.strokeStyle = String(p.stroke);
+    ctx.strokeStyle = paintFor(ctx, String(p.stroke), Number(p.w ?? 100), Number(p.h ?? 100));
     ctx.lineWidth = sw;
     ctx.lineCap = (p.lineCap as CanvasLineCap) ?? 'round';
     ctx.lineJoin = (p.lineJoin as CanvasLineJoin) ?? 'round';
@@ -187,7 +188,7 @@ function drawTextMagic(ctx: Ctx, n: Node, o: DrawOpts, t: number) {
     if (la[i].text === lb[j].text) { pairA.set(i, j); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
   }
   const pairedB = new Set(pairA.values());
-  const fill = String(p.color ?? '#ffffff');
+  const fill = paintFor(ctx, String(p.color ?? '#ffffff'), Number(p.size ?? 48) * 8, Number(p.size ?? 48));
   const letter = (u: TextUnit, lay: typeof A, x: number, y: number, alpha: number, scale: number) => {
     if (alpha <= 0.001) return;
     ctx.save();
@@ -227,7 +228,15 @@ function drawText(ctx: Ctx, n: Node, o: DrawOpts) {
     return;
   }
   const lay = layoutText(o.glyphs ? glyphMeasurer(o.glyphs, ctxMeasurer(ctx)) : ctxMeasurer(ctx), p);
-  const fill = String(p.color ?? '#ffffff');
+  const colour = String(p.color ?? '#ffffff');
+  // Gradient text (metallic, glowing) spans the whole text block, not each glyph.
+  let fill: string | CanvasGradient = colour;
+  if (isGradient(colour) && lay.lines.length) {
+    const sz = Number(p.size ?? 48);
+    const x0 = Math.min(...lay.lines.map((l) => l.x)), x1 = Math.max(...lay.lines.map((l) => l.x + l.w));
+    const y0 = Math.min(...lay.lines.map((l) => l.y)) - sz / 2, y1 = Math.max(...lay.lines.map((l) => l.y)) + sz / 2;
+    fill = paintFor(ctx, colour, x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2);
+  }
   const stroke = p.stroke && Number(p.strokeWidth ?? 0) > 0 ? { stroke: String(p.stroke), strokeWidth: Number(p.strokeWidth) } : {};
   let ls = lay.letterSpacing;
   const setLS = (v: number) => { ls = v; };

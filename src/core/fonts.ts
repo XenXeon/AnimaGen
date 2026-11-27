@@ -115,16 +115,44 @@ export class GlyphText {
   measure(text: string, spec: FontSpec): number | null {
     const face = this.faceFor(text, spec);
     if (!face) return null;
-    return face.font.getAdvanceWidth(text, spec.size, this.opts(face, spec) as never);
+    if (!this.unshaped.has(face.font)) {
+      try { return face.font.getAdvanceWidth(text, spec.size, this.opts(face, spec) as never); } catch { this.unshaped.add(face.font); }
+    }
+    const g = this.plain(face, text, spec, 0);
+    return g.length ? g[g.length - 1].x + (g[g.length - 1].glyph.advanceWidth ?? 0) * (spec.size / face.font.unitsPerEm) : 0;
   }
 
   /** Glyphs with x offsets in px from the run start. */
   shape(text: string, spec: FontSpec, letterSpacingPx: number): { face: LoadedFace; glyphs: Placed[] } | null {
     const face = this.faceFor(text, spec);
     if (!face) return null;
-    const glyphs: Placed[] = [];
-    face.font.forEachGlyph(text, 0, 0, spec.size, this.opts(face, spec, letterSpacingPx) as never, (glyph: Glyph, x: number) => { glyphs.push({ glyph, x }); });
-    return { face, glyphs };
+    if (!this.unshaped.has(face.font)) {
+      try {
+        const glyphs: Placed[] = [];
+        face.font.forEachGlyph(text, 0, 0, spec.size, this.opts(face, spec, letterSpacingPx) as never, (glyph: Glyph, x: number) => { glyphs.push({ glyph, x }); });
+        return { face, glyphs };
+      } catch { this.unshaped.add(face.font); }
+    }
+    return { face, glyphs: this.plain(face, text, spec, letterSpacingPx) };
+  }
+
+  /** Faces whose substitution tables opentype.js can't run (some newer fonts): laid out glyph by glyph. */
+  private unshaped = new WeakSet<object>();
+
+  /** One glyph per character with kerning: no ligatures, but correct for any font. */
+  private plain(face: LoadedFace, text: string, spec: FontSpec, letterSpacingPx: number): Placed[] {
+    const f = face.font as unknown as { unitsPerEm: number; charToGlyph(c: string): Glyph; getKerningValue?(a: Glyph, b: Glyph): number };
+    const k = spec.size / f.unitsPerEm;
+    const out: Placed[] = [];
+    let x = 0, prev: Glyph | null = null;
+    for (const ch of text) {
+      const g = f.charToGlyph(ch);
+      if (prev && f.getKerningValue) { try { x += f.getKerningValue(prev, g) * k; } catch { /* no kerning */ } }
+      out.push({ glyph: g, x });
+      x += (g.advanceWidth ?? 0) * k + letterSpacingPx;
+      prev = g;
+    }
+    return out;
   }
 
   /** Path of a glyph in font units (y down), cached per face/glyph/weight. */
@@ -164,7 +192,7 @@ export class GlyphText {
    * Draws a run so the middle of its em box sits on y (like textBaseline
    * "middle"), left edge at x. Returns false if the font isn't available.
    */
-  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, spec: FontSpec, letterSpacingPx: number, mode: { fill?: string; stroke?: string; strokeWidth?: number }): boolean {
+  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, spec: FontSpec, letterSpacingPx: number, mode: { fill?: string | CanvasGradient; stroke?: string; strokeWidth?: number }): boolean {
     const shaped = this.shape(text, spec, letterSpacingPx);
     if (!shaped) return false;
     const { face, glyphs } = shaped;

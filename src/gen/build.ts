@@ -5,7 +5,8 @@
 //      entrances timed to the words that mention each thing.
 import type { Project, Scene } from '../schema/types.js';
 import type { VideoPlan } from './plan.js';
-import { paletteTokens, PALETTES } from './palettes.js';
+import { chooseLook, lookTokens, lookOf, LOOKS } from './direction.js';
+import { registerLookFonts, installLookFonts, rememberLook, recentLooks } from './lookfiles.js';
 import { buildScene, type WordT } from './recipes.js';
 import type { Resolved } from './resolve.js';
 import { Tokens } from '../core/tokens.js';
@@ -14,7 +15,9 @@ import { nodeGlyphText } from '../render/fonts-node.js';
 import { parseFamily } from '../core/fonts.js';
 import { presenterPlace, performScene } from './presenter.js';
 
-export interface GenOptions { palette: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string;
+export interface GenOptions { palette: string;
+  /** Art direction id (see direction.ts); chosen once per video and stored. */
+  look?: string; voice: boolean; captions: boolean; voiceName?: string; brain: string; idea: string; seconds?: number; length?: string;
   /** Background music: true (mood from the plan or the topic), a mood id, or false. Default true. */
   music?: boolean | string;
   /** Sound effects on the moments that matter. Default true. */
@@ -31,11 +34,21 @@ export function estimateFrames(narration: string, fps: number, layout: string): 
 }
 
 /** Project skeleton: tokens, beats, scenes with estimated durations (no layers yet). */
-export function skeleton(p: Project, plan: VideoPlan, o: GenOptions): Project {
+export function skeleton(p: Project, plan: VideoPlan, o: GenOptions, dir?: string): Project {
   const fps = p.timebase.fps;
   const next: Project = JSON.parse(JSON.stringify(p));
   next.meta = { ...next.meta, title: plan.title };
-  next.tokens = { ...(next.tokens ?? {}), ...paletteTokens(o.palette) };
+  // The look: an explicit --look/--palette, the writer's plan.look, or the topic's best fresh fit.
+  const look = chooseLook(o.look ?? o.palette, plan.look, `${o.idea} ${plan.title}`, recentLooks());
+  o.look = look.id;
+  next.tokens = { ...(next.tokens ?? {}), ...lookTokens(look) };
+  if (look.finish.grain || look.finish.vignette) next.style = { kit: 'flat', params: { grain: look.finish.grain, vignette: look.finish.vignette, grainAnimated: !!look.finish.animated } };
+  else delete next.style;
+  const g = (next.extensions as { generator?: { options?: Record<string, unknown> } } | undefined)?.generator;
+  if (g) g.options = { ...(g.options ?? {}), look: look.id };
+  // The look's fonts travel with the project (Studio and export both load font assets).
+  if (dir) next.assets = { ...(next.assets ?? {}), ...installLookFonts(dir, look) };
+  if (!process.env.NODE_TEST_CONTEXT) rememberLook(look.id);
   next.brief = { ...(next.brief ?? {}), oneTrueThing: plan.summary ?? plan.title, durationTargetSec: o.seconds, voice: o.voice ? 'tts' : 'music-only', wpm: 150 } as Project['brief'];
   next.story = {
     storylines: [], chosen: undefined,
@@ -67,6 +80,9 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
   const safeV = fmt.safe ? (tokens.resolve(fmt.safe) as { inset?: number[] } | undefined)?.inset : undefined;
   const safe = (safeV && safeV.length === 4 ? safeV : [0.05, 0.05, 0.05, 0.05]) as [number, number, number, number];
   // Real font metrics, so equations and code line up exactly as drawn.
+  const look = LOOKS[o.look ?? ''] ?? lookOf(next);
+  registerLookFonts(look);
+  const seed = [...String(next.meta.title ?? '')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
   const gm = glyphMeasurer(nodeGlyphText(), approxMeasurer);
   const measure = (text: string, size: number, o: { weight?: number; font?: string; italic?: boolean } = {}) => {
     const fam = parseFamily(String(o.font?.startsWith('{') ? tokens.resolve(o.font) : o.font ?? tokens.resolve('{type.family.display}')));
@@ -92,7 +108,7 @@ export function buildScenes(p: Project, plan: VideoPlan, resolved: Map<string, R
     const host = o.presenter && !!next.characters?.host;
     const place = host ? presenterPlace(fmt.w, fmt.h, safe, captions) : undefined;
     // On the end screen the presenter stands in the middle; elsewhere it keeps its strip.
-    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: PALETTES[o.palette]?.dark ?? true, captions, safe: place && !ps.outro ? place.contentSafe : safe, measure, presenter: host });
+    const out = buildScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, W: fmt.w, H: fmt.h, fps, dur: sc.durationFrames, words: local, graphics, dark: look.dark, look: look.backdrop === 'orbs' ? undefined : look, seed, captions, safe: place && !ps.outro ? place.contentSafe : safe, measure, presenter: host });
     if (place) {
       const pl = ps.outro ? { ...place, x: place.portrait ? 0 : Math.round(fmt.w * (ps.outro.watchNext === false ? 0.2 : -0.03)), h: place.portrait ? Math.round(fmt.h * 0.17) : Math.round(fmt.h * 0.34) } : place;
       const perf = performScene({ scene: ps, sid: sc.id, index: i, count: plan.scenes.length, dur: sc.durationFrames, fps, words: local, place: pl, outro: !!ps.outro });

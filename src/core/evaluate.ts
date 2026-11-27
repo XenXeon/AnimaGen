@@ -1,6 +1,7 @@
 // The evaluator: frame N is a pure function of (project, N). No wall-clock,
 // no unseeded randomness. Output is a resolved display list the renderer draws.
 import type { CueRef, EaseSpec, Format, Keyframe, Layer, MotionInstance, Project, Scene, StyleRef } from '../schema/types.js';
+import { isGradient, resolveGradient } from './gradient.js';
 import { findWord } from './words.js';
 import { visemeAt, expressionChangeAgo, charSeed, type CharLive } from './character.js';
 import { resolveEase } from './easing.js';
@@ -74,7 +75,7 @@ const DEFAULTS: Props = { x: 0, y: 0, scale: 1, scaleX: 1, scaleY: 1, rotation: 
 
 export function resolveProps(tokens: Tokens, props: Props): Props {
   const out: Props = {};
-  for (const [k, v] of Object.entries(props)) out[k] = typeof v === 'string' && v.startsWith('{') ? (tokens.resolve(v) as PropValue) : v;
+  for (const [k, v] of Object.entries(props)) out[k] = typeof v === 'string' && v.startsWith('{') ? (tokens.resolve(v) as PropValue) : isGradient(v) && v.includes('{') ? resolveGradient(v, tokens) : v;
   return out;
 }
 

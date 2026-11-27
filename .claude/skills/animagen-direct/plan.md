@@ -30,6 +30,9 @@ Never hand-write layers for a new video. Patch afterwards only for specific fixe
 - **No slop copy:** no "Meet X", "Unlock", "the future of", no triplets, and no invented numbers.
 - **Big numbers:** `stat` with `"number": "20000 foragers"`. The digits count up and the unit word goes in the label.
 
+## Look (art direction)
+Set `"look"` on the plan to the one that fits the topic: editorial, noir, archive, swiss, aurora, blueprint, impact, storybook, chalk, luxe, pastel or terminal. The table is in `docs/CRAFT.md`. Never reuse the same look by habit: the look is half of what makes a video feel made for its subject.
+
 ## Scene fields
 - **`narration`:** what the voice says. Visuals sync to its words.
 - **`caption`:** a 2–5 word headline, specific to this scene. Not "Takeaway".

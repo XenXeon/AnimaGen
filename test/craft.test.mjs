@@ -31,3 +31,21 @@ test('statement hook, number spike and measured arrivals', () => {
   assert.ok(!JSON.stringify(p).includes('enter.popIn'), 'no pop-ins');
   assert.equal(ag(['lint', '--project', out]).counts.error, 0);
 });
+
+test('every art direction builds lint-clean, with its own fonts and backdrop', () => {
+  const plan = { title: 'Looks', scenes: [
+    { narration: 'Why does the sky turn red at sunset?', caption: 'Why is sunset red?', layout: 'statement', items: [] },
+    { narration: 'Light travels through more air.', caption: 'More air', layout: 'hero', items: [{ visual: 'sun', label: 'Sunlight', word: 'light' }] },
+  ] };
+  writeFileSync(join(dir, 'looks.json'), JSON.stringify(plan));
+  const looks = ['editorial', 'noir', 'archive', 'swiss', 'aurora', 'blueprint', 'impact', 'storybook', 'chalk', 'luxe', 'pastel', 'terminal'];
+  for (const look of looks) {
+    const out = join(dir, `look-${look}`);
+    ag(['generate', '--plan', join(dir, 'looks.json'), '--brain', 'noai', '--no-voice', '--no-music', '--no-sfx', '--offline', '--look', look, '--out', out]);
+    const p = JSON.parse(readFileSync(join(out, 'project.json'), 'utf8'));
+    assert.equal(p.extensions.generator.options.look, look);
+    assert.ok(Object.values(p.assets).some((a) => a.kind === 'font'), `${look}: fonts travel with the project`);
+    assert.ok(p.scenes[1].layers.some((l) => l.role === 'ambient'), `${look}: backdrop layers`);
+    assert.equal(ag(['lint', '--project', out]).counts.error, 0, `${look}: lint-clean`);
+  }
+});

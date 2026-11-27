@@ -14,6 +14,7 @@ import { parseLength } from '../gen/length.js';
 import { skeleton, buildScenes, type GenOptions } from '../gen/build.js';
 import { resolvePlan, resolveItem } from '../gen/resolve.js';
 import { PALETTES } from '../gen/palettes.js';
+import { LOOKS, NEW_LOOKS } from '../gen/direction.js';
 import type { Project } from '../schema/types.js';
 import { presenterSpec, channelProfile, withOutro, installExtras } from '../gen/extras.js';
 
@@ -80,7 +81,7 @@ export function generateRoutes(d: GenDeps) {
       // 1. Skeleton: palette, beats, estimated scene lengths.
       d.progress(j, 'Laying out the scenes…', 0.04);
       let l = load(dir);
-      const sk = skeleton(l.project, plan, o);
+      const sk = skeleton(l.project, plan, o, l.dir);
       const bad = validateSchema(sk);
       if (bad.length) throw new Error(`plan produced an invalid project: ${bad[0].message}`);
       save(l, sk, GENERATOR, 'patch', 'generated skeleton');
@@ -128,7 +129,7 @@ export function generateRoutes(d: GenDeps) {
     rebuild: (id: string) => runBuild(id),
     isBusy: (id: string) => running.has(id),
     async get(path: string, url: URL): Promise<unknown | undefined> {
-      if (path === '/api/brains') return { ...(await brainStatus()), palettes: Object.values(PALETTES).map((p) => ({ id: p.id, name: p.name, dark: p.dark, colors: p.colors, bg: p.bgGradient })), layouts: LAYOUT_INFO };
+      if (path === '/api/brains') return { ...(await brainStatus()), palettes: [{ id: 'auto', name: 'Auto (fits the topic)', dark: true, colors: { accent: '#ff7a1a', accent2: '#8b5cf6', accent3: '#2bb3a3' }, bg: ['#f3ebdf', '#080914'] }, ...[...NEW_LOOKS, ...Object.keys(PALETTES)].map((id) => LOOKS[id]).filter(Boolean).map((p) => ({ id: p.id, name: p.name, dark: p.dark, colors: p.colors, bg: p.bg, use: p.use }))], layouts: LAYOUT_INFO };
       if (path === '/api/graphic') {
         const q = url.searchParams.get('q') ?? '';
         const r = await resolveItem({ visual: q, label: q }, 'pv', 0, { online: url.searchParams.get('online') !== '0' });
@@ -152,7 +153,7 @@ export function generateRoutes(d: GenDeps) {
         const brain = (['claude', 'local', 'noai'].includes(String(b.brain)) ? b.brain : 'claude') as BrainId;
         const options = {
           idea, brain, ...(() => { const L = parseLength((b.length as string | undefined) ?? (b.seconds as number | undefined)); return { seconds: L.seconds, length: L.note }; })(), aspect: String(b.aspect ?? '16x9'), fps: Number(b.fps ?? 30),
-          palette: PALETTES[String(b.palette)] ? String(b.palette) : 'vivid', voice: b.voice !== false, captions: b.captions !== false, music: b.music === false ? false : typeof b.music === 'string' && b.music !== 'auto' ? b.music : true, sfx: b.sfx !== false, voiceName: String(b.voiceName ?? 'af_heart'),
+          palette: LOOKS[String(b.palette)] ? String(b.palette) : 'auto', voice: b.voice !== false, captions: b.captions !== false, music: b.music === false ? false : typeof b.music === 'string' && b.music !== 'auto' ? b.music : true, sfx: b.sfx !== false, voiceName: String(b.voiceName ?? 'af_heart'),
           model: ['opus', 'sonnet', 'haiku'].includes(String(b.model)) ? String(b.model) : 'opus', review: b.review !== false,
           host: typeof b.host === 'string' && b.host ? b.host : 'none', channel: typeof b.channel === 'string' && b.channel ? b.channel : undefined,
         };

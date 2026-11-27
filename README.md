@@ -49,6 +49,7 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 
 **Pictures that explain, not just decorate.** Diagrams are generated and animated from a small description:
 - **Science and health:** orbits, tilt angles with degree arcs, light rays, waves, force arrows, labelled parts, a body map, gauges and signal pathways.
+- **A different look for every video:** 12 art directions, each with its own fonts, colours, backdrop and film finish. Editorial paper, eclipse noir, archive documentary, Swiss grid, aurora mesh, blueprint, impact promo, storybook, chalkboard, luxe, pastel and terminal. The writer picks the look that fits the topic, and AnimaGen avoids repeating your recent ones.
 - **Kinetic type and big numbers:** hooks and questions as words that land one by one as they are spoken, and numbers that crash in and count up.
 - **Professional timing:** 12 eases measured from professional motion design, things that land from oversize instead of popping in, titles that rise into focus word by word, and hard cuts on motion with one signature transition per film.
 - **Data and maths:** bar, line and pie charts, function graphs, equations (TeX-style) and counting numbers.
