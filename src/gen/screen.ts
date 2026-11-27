@@ -42,6 +42,7 @@ export function screen(b: Builder, d: ScreenSpec) {
   const narr = b.c.words;
   let prev = Math.round(b.c.dur * 0.15);
   const times: number[] = [];
+  const placed: number[][] = [];
   notes.forEach((m, i) => {
     const label = m[5].trim();
     // The first narration word of the label, after the previous box.
@@ -56,10 +57,17 @@ export function screen(b: Builder, d: ScreenSpec) {
     const lw = Math.max(3, Math.round(U * 0.004));
     const fs = Math.round(U * 0.026);
     const tw = Math.min(W * 0.5, label.length * fs * 0.56 + fs * 1.2);
-    // The label sits under the box, or above it near the bottom edge.
-    const below = y + h < 0.86;
-    const ly = below ? h * H / 2 + fs * 1.05 : -h * H / 2 - fs * 1.05;
+    // The label sits under the box, else above it, else inside its bottom or top edge: the first
+    // place that stays in the window and clear of every earlier label.
+    const lh = fs * 1.6;
     const lx = Math.max(-W / 2 + tw / 2 - bx, Math.min(W / 2 - tw / 2 - bx, 0));
+    const spots = [h * H / 2 + fs * 1.05, -h * H / 2 - fs * 1.05, h * H / 2 - fs * 1.05, -h * H / 2 + fs * 1.05];
+    const fits = (oy: number) => Math.abs(by + oy) + lh / 2 <= H / 2 - 2;
+    const clear = (oy: number) => placed.every((r) => Math.abs(bx + lx - r[0]) * 2 >= tw + r[2] + 6 || Math.abs(by + oy - r[1]) * 2 >= lh + r[3] + 6);
+    let ly = spots.find((oy) => fits(oy) && clear(oy)) ?? spots.find(fits) ?? spots[0];
+    // Still crowded: step down (or up) until clear.
+    for (let k = 0; k < 8 && !clear(ly); k++) ly += (by > 0 ? -1 : 1) * (lh + 6);
+    placed.push([bx + lx, by + ly, tw, lh]);
     boxes.push({ id, type: 'group', props: { x: Math.round(bx), y: Math.round(by), opacity: 0 }, children: [
       { id: `${id}_dim`, type: 'rect', props: { w: Math.round(w * W + lw * 2), h: Math.round(h * H + lw * 2), radius: 8, fill: 'none', stroke: '{color.accent2}', strokeWidth: lw } },
       { id: `${id}_lb`, type: 'rect', props: { x: Math.round(lx), y: Math.round(ly), w: Math.round(tw), h: Math.round(fs * 1.6), radius: Math.round(fs * 0.8), fill: '{color.accent2}' } },
@@ -73,9 +81,10 @@ export function screen(b: Builder, d: ScreenSpec) {
       ...boxes,
     ] },
   ] });
-  // Boxes pop in with a small overshoot when mentioned.
+  // Boxes land when mentioned; the one before steps back, so one highlight leads at a time.
   boxes.forEach((bx, i) => {
-    b.track(bx.id, 'opacity', [[times[i], 0], [times[i] + 5, 1]], 'linear');
+    const next = times[i + 1];
+    b.track(bx.id, 'opacity', next !== undefined ? [[times[i], 0], [times[i] + 5, 1], [next, 1], [next + 8, 0.3]] : [[times[i], 0], [times[i] + 5, 1]], '{motion.ease.cruise}');
     b.track(bx.id, 'scale', [[times[i], 1.12], [times[i] + 12, 1]], '{motion.ease.enter}');
   });
   // The slow push towards the focus (or towards the first highlight).

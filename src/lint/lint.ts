@@ -112,10 +112,10 @@ function motionRules(c: Ctx, ps: PreparedScene) {
         if (e.dir === 'in' && y30 < 0.2) add(c, { code: 'ease-direction', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: entrance uses an ease-in (accelerating) curve`, fix: 'Entrances decelerate: {motion.ease.enter}.' }, s);
         if (e.dir === 'out' && y30 > 0.5) add(c, { code: 'ease-direction', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: exit uses an ease-out (decelerating) curve`, fix: 'Exits accelerate: {motion.ease.exit}.' }, s);
       }
-      const overshoot = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 1) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
+      const overshoot = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 1) || (r.kind === 'bezier' && passesTarget(r.fn));
       if (overshoot && EFFECT_PROPS.has(prop)) add(c, { code: 'bounce-on-effects', severity: 'error', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: ${e.prop} overshoots; opacity and colour must never bounce`, fix: 'Use a spring with ratio 1 or {motion.ease.fade}.' }, s);
       if (target?.type === 'text' && String(target.props.text ?? '').split(/\s+/).filter(Boolean).length > 3) {
-        const bouncy = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 0.7) || (r.kind === 'bezier' && (r.bezier![1] > 1 || r.bezier![3] > 1));
+        const bouncy = r.kind === 'impulse' || (r.kind === 'spring' && r.spring!.ratio < 0.7) || (r.kind === 'bezier' && passesTarget(r.fn));
         if (bouncy) add(c, { code: 'bounce-on-text', severity: 'warn', category: 'motion', scene: s.id, target: motion.target, frame, path, message: `${motion.id}: bouncy ease on a ${String(target.props.text).split(/\s+/).length}-word text`, fix: 'Keep body text calm: {motion.ease.enter} or spring ratio >= 0.7.' }, s);
       }
     }
@@ -199,6 +199,7 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
   const reported = new Set<string>();
   let staticRun = 0, longestStatic = 0, longestStaticAt = 0, prevSig = '';
   const sampleOverlap = new Set<number>([0]);
+  const firstOverlap = new Map<string, number>();
   for (const k of s.storyboard?.keyframes ?? []) sampleOverlap.add(k.frame);
   for (const { exp } of ps.expansions.values()) {
     const [a, b] = exp.span;
@@ -268,6 +269,11 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
         if (a.type !== 'text' && b.type !== 'text') continue;
         const key = 'ov:' + [a.id, b.id].sort().join('|');
         if (reported.has(key) || !boxesOverlap(a.box, b.box, 2)) continue;
+        // Things landing from oversize cross for a few frames by design (docs/CRAFT.md);
+        // only an overlap that is still there 8 frames later is reported.
+        const seen = firstOverlap.get(key);
+        if (seen === undefined) { firstOverlap.set(key, t); if (t + 8 < s.durationFrames) sampleOverlap.add(t + 8); continue; }
+        if (t - seen < 8) continue;
         reported.add(key);
         add(c, { code: 'overlap-midtransition', severity: 'warn', category: 'layout', scene: s.id, target: a.id, frame: ps.start + t, message: `${a.id} overlaps ${b.id} at frame ${ps.start + t}`, fix: 'Separate their boxes or sequence them so they are not on screen together.' }, s);
       }
@@ -408,4 +414,11 @@ export function lint(project: Project, o: LintOptions): Finding[] {
   const filtered = o.rules?.length ? out.filter((f) => o.rules!.includes(f.code)) : out;
   const rank = { error: 0, warn: 1, info: 2 } as const;
   return filtered.sort((a, b) => rank[a.severity] - rank[b.severity] || (a.frame ?? 0) - (b.frame ?? 0));
+}
+
+/** True when an ease actually travels past its target (a control point above 1 alone is not
+ *  overshoot: the measured softLand curve has y1 = 1.089 yet never passes 1). */
+function passesTarget(fn: (t: number) => number): boolean {
+  for (let i = 1; i < 40; i++) if (fn(i / 40) > 1.004) return true;
+  return false;
 }

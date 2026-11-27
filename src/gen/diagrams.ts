@@ -575,12 +575,15 @@ function code(b: Builder, d: Diagram) {
   const [top, bot] = b.band();
   const lines = (d.code ?? 'print("hello")').replace(/\t/g, '    ').split('\n').slice(0, 14);
   const notes = (d.notes ?? []).slice(0, 5).map((s) => { const m = /^\s*(\d+)\s*[:.)-]\s*(.+)$/.exec(s); return m ? { line: Number(m[1]), text: m[2] } : null; }).filter((x): x is { line: number; text: string } => !!x && x.line >= 1 && x.line <= lines.length);
-  const side = !b.portrait && notes.length > 0;
-  const cardW = side ? b.cw * 0.6 : b.cw * 0.94;
   const maxLen = Math.max(12, ...lines.map((l) => l.length + 4));
+  // Notes go beside the card only when the longest line still fits at a readable size there.
+  const fitAt = (w: number) => (w - b.U * 0.06) / (maxLen * 0.56);
+  const side = !b.portrait && notes.length > 0 && fitAt(b.cw * 0.6) >= b.U * 0.028;
+  const cardW = side ? b.cw * 0.6 : b.cw * 0.94;
   const hasOut = !!d.output;
   const availH = (bot - top) * (hasOut ? 0.72 : 0.9) - b.U * 0.08;
-  const size = Math.max(b.U * 0.028, Math.min(b.U * 0.052, (cardW - b.U * 0.06) / (maxLen * 0.56), availH / (lines.length * 1.5)));
+  // Never wider than the card: long lines shrink down to a 0.022 U floor before anything overflows.
+  const size = Math.max(Math.min(b.U * 0.028, fitAt(cardW)), b.U * 0.022, Math.min(b.U * 0.052, fitAt(cardW), availH / (lines.length * 1.5)));
   const lh = size * 1.5, cw = size * 0.55;
   const cardH = lines.length * lh + b.U * 0.1;
   const cx = side ? -b.cw * 0.18 : 0;
