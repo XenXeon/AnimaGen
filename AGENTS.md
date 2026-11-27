@@ -2,6 +2,8 @@
 
 AnimaGen is a local, CPU-only tool that turns an idea into a narrated, animated explainer video (a JSON project in, MP4 out). A person edits in **AnimaGen Studio** (a browser editor); agents edit through the **CLI**. They are equals on content, but **only the person approves**.
 
+Read [`docs/CRAFT.md`](docs/CRAFT.md) before making or polishing a video: measured timing, pacing and the anti-slop list.
+
 Read next: [`docs/HANDBOOK.md`](docs/HANDBOOK.md), which covers:
 - goals and history;
 - architecture;

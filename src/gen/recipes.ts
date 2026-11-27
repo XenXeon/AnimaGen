@@ -111,7 +111,7 @@ export class Builder {
     Object.assign(l.props, { count: from, format, decimals: o.decimals ?? 0 });
     delete l.props.text;
     this.track(id, 'count', [[at, from], [at + (o.dur ?? Math.round(this.c.fps * 1.3)), to]], '{motion.ease.enter}');
-    this.motion('enter.popIn', id, at - 2);
+    this.motion('enter.land', id, at - 2);
     return id;
   }
   /** A soft disc (and ring) behind a hero illustration, so it reads as designed, not floating. */
@@ -179,7 +179,7 @@ export class Builder {
     const cap = this.c.scene.caption;
     if (!cap) return null;
     const id = this.text('hd', cap, 0, this.headY, this.headSize, { weight: 750, maxWidth: this.cw * 0.95 });
-    this.motion('enter.maskUp', id, 3);
+    this.motion('enter.blurSlide', id, 2);
     return id;
   }
   float(target: string, at: number, i = 0) {
@@ -249,7 +249,7 @@ function title(b: Builder) {
   const gy = top + (bot - top) * 0.38;
   b.plate(0, gy, size * 1.3, 4);
   const g = b.graphic(0, 0, gy, size);
-  b.motion('enter.popIn', g, 4);
+  b.motion('enter.land', g, 4);
   b.float(g, 40);
   const t = b.text('ttl', s.caption ?? s.items[0]?.label ?? '', 0, gy + size * 0.72, b.U * (b.portrait ? 0.085 : 0.095), { weight: 800, maxWidth: b.cw * 0.86 });
   b.motion('enter.maskUp', t, 14);
@@ -266,7 +266,7 @@ function hero(b: Builder) {
   const t0 = b.at(s.items[0]?.word, 0.12);
   b.plate(0, cy, size * 1.32, t0);
   const g = b.graphic(0, 0, cy, size);
-  b.motion('enter.scaleSettle', g, t0, { fromScale: 0.4 });
+  b.motion('enter.land', g, t0);
   b.float(g, t0 + 30);
   b.label(0, 0, cy + size * 0.68, t0);
   // Satellites
@@ -276,7 +276,7 @@ function hero(b: Builder) {
     const x = fx * b.cw, y = b.portrait ? top + (bot - top) * 0.74 : cy + fy * b.c.H;
     const ti = b.at(s.items[i].word, 0.35 + i * 0.15);
     const gi = b.graphic(i, x, y, size * 0.55);
-    b.motion('enter.popIn', gi, ti);
+    b.motion('enter.land', gi, ti);
     b.float(gi, ti + 20, i);
     b.label(i, x, y + size * 0.42, ti, b.U * 0.036);
   }
@@ -295,7 +295,7 @@ function steps(b: Builder) {
     const t = Math.max(prev + 8, b.at(s.items[i].word, 0.1 + (0.65 * i) / Math.max(1, n - 1)));
     prev = t;
     const g = b.graphic(i, x, y, size);
-    b.motion(i === 0 ? 'enter.scaleSettle' : 'enter.popIn', g, t, i === 0 ? { fromScale: 0.4 } : undefined);
+    b.motion('enter.land', g, t);
     b.float(g, t + 25, i);
     b.label(i, x, y + size * 0.7, t, b.U * 0.038);
     if (i < n - 1) {
@@ -329,7 +329,7 @@ function stepRows(b: Builder, top: number, bot: number) {
     ts.push(t);
     b.plate(x0, y, size * 1.12, t, '{color.card}');
     const g = b.graphic(i, x0, y, size);
-    b.motion(i === 0 ? 'enter.scaleSettle' : 'enter.popIn', g, t, i === 0 ? { fromScale: 0.4 } : undefined);
+    b.motion('enter.land', g, t);
     b.float(g, t + 25, i);
     const lab = s.items[i].label;
     if (lab) {
@@ -359,7 +359,7 @@ function compare(b: Builder) {
     b.motion('enter.slide', card, t - 6, { from: b.portrait ? (i ? 'down' : 'up') : (i ? 'right' : 'left'), distance: 80 });
     const gx = b.portrait ? x - b.cw * 0.26 : x, gy = b.portrait ? y : y - size * 0.15;
     const g = b.graphic(i, gx, gy, size);
-    b.motion('enter.popIn', g, t);
+    b.motion('enter.land', g, t);
     b.float(g, t + 25, i);
     if (b.portrait) {
       const lab = s.items[i]?.label;
@@ -372,7 +372,7 @@ function compare(b: Builder) {
     { id: `${vs}_c`, type: 'ellipse', props: { w: Math.round(b.U * 0.09), h: Math.round(b.U * 0.09), fill: '{color.accent2}' } },
     { id: `${vs}_t`, type: 'text', props: { text: s.action === 'transform' ? '→' : 'vs', size: Math.round(b.U * 0.035), weight: 800, color: '{color.ink}' } },
   ] });
-  b.motion('enter.popIn', vs, b.at(s.items[1]?.word, 0.45) - 4);
+  b.motion('enter.land', vs, b.at(s.items[1]?.word, 0.45) - 4);
 }
 
 function interaction(b: Builder, action: ActionId) {
@@ -388,7 +388,7 @@ function interaction(b: Builder, action: ActionId) {
     // The producer sits left; what it makes streams out of it in a fan to the right.
     const [ax, ay] = b.portrait ? [0, cy + (bot - top) * 0.18] : [-b.cw * 0.2, cy];
     const A = b.graphic(0, ax, ay, size, 'ac');
-    b.motion('enter.scaleSettle', A, tA, { fromScale: 0.4 });
+    b.motion('enter.land', A, tA);
     b.float(A, tA + 30);
     b.label(0, ax, ay + size * 0.68, tA);
     const k = 6;
@@ -400,7 +400,7 @@ function interaction(b: Builder, action: ActionId) {
       fx += ex / k; fy += ey / k;
       const c = b.graphic(1, ax, ay, size * 0.32, `cp${i}`);
       const t = tAct + i * 4;
-      b.motion('enter.popIn', c, t);
+      b.motion('enter.land', c, t);
       b.motion('move.spring', c, t + 2, { x: Math.round(ex), y: Math.round(ey), rotation: Math.round((spreadA * 180) / Math.PI + 90), spring: '{motion.spring.premium}' });
       b.float(c, t + 40, i);
     }
@@ -415,7 +415,7 @@ function interaction(b: Builder, action: ActionId) {
   const [ax, ay] = b.portrait ? [0, cy + (bot - top) * 0.26] : [-b.cw * 0.26, cy];
   const [bx, by] = b.portrait ? [0, cy - (bot - top) * 0.2] : [b.cw * 0.2, cy];
   const B = b.graphic(1, bx, by, size, 'tg');
-  b.motion('enter.popIn', B, tB);
+  b.motion('enter.land', B, tB);
   b.label(1, bx, by + size * (action === 'recognize' ? 0.82 : 0.68), tB);
   const dx = bx - ax, dy = by - ay;
   const dist = Math.hypot(dx, dy) || 1;
@@ -424,14 +424,14 @@ function interaction(b: Builder, action: ActionId) {
   if (action === 'bind') {
     // The actor stays; copies of it fly over and latch around the target.
     const A = b.graphic(0, ax, ay, size * 0.7, 'ac');
-    b.motion('enter.scaleSettle', A, tA, { fromScale: 0.4 });
+    b.motion('enter.land', A, tA);
     b.label(0, ax, ay + size * 0.55, tA);
     const k = 5;
     for (let i = 0; i < k; i++) {
       const ang = Math.PI + (i - (k - 1) / 2) * 0.55;
       const c = b.graphic(0, ax, ay, size * 0.3, `cp${i}`);
       const t = tAct + i * 5;
-      b.motion('enter.popIn', c, t);
+      b.motion('enter.land', c, t);
       b.motion('move.spring', c, t + 2, { x: Math.round(bx + Math.cos(ang) * size * 0.62), y: Math.round(by + Math.sin(ang) * size * 0.62), rotation: Math.round((ang * 180) / Math.PI - 90), spring: '{motion.spring.premium}' });
     }
     b.motion('accent.wiggle', B, tAct + 26);
@@ -465,7 +465,7 @@ function interaction(b: Builder, action: ActionId) {
       const shLayer = b.layers.find((l) => l.id === sh)!;
       const shield = makeGraphic('shield', `${sh}_art`);
       if (shield) Object.assign(shLayer, { children: [{ ...shield, props: { x: 0, y: 0 } }], props: { ...shLayer.props, opacity: 0.55 } });
-      b.motion('enter.popIn', sh, tAct - 6);
+      b.motion('enter.land', sh, tAct - 6);
       b.motion('move.spring', A, tAct + 6, { x: Math.round(bx + nx), y: Math.round(by + ny), spring: '{motion.spring.playful}' });
       b.motion('move.spring', A, tAct + 26, { x: Math.round(ax), y: Math.round(ay), spring: '{motion.spring.snappy}' });
       break;
@@ -474,7 +474,7 @@ function interaction(b: Builder, action: ActionId) {
       b.motion('move.spring', A, tAct, { x: Math.round(bx + nx * 1.2), y: Math.round(by + ny * 1.2), spring: '{motion.spring.premium}' });
       const ring = b.id('ring');
       b.layers.push({ id: ring, type: 'ellipse', anchor: 'center', props: { x: Math.round(bx), y: Math.round(by), w: Math.round(size * 1.3), h: Math.round(size * 1.3), fill: 'none', stroke: '{color.accent2}', strokeWidth: Math.round(b.U * 0.008) }, effects: { glow: { color: '{color.accent2}', blur: 30, opacity: 0.8, passes: 1 } } });
-      b.motion('enter.popIn', ring, tAct + 14);
+      b.motion('enter.land', ring, tAct + 14);
       b.motion('accent.pop', ring, tAct + 30);
       break;
     }
@@ -521,14 +521,14 @@ function multiply(b: Builder) {
   const size = b.U * 0.2;
   const t0 = b.at(s.items[0]?.word, 0.1);
   const g = b.graphic(0, 0, cy, size);
-  b.motion('enter.popIn', g, t0);
+  b.motion('enter.land', g, t0);
   b.label(0, 0, cy + size * 0.7, t0);
   const tm = Math.max(t0 + 16, b.at(multiplyWord(s.narration), 0.4));
   const ring = b.portrait ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [0, 2], [-1, 0], [1, 0]] : [[-1, 0], [1, 0], [-2, -0.6], [2, -0.6], [-2, 0.6], [2, 0.6], [-3, 0], [3, 0], [-1, -1.1], [1, -1.1]];
   const stepX = b.portrait ? b.cw * 0.26 : size * 1.25, stepY = b.portrait ? (bot - top) * 0.21 : size * 1.0;
   ring.forEach(([fx, fy], i) => {
     const c = b.graphic(0, fx * stepX, cy + fy * stepY, size * (0.85 - Math.abs(fx) * 0.05), `cp${i}`);
-    b.motion('enter.popIn', c, tm + i * 3);
+    b.motion('enter.land', c, tm + i * 3);
     b.float(c, tm + i * 3 + 20, i);
   });
 }
@@ -545,14 +545,67 @@ function stat(b: Builder) {
   const gx = b.portrait ? 0 : -b.cw * 0.27, gy = b.portrait ? cy - numSize * 1.2 : cy;
   const nx = b.portrait ? 0 : b.cw * 0.08, ny = b.portrait ? cy + numSize * 0.1 : cy - numSize * 0.15;
   const g = b.graphic(0, gx, gy, size);
-  b.motion('enter.popIn', g, Math.max(2, tN - 8));
+  b.motion('enter.land', g, Math.max(2, tN - 8));
   b.float(g, tN + 20);
   const n = b.text('num', s.number ?? '', nx, ny, numSize, { weight: 850, color: '{color.accent2}', maxWidth: b.cw * (b.portrait ? 0.9 : 0.6) });
   b.layers[b.layers.length - 1].effects = { glow: { color: '{color.accent2}', blur: 40, opacity: 0.35, passes: 1 } };
-  b.motion('enter.scaleSettle', n, tN, { fromScale: 0.6, spring: '{motion.spring.snappy}' });
-  b.motion('accent.pop', n, tN + Math.round(b.c.fps * 1.2));
-  const lab = s.items[0]?.label;
+  // Number spike: the number crashes in from oversize and decelerates, a flash ring goes out, and a
+  // plain number counts up to its value (MrBeast-style "NumberSpike", measured in digital-human-koubo).
+  b.motion('enter.land', n, tN, { from: 2.8, dur: '500ms', blur: 10 });
+  let unitWord = '';
+  const m = /^(\d+(?:\.\d+)?)(\s*%|\s*[A-Za-z][A-Za-z ]*)?$/.exec((s.number ?? '').replace(/,/g, '').trim());
+  if (m && Number(m[1]) >= 10) {
+    const nl = b.layers.find((l) => l.id === n)!;
+    const to = Number(m[1]);
+    // Only the number (and a %) is big; a unit word ("foragers") joins the small label below.
+    const pct = (m[2] ?? '').trim() === '%';
+    Object.assign(nl.props, { count: 0, format: pct ? '[n]%' : '[n]', decimals: m[1].includes('.') ? 1 : 0 });
+    delete nl.props.text;
+    b.track(n, 'count', [[tN, Math.round(to * 0.55)], [tN + Math.round(b.c.fps * 0.8), to]], '{motion.ease.enter}');
+    if (!pct && m[2]?.trim()) unitWord = m[2].trim();
+  }
+  const ring = b.id('spk');
+  b.layers.push({ id: ring, type: 'ellipse', anchor: 'center', props: { x: Math.round(nx), y: Math.round(ny), w: Math.round(numSize * 1.4), h: Math.round(numSize * 1.4), fill: 'none', stroke: '{color.accent2}', strokeWidth: 6, opacity: 0 } });
+  b.track(ring, 'opacity', [[tN + 6, 0.7], [tN + 22, 0]], 'linear');
+  b.track(ring, 'scale', [[tN + 6, 0.6], [tN + 22, 1.6]], '{motion.ease.enter}');
+  const lab = [unitWord, s.items[0]?.label].filter(Boolean).join(' · ');
   if (lab) { const l = b.text('lb0', lab, nx, ny + numSize * 0.98, b.U * 0.045, { weight: 600, color: '{color.muted}', maxWidth: b.cw * 0.6 }); b.motion('enter.perWord', l, tN + 10); }
+}
+
+/**
+ * Statement (kinetic type): the line's key words stack one per beat as they are spoken, each landing
+ * from oversize; the last word is the payoff, larger and in the accent colour. For hooks, questions
+ * and turns (WordStack / SlamText from digital-human-koubo; arrival timing from motionmaxxing).
+ */
+function statement(b: Builder) {
+  const s = b.c.scene;
+  const [top, bot] = b.band();
+  const words = (s.caption ?? s.narration.split(/[.?!]/)[0]).replace(/[.!]+$/, '').split(/\s+/).filter(Boolean).slice(0, 9);
+  const n = words.length;
+  const perLine = n <= 4 ? 1 : n <= 6 ? 2 : 3;
+  const lines: string[][] = [];
+  for (let i = 0; i < n; i += perLine) lines.push(words.slice(i, i + perLine));
+  const size = Math.min(b.U * (b.portrait ? 0.1 : 0.115), ((bot - top) * 0.8) / (lines.length * 1.15));
+  const lh = size * 1.12;
+  const y0 = (top + bot) / 2 - ((lines.length - 1) * lh) / 2;
+  let k = 0, prev = 0;
+  const space = b.measure(' ', size, { weight: 850 });
+  lines.forEach((ln, li) => {
+    // Each word is measured at its own size (the payoff word is larger), so nothing overlaps.
+    const sizes = ln.map((_, j) => (k + j === n - 1 ? size * 1.18 : size));
+    const widths = ln.map((w, j) => b.measure(w, sizes[j], { weight: 850 }));
+    const total = widths.reduce((a, v) => a + v, 0) + space * (ln.length - 1);
+    let x = -total / 2;
+    ln.forEach((w, j) => {
+      const last = k === n - 1;
+      const t = Math.max(prev + 3, b.at(w, 0.08 + (0.55 * k) / Math.max(1, n - 1), 2));
+      prev = t;
+      const id = b.text(`sw${k}`, w, x + widths[j] / 2, y0 + li * lh, sizes[j], { weight: 850, color: last ? '{color.accent2}' : '{color.fg}' });
+      b.motion('enter.land', id, t, { from: last ? 2.4 : 1.6, dur: last ? '500ms' : '330ms', blur: 8 });
+      x += widths[j] + space;
+      k++;
+    });
+  });
 }
 
 function list(b: Builder) {
@@ -569,7 +622,7 @@ function list(b: Builder) {
     const t = Math.max(prev + 8, b.at(it.word, 0.12 + (0.6 * i) / Math.max(1, n - 1)));
     prev = t;
     const g = b.graphic(i, x0, y, size);
-    b.motion('enter.popIn', g, t);
+    b.motion('enter.land', g, t);
     b.float(g, t + 25, i);
     const tx = b.text(`lb${i}`, it.label ?? it.visual, x0 + size * 0.8, y, b.U * 0.048, { weight: 650, align: 'left', maxWidth: b.cw * 0.55 });
     b.motion('enter.slide', tx, t + 4, { from: 'left', distance: 40 });
@@ -591,7 +644,7 @@ function cycle(b: Builder) {
     const t = Math.max(prev + 8, b.at(s.items[i].word, 0.1 + (0.6 * i) / n));
     prev = t;
     const g = b.graphic(i, x, y, size);
-    b.motion('enter.popIn', g, t);
+    b.motion('enter.land', g, t);
     b.label(i, x, y + size * 0.64, t, b.U * 0.034);
     // Arc arrow to the next item
     const a1 = a + 0.5, a2 = a + (Math.PI * 2) / n - 0.5;
@@ -612,13 +665,13 @@ function zoom(b: Builder) {
   const size = b.portrait ? b.G * 0.6 : b.U * 0.36;
   const t0 = b.at(s.items[0]?.word, 0.08);
   const g = b.graphic(0, 0, cy, size);
-  b.motion('enter.scaleSettle', g, t0, { fromScale: 0.5 });
+  b.motion('enter.land', g, t0);
   const tz = Math.max(t0 + 20, b.at(s.items[1]?.word, 0.45) - 14);
   if (hd) b.motion('exit.text', hd, tz - 10);
   b.motion('move.camera', 'camera', tz, { zoom: 1.9, y: Math.round(cy * 0.9), dur: Math.round(b.c.fps * 1.1) });
   b.motion('move.to', g, tz + 8, { opacity: 0.25, dur: 14 });
   const d = b.graphic(1, 0, cy, size * 0.42, 'dt');
-  b.motion('enter.popIn', d, tz + 16);
+  b.motion('enter.land', d, tz + 16);
   b.float(d, tz + 40, 1);
   const lab = s.items[1]?.label;
   if (lab) { const l = b.text('lb1', lab, 0, cy + size * 0.32, b.U * 0.024, { weight: 650 }); b.motion('enter.perWord', l, tz + 22); }
@@ -632,7 +685,7 @@ function ending(b: Builder) {
   b.plate(0, gy, size * 1.35, 4);
   const g = b.graphic(0, 0, gy, size);
   b.layers[b.layers.length - 1].effects = { glow: { color: '{color.accent2}', blur: 50, opacity: 0.5, passes: 2 } };
-  b.motion('enter.scaleSettle', g, 4, { fromScale: 0.4 });
+  b.motion('enter.land', g, 4);
   b.float(g, 40);
   const t = b.text('ttl', s.caption ?? '', 0, gy + size * 0.85, b.U * (b.portrait ? 0.075 : 0.085), { weight: 800, maxWidth: b.cw * 0.84 });
   b.motion('enter.maskUp', t, 14);
@@ -640,8 +693,7 @@ function ending(b: Builder) {
 }
 
 const TRANSITIONS: Scene['transitionIn'][] = [
-  { preset: 'cut.crossfade' }, { preset: 'cut.whip', params: { direction: 'left' } }, { preset: 'cut.blurSwap' }, { preset: 'cut.crossfade' },
-  { preset: 'cut.whip', params: { direction: 'right' } }, { preset: 'cut.flood', params: { color: '{color.accent}', direction: 'left' } },
+  { preset: 'cut.whip', params: { direction: 'left' } }, { preset: 'cut.zoomThrough' }, { preset: 'cut.whip', params: { direction: 'right' } }, { preset: 'cut.blurSwap' },
 ];
 
 export function buildScene(c: RecipeCtx): RecipeOut {
@@ -651,12 +703,13 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   if (s.outro) outro(b, s.outro, { presenter: !!c.presenter });
   else switch (s.diagram ? 'diagram' : s.layout) {
     case 'diagram': buildDiagram(b, s.diagram!); break;
-    case 'title': title(b); break;
+    case 'title': if (s.items.length) title(b); else statement(b); break;
     case 'steps': steps(b); break;
     case 'compare': compare(b); break;
     case 'interaction': interaction(b, s.action ?? 'none'); break;
     case 'multiply': multiply(b); break;
     case 'stat': stat(b); break;
+    case 'statement': statement(b); break;
     case 'list': list(b); break;
     case 'cycle': cycle(b); break;
     case 'zoom': zoom(b); break;
@@ -674,7 +727,11 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   // Keep the still moments alive (zoom scenes drive the camera themselves).
   if (s.layout !== 'zoom') b.motion('ambient.push', 'camera', 0, { zoomTo: 1.035, ...(b.still < c.dur ? { dur: b.still } : {}) });
   const prevZoom = false;
-  const transitionIn = c.index === 0 ? undefined : s.outro ? { preset: 'cut.crossfade' } : s.layout === 'ending' ? { preset: 'cut.dip' } : prevZoom ? { preset: 'cut.zoomThrough' } : TRANSITIONS[(c.index - 1) % TRANSITIONS.length];
+  // Cut on motion: most scenes hard-cut while things are already moving (scenes start with the camera
+  // pushing and the first element arriving). One signature transition per film marks a new section;
+  // flashy transitions on every cut read as a template (motionmaxxing, video-shotcraft).
+  const signature = TRANSITIONS[c.count % TRANSITIONS.length];
+  const transitionIn = c.index === 0 ? undefined : s.outro ? { preset: 'cut.crossfade' } : s.layout === 'ending' ? { preset: 'cut.dip' } : c.index % 5 === 0 ? signature : undefined;
   const background = { gradient: 'radial' as const, stops: [[0, '{color.bg2}'], [1, '{color.bg}']] as [number, string][] };
   return { layers: b.layers, motions: b.motions, tracks: b.tracks, transitionIn, background };
 }

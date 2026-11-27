@@ -49,6 +49,8 @@ A video is one JSON file, `project.json`. People edit it in **AnimaGen Studio**,
 
 **Pictures that explain, not just decorate.** Diagrams are generated and animated from a small description:
 - **Science and health:** orbits, tilt angles with degree arcs, light rays, waves, force arrows, labelled parts, a body map, gauges and signal pathways.
+- **Kinetic type and big numbers:** hooks and questions as words that land one by one as they are spoken, and numbers that crash in and count up.
+- **Professional timing:** 12 eases measured from professional motion design, things that land from oversize instead of popping in, titles that rise into focus word by word, and hard cuts on motion with one signature transition per film.
 - **Data and maths:** bar, line and pie charts, function graphs, equations (TeX-style) and counting numbers.
 - **Machine learning and statistics:** scatter plots of two classes, with:
   - candidate lines and the best decision boundary;
@@ -423,6 +425,9 @@ Start with [`docs/HANDBOOK.md`](docs/HANDBOOK.md). It explains how the parts fit
 ---
 
 ## Credits and licences
+
+The motion timing, title reveal, pacing and anti-slop rules were learned from motionmaxxing, video-shotcraft and digital-human-koubo (Apache-2.0 and MIT). See [THIRD_PARTY.md](THIRD_PARTY.md) and [docs/CRAFT.md](docs/CRAFT.md).
+
 
 **AnimaGen is free software under the [GNU Affero General Public License v3.0 or later](LICENSE)** (AGPL-3.0-or-later). Copyright © 2026 XenXeon.
 

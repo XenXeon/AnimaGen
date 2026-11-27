@@ -88,6 +88,8 @@ function reviewPrompt(): string {
 3. ONE RUNNING EXAMPLE. Introduce one concrete example early and keep using it, building the same diagram up step by step across consecutive scenes, one new element per scene, so the viewer watches the idea being constructed.
 4. EVERY EQUATION IS EXPLAINED. Before or after each equation, a scene shows what it means geometrically or in the example. Use proper TeX: \\text{...} for words inside formulas, \\Rightarrow, \\xi, \\|w\\|.
 5. NO FILLER. Remove or merge scenes that repeat a point, list vague benefits, or show nothing new. Recaps must show the actual diagrams, not icons.
+5b. HOOK AND PACE. The first scene states the question or the surprise in its first 3 seconds (no greeting, no "in this video"); evidence appears within 15 seconds; something new appears every 3-5 seconds early on. Hooks, questions and turning points use layout "statement" (at most one scene in five). Each claim is followed by a scene that shows it. The ending is short and quieter than the opening.
+5c. NO SLOP. Remove "Meet X", "Unlock", "the future of", "game-changer", "Not just X, it's Y", triplets of one-word sentences, and any statistic that is not true.
 6. ACCURACY. Check every fact, number and formula. Fix mistakes.
 7. Keep the narration natural, spoken and beginner-friendly, keep the requested length, keep layout "title" first and "ending" last, and keep any presenter cues sensible.`;
 }

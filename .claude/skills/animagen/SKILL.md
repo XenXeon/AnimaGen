@@ -34,6 +34,16 @@ CLI (from the repo root): `node bin/animagen.mjs <verb> --project projects/<name
 - Levels: music about 10 dB under the voice and ducked a further 11 dB under spoken words; effects 17 to 24 dB under the voice, at most one per scene, none on dissolves. Don't add an effect to every move.
 - Add one sound: `sounds add <id> --at 12.5s --lane sfx` (`sounds list` for ids, `sounds search "rain" --sfx` for Openverse CC0/CC BY).
 
+## Craft
+Read `docs/CRAFT.md` before directing or polishing.
+- **Timing:** use the measured ease tokens (`{motion.ease.enter}` softLand, `{motion.ease.hero}` snapSettle, `{motion.ease.exit}` accelExit, plus 9 more).
+- **Arrivals:** use `enter.land` (from oversize) instead of popping or growing from zero.
+- **Titles:** use `enter.blurSlide` for title reveals.
+- **Cuts:** hard cuts on motion, with one signature transition per film.
+- **Layouts:** use `statement` for hooks and turns, and `stat` for real numbers.
+
+Credits for these rules are in `THIRD_PARTY.md`.
+
 ## Characters (presenters and mascots)
 - **The layer:** a `character` layer (`props.character` names a spec in `project.characters`) draws a rigged cartoon. Blinking, breathing and lip-sync to `cues.words` happen on their own.
 - **Acting:**

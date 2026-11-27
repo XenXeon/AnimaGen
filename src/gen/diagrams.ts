@@ -125,7 +125,7 @@ function orbit(b: Builder, d: Diagram) {
   const sun = b.graphic(1, -focus, cy, sunSize, 'ctr');
   const sl = b.layers.find((l) => l.id === sun)!;
   sl.effects = { glow: { color: '{color.accent2}', blur: 60, opacity: 0.55, passes: 2 } };
-  b.motion('enter.scaleSettle', sun, 2, { fromScale: 0.5 });
+  b.motion('enter.land', sun, 2, { fromScale: 0.5 });
   const bodySize = Math.max(b.U * 0.07, ry * 0.42);
   const tilt = (layer: string) => {
     if (d.degrees === undefined) return;
@@ -143,7 +143,7 @@ function orbit(b: Builder, d: Diagram) {
       const [x, y] = [Math.cos((ang * Math.PI) / 180) * rx, cy + Math.sin((ang * Math.PI) / 180) * ry];
       const e = b.graphic(0, x, y, bodySize, `pos${i}`);
       tilt(e);
-      b.motion('enter.popIn', e, ts[i]);
+      b.motion('enter.land', e, ts[i]);
       const lab = b.text(`pl${i}`, d.steps![i].replace(/\s*:\s*/, ': '), x, y + (ang === 270 ? -bodySize * 0.95 : bodySize * 0.95), b.U * 0.032, { weight: 650, maxWidth: b.cw * 0.28 });
       b.motion('enter.perWord', lab, ts[i] + 4);
     });
@@ -151,7 +151,7 @@ function orbit(b: Builder, d: Diagram) {
     // One body travelling the orbit.
     const e = b.graphic(0, -rx, cy, bodySize, 'body');
     tilt(e);
-    b.motion('enter.popIn', e, 10);
+    b.motion('enter.land', e, 10);
     const startU = 0;
     b.motion('move.along', e, 14, { path: ellipseD(0, cy, rx, ry, 180), dur: Math.max(b.c.fps * 3, Math.round(b.c.dur * 0.82) - 14), laps: 1, from: startU, ease: 'linear' });
   }
@@ -190,7 +190,7 @@ function angle(b: Builder, d: Diagram) {
   b.motion('enter.perWord', rl, t0 + 4);
   // The object, which tilts with its axis.
   const g = b.graphic(0, 0, cy, size, 'obj');
-  b.motion('enter.scaleSettle', g, 2, { fromScale: 0.6 });
+  b.motion('enter.land', g, 2, { fromScale: 0.6 });
   b.track(g, 'rotation', [[tRot, 0], [tRot + rotDur, deg]]);
   // Axis line through the object (rotates around the centre).
   const ax = b.id('axis');
@@ -247,7 +247,7 @@ function rays(b: Builder, d: Diagram) {
     b.layers.push({ id: patch, type: 'rect', anchor: 'center', props: { x: Math.round(px), y: Math.round(groundY + ph * 0.01), w: Math.round(pwid), h: Math.round(ph * 0.05), radius: 6, fill: '{color.accent2}', opacity: 0 }, effects: { glow: { color: '{color.accent2}', blur: 30, opacity: 0.6, passes: 1 } } });
     b.track(patch, 'opacity', [[ts[i] + 18, 0], [ts[i] + 30, i === 0 ? 0.95 : Math.max(0.35, Math.sin((slant * Math.PI) / 180))]], 'linear');
     const src = b.graphic(0, px - dx * len * (ang === 90 ? 0 : 1.05), groundY - dy * len - b.U * 0.07, b.U * 0.1, `src${i}`);
-    b.motion('enter.popIn', src, ts[i] - 6);
+    b.motion('enter.land', src, ts[i] - 6);
     const lab = b.text(`lb${i}`, labels[i] ?? '', px, groundY + ph * (b.portrait ? 0.17 : 0.22), b.U * 0.036, { weight: 650, maxWidth: pw * 0.95 });
     b.motion('enter.perWord', lab, ts[i] + 22);
   });
@@ -302,7 +302,7 @@ function forces(b: Builder, d: Diagram) {
   const cy = (top + bot) / 2;
   const size = Math.min((bot - top) * 0.3, b.cw * 0.22);
   const g = b.graphic(0, 0, cy, size, 'obj');
-  b.motion('enter.scaleSettle', g, 4, { fromScale: 0.5 });
+  b.motion('enter.land', g, 4, { fromScale: 0.5 });
   // Longest arrow that still leaves room for its label inside the band.
   const room = (dir: number) => {
     const dy = Math.sin((dir * Math.PI) / 180), dx = Math.cos((dir * Math.PI) / 180);
@@ -336,7 +336,7 @@ function annotate(b: Builder, d: Diagram) {
   const cy = (top + bot) / 2;
   const size = Math.min((bot - top) * 0.62, b.cw * (b.portrait ? 0.34 : 0.4));
   const g = b.graphic(0, 0, cy, size, 'obj');
-  b.motion('enter.scaleSettle', g, 4, { fromScale: 0.5 });
+  b.motion('enter.land', g, 4, { fromScale: 0.5 });
   const order = ['top-right', 'bottom-left', 'top-left', 'bottom-right', 'right', 'left', 'top', 'bottom'];
   const notes = (d.notes ?? []).slice(0, 6).map((s, i) => {
     const m = /^\s*([a-z-]+)\s*:\s*(.+)$/i.exec(s);
@@ -352,7 +352,7 @@ function annotate(b: Builder, d: Diagram) {
     const ex = side * (size * 0.5 + b.U * (b.portrait ? 0.06 : 0.12)), ey = cy + (uy === 0 ? (i % 2 ? 1 : -1) * size * 0.1 : uy * size * 0.48);
     const dot = b.id(`ad${i}`);
     b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(ax), y: Math.round(ay), w: Math.round(b.U * 0.016), h: Math.round(b.U * 0.016), fill: '{color.fg}', stroke: '{color.ink}', strokeWidth: 3 } });
-    b.motion('enter.popIn', dot, ts[i]);
+    b.motion('enter.land', dot, ts[i]);
     const ln = b.line(`al${i}`, `M${f1(ax)},${f1(ay)} L${f1(ex - side * b.U * 0.04)},${f1(ey)} L${f1(ex)},${f1(ey)}`, { stroke: '{color.fg}', width: 3 });
     b.drawOn(ln, ts[i] + 3, 12);
     const l = b.text(`at${i}`, n.label, ex + side * b.U * 0.012, ey, b.U * (b.portrait ? 0.032 : 0.036), { weight: 650, align: side > 0 ? 'left' : 'right', maxWidth: Math.max(b.U * 0.16, Math.min(b.cw * 0.26, b.cw / 2 - Math.abs(ex) - b.U * 0.03)) });
@@ -382,7 +382,7 @@ function annotateTall(b: Builder, g: string, cy: number, top: number, bot: numbe
       const lx = -b.cw / 2 + colW * (j + 0.5);
       const dot = b.id(`ad${i}`);
       b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(ax), y: Math.round(ay), w: Math.round(b.U * 0.018), h: Math.round(b.U * 0.018), fill: '{color.fg}', stroke: '{color.ink}', strokeWidth: 3 } });
-      b.motion('enter.popIn', dot, ts[i]);
+      b.motion('enter.land', dot, ts[i]);
       const ey = ly - sgn * b.U * 0.035, my = (cy + sgn * size * 0.5 + ey) / 2;
       // Side spots step out past the artwork first, so leaders never cross it.
       const sx = Math.abs(ay - cy) < 1 && ax !== 0 ? Math.sign(ax) * size * 0.56 : ax;
@@ -433,7 +433,7 @@ function chart(b: Builder, d: Diagram) {
       const lx = b.portrait ? -b.cw * 0.3 + (i % 2) * b.cw * 0.4 : b.cw * 0.12, ly = b.portrait ? cy + R * 1.55 + Math.floor(i / 2) * b.U * 0.07 : cy - (vals.length - 1) * b.U * 0.04 + i * b.U * 0.08;
       const sw = b.id(`ps${i}`);
       b.layers.push({ id: sw, type: 'rect', anchor: 'center', props: { x: Math.round(lx), y: Math.round(ly), w: Math.round(b.U * 0.03), h: Math.round(b.U * 0.03), radius: 5, fill: col } });
-      b.motion('enter.popIn', sw, ts[i]);
+      b.motion('enter.land', sw, ts[i]);
       const pct = Math.round((Math.max(0, v) / total) * 100);
       const t = b.text(`pl${i}`, `${labels[i] ?? ''}  ${pct}%`, lx + b.U * 0.03, ly, b.U * 0.034, { weight: 600, align: 'left', maxWidth: b.cw * 0.36 });
       b.motion('enter.perWord', t, ts[i] + 4);
@@ -455,7 +455,7 @@ function chart(b: Builder, d: Diagram) {
       const t = tLine + (dur * i) / Math.max(1, n - 1);
       const dot = b.id(`pd${i}`);
       b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(x), y: Math.round(y), w: Math.round(b.U * 0.02), h: Math.round(b.U * 0.02), fill: '{color.accent2}', stroke: '{color.ink}', strokeWidth: 3 } });
-      b.motion('enter.popIn', dot, t);
+      b.motion('enter.land', dot, t);
       if (labels[i]) { const l = b.text(`xl${i}`, labels[i], x, y0 + b.U * 0.035, b.U * 0.028, { weight: 500, color: '{color.muted}' }); b.fadeIn(l, t); }
       if (i === n - 1 || i === 0) b.counter(`vl${i}`, 0, vals[i], `[n]${unit}`, x, y - b.U * 0.045, b.U * 0.036, t, { color: '{color.fg}', decimals: Number.isInteger(vals[i]) ? 0 : 1, dur: 12, weight: 700 });
     });
@@ -512,7 +512,7 @@ function graph(b: Builder, d: Diagram) {
     b.fadeIn(v, t, 10);
     const dot = b.id(`md${i}`);
     b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(px), y: Math.round(py), w: Math.round(b.U * 0.024), h: Math.round(b.U * 0.024), fill: '{color.accent}', stroke: '{color.ink}', strokeWidth: 3 } });
-    b.motion('enter.popIn', dot, t);
+    b.motion('enter.land', dot, t);
     const l = b.text(`ml${i}`, `${m[2] || fmtNum(yv)}`, px + b.U * 0.02, py - b.U * 0.04, b.U * 0.032, { weight: 650, align: 'left', maxWidth: b.cw * 0.3 });
     b.motion('enter.perWord', l, t + 4);
   });
@@ -533,7 +533,7 @@ function equation(b: Builder, d: Diagram) {
     const scale = Math.min(1, (b.cw * 0.9) / Math.max(1, box.w));
     const gid = b.id(`eq${i}`);
     b.layers.push({ id: gid, type: 'group', anchor: 'center', props: { x: 0, y: Math.round(cy), scale: +scale.toFixed(3) }, children: texLayers(box, gid, -box.w / 2, 0) });
-    b.motion('enter.scaleSettle', gid, ts[i], { fromScale: 0.85 });
+    b.motion('enter.land', gid, ts[i], { fromScale: 0.85 });
     if (i < forms.length - 1) b.motion('exit.default', gid, ts[i + 1] - 10);
     if (i === forms.length - 1 && notes.length) {
       // Each symbol explained underneath.
@@ -587,7 +587,7 @@ function code(b: Builder, d: Diagram) {
   const cy = top + cardH / 2 + (hasOut ? 0 : ((bot - top) * 0.9 - cardH) / 2);
   const card = b.id('card');
   b.layers.push({ id: card, type: 'rect', anchor: 'center', props: { x: Math.round(cx), y: Math.round(cy), w: Math.round(cardW), h: Math.round(cardH), radius: Math.round(b.U * 0.018), fill: '{color.ink}', stroke: '{color.line}', strokeWidth: 2 }, effects: { shadow: { color: 'rgba(0,0,0,0.45)', blur: 30, y: 10 } } });
-  b.motion('enter.scaleSettle', card, 2, { fromScale: 0.94 });
+  b.motion('enter.land', card, 2, { fromScale: 0.94 });
   const x0 = cx - cardW / 2 + b.U * 0.03, y0 = cy - cardH / 2 + b.U * 0.055;
   [0, 1, 2].forEach((k) => { const dot = b.id(`wd${k}`); b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(x0 + k * b.U * 0.022), y: Math.round(cy - cardH / 2 + b.U * 0.025), w: Math.round(b.U * 0.013), h: Math.round(b.U * 0.013), fill: ['#ff5f57', '#febc2e', '#28c840'][k] } }); b.fadeIn(dot, 6); });
   if (d.language) { const lg = b.text('lang', d.language, cx + cardW / 2 - b.U * 0.025, cy - cardH / 2 + b.U * 0.025, b.U * 0.028, { weight: 600, color: '{color.muted}', align: 'right' }); b.fadeIn(lg, 6); }
@@ -677,7 +677,7 @@ function flow(b: Builder, d: Diagram) {
       ? { id: `${gid}_s`, type: 'path', props: { d: `M0,${f1(-h / 2)} L${f1(w / 2)},0 L0,${f1(h / 2)} L${f1(-w / 2)},0 Z`, fill: '{color.card}', stroke: '{color.accent2}', strokeWidth: 4 } }
       : { id: `${gid}_s`, type: 'rect', props: { w: Math.round(w), h: Math.round(h), radius: terminal ? Math.round(h / 2) : Math.round(b.U * 0.014), fill: '{color.card}', stroke: terminal ? '{color.accent3}' : '{color.accent4}', strokeWidth: 4 } };
     b.layers.push({ id: gid, type: 'group', anchor: 'center', name: text, props: { x: Math.round(x), y: Math.round(y) }, children: [shape, { id: `${gid}_t`, type: 'text', props: { text, size: Math.round(Math.max(b.U * 0.034, Math.min(b.U * 0.04, h * 0.32))), weight: 650, color: '{color.fg}', maxWidth: Math.round(w * (decision ? 0.62 : 0.86)) } }] } as Layer);
-    b.motion('enter.popIn', gid, ts[i]);
+    b.motion('enter.land', gid, ts[i]);
   });
   edges.forEach((e, k) => {
     const [ax, ay] = pos[e.a], [zx, zy] = pos[e.z];
@@ -732,14 +732,14 @@ function timeline(b: Builder, d: Diagram) {
     const [x, y] = vertical ? [mid, (top + bot) / 2 + p] : [p, mid];
     const dot = b.id(`td${i}`);
     b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(x), y: Math.round(y), w: Math.round(b.U * 0.03), h: Math.round(b.U * 0.03), fill: COLORS[i % COLORS.length], stroke: '{color.ink}', strokeWidth: 4 } });
-    b.motion('enter.popIn', dot, ts[i]);
+    b.motion('enter.land', dot, ts[i]);
     const up = i % 2 === 0;
     const [wx, wy, tx, ty, align] = vertical ? [x + b.U * 0.05, y - b.U * 0.022, x + b.U * 0.05, y + b.U * 0.03, 'left'] : [x, up ? y - b.U * 0.065 : y + b.U * 0.065, x, up ? y - b.U * 0.12 : y + b.U * 0.12, 'center'];
     // Centred labels at the ends are pulled in so they never cross the frame edge.
     const mw = vertical ? b.cw * 0.62 : Math.min(b.cw * 0.22, L / n * 1.6);
     const cx2 = vertical ? tx : Math.max(-b.cw / 2 + mw / 2, Math.min(b.cw / 2 - mw / 2, tx));
     const w = b.text(`tw${i}`, e.when, vertical ? wx : cx2, wy, b.U * 0.04, { weight: 800, color: COLORS[i % COLORS.length], align });
-    b.motion('enter.popIn', w, ts[i] + 2);
+    b.motion('enter.land', w, ts[i] + 2);
     const t = b.text(`tt${i}`, e.what, cx2, ty, b.U * 0.03, { weight: 600, align, maxWidth: mw });
     b.motion('enter.perWord', t, ts[i] + 6);
   });
@@ -766,7 +766,7 @@ function counter(b: Builder, d: Diagram) {
     b.drawOn(ring, t0, Math.round(b.c.fps * 1.3));
     b.counter('num', 0, to, `[n]${unit.trim() === '%' ? '%' : unit}`, nx, cy, R * 0.55, t0, { color: '{color.fg}', decimals: Number.isInteger(to) ? 0 : 1 });
   } else {
-    if (hasG) { const g = b.graphic(0, b.portrait ? 0 : -b.cw * 0.26, b.portrait ? cy - size * 1.2 : cy, size * 1.3, 'g'); b.motion('enter.popIn', g, Math.max(2, t0 - 8)); }
+    if (hasG) { const g = b.graphic(0, b.portrait ? 0 : -b.cw * 0.26, b.portrait ? cy - size * 1.2 : cy, size * 1.3, 'g'); b.motion('enter.land', g, Math.max(2, t0 - 8)); }
     const n = b.counter('num', 0, to, `[n]${unit}`, nx, b.portrait ? cy + size * 0.2 : cy - size * 0.1, size, t0, { color: '{color.accent2}', decimals: Number.isInteger(to) ? 0 : 1 });
     b.layers.find((l) => l.id === n)!.effects = { glow: { color: '{color.accent2}', blur: 40, opacity: 0.35, passes: 1 } };
   }
@@ -807,7 +807,7 @@ function body(b: Builder, d: Diagram) {
   const fig = bodyFigure(b.id('fig'), Hh);
   b.layers.push(fig);
   Object.assign(fig.props, { y: Math.round(cy) });
-  b.motion('enter.scaleSettle', fig.id, 3, { fromScale: 0.85 });
+  b.motion('enter.land', fig.id, 3, { fromScale: 0.85 });
   const raw = (d.notes?.length ? d.notes : d.labels ?? d.steps ?? ['neck', 'shoulders', 'lower back', 'knees']).slice(0, 8);
   const marks = raw.map((s) => {
     const m = /^\s*([^:]+?)\s*:\s*(.+)$/.exec(s);
@@ -822,7 +822,7 @@ function body(b: Builder, d: Diagram) {
     const px = m.reg[0] * w * 0.5 * side, py = cy - Hh / 2 + m.reg[1] * Hh;
     const dot = b.id(`bd${i}`);
     b.layers.push({ id: dot, type: 'ellipse', anchor: 'center', props: { x: Math.round(px), y: Math.round(py), w: Math.round(b.U * 0.05), h: Math.round(b.U * 0.05), fill: '{color.accent}', opacity: 0.9 }, effects: { glow: { color: '{color.accent}', blur: 30, opacity: 0.9, passes: 2 } } });
-    b.motion('enter.popIn', dot, ts[i]);
+    b.motion('enter.land', dot, ts[i]);
     b.motion('accent.pop', dot, ts[i] + 18);
     const ex = side * (w * 0.62 + b.U * 0.05);
     const ey = py;
@@ -896,11 +896,11 @@ function signal(b: Builder, d: Diagram) {
       { id: `${node}_c`, type: 'ellipse', props: { w: Math.round(r * 2), h: Math.round(r * 2), fill: '{color.card}', stroke: COLORS[i % COLORS.length], strokeWidth: 5 } },
       { id: `${node}_n`, type: 'text', props: { text: String(i + 1), size: Math.round(r * 0.8), weight: 800, color: '{color.fg}' } },
     ] as Layer[] });
-    b.motion('enter.popIn', node, ts[i]);
+    b.motion('enter.land', node, ts[i]);
     const [lx, ly, align] = vertical ? [x + r * 1.5, y, 'left'] : [x, y + r * 1.7, 'center'];
     const t = b.text(`sl${i}`, st, lx, ly, b.U * 0.034, { weight: 650, align, maxWidth: vertical ? b.cw * 0.5 : span / n * 0.95 });
     b.motion('enter.perWord', t, ts[i] + 4);
-    if (amps[i] !== 1 && i > 0) { const a = b.text(`sa${i}`, `×${amps[i]}`, x + (vertical ? -r * 1.6 : 0), y + (vertical ? 0 : -r * 1.6), b.U * 0.04, { weight: 800, color: amps[i] > 1 ? '{color.accent}' : '{color.accent3}' }); b.motion('enter.popIn', a, ts[i] + 8); }
+    if (amps[i] !== 1 && i > 0) { const a = b.text(`sa${i}`, `×${amps[i]}`, x + (vertical ? -r * 1.6 : 0), y + (vertical ? 0 : -r * 1.6), b.U * 0.04, { weight: 800, color: amps[i] > 1 ? '{color.accent}' : '{color.accent3}' }); b.motion('enter.land', a, ts[i] + 8); }
   });
   // Pulses travel the path, growing or shrinking with each stage's amplification.
   const tStart = ts[n - 1] + 10, lap = Math.round(b.c.fps * 1.6);

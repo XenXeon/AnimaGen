@@ -16,6 +16,13 @@ description: Review and polish an AnimaGen project - run lint and the review she
 6. For each user comment you addressed: `comments resolve <id> --note "what changed"`. Never resolve a comment you didn't address.
 7. **Learn:** when the user corrects taste ("too fast", "too bouncy"), append one line to `projects/<name>/LOG.md` and propose a token change (e.g. `motion.duration.textIn 600ms → 800ms`) so the defaults move toward their taste.
 
+## Craft checklist (docs/CRAFT.md)
+- **Arrivals:** do they land (`enter.land`, `{motion.ease.enter}`), or pop and grow from zero? Do whole scenes fade in?
+- **Transitions:** is there a different flashy transition on every cut? Use hard cuts on motion, with one signature transition per film.
+- **Copy:** any slop ("Meet X", "Unlock", triplets), invented stats, or corner labels and counters? Delete them.
+- **Focus:** is there more than one hero per frame? Is any frame dead, with nothing moving for over 1.5 s outside a deliberate pause?
+- **The hook:** does the opening reach its point within 3 s? Does something new appear every 3-5 s in the first 30 s?
+
 ## Words → numbers fixes
 | User says | Change only this |
 |---|---|

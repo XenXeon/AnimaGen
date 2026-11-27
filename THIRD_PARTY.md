@@ -1,0 +1,17 @@
+# Third-party work AnimaGen learned from
+
+AnimaGen's code is its own (AGPL-3.0-or-later). Some numbers and rules were taken from the open-source projects below, under their licences. Where a project's code could not be used, only the idea was studied.
+
+| Project | Licence | What AnimaGen took | Where |
+|---|---|---|---|
+| [motionmaxxing](https://github.com/Tejashmakwana/motionmaxxing) by Tejash Makwana | Apache-2.0 | The 12 measured eases (percent of travel at 10/25/50/75% of the time, which AnimaGen fitted to cubic-bezier), the measured default durations (entries ~12 f, fades ~6 f), "arrive from oversize, nothing grows from zero", "cut on motion", "almost nothing fades", and the anti-slop list (paraphrased) | `src/tokens/default.tokens.json` (`motion.ease.*`), `enter.land`, `docs/CRAFT.md`, plan and review prompts |
+| [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) by Vincent Wei | Apache-2.0 | The "blur-slide" title reveal recipe (rise, blur and opacity on one ease, word by word, ~4 f apart) and its aesthetic rules (paraphrased) | `enter.blurSlide`, `docs/CRAFT.md` |
+| [digital-human-koubo](https://github.com/andyhuo520/digital-human-koubo) by Berryxia | MIT | Pacing measured from top creators (cuts per minute, a new visual event every 3-5 s early on), the 30-second hook formula, the NumberSpike and WordStack ideas, and its sound rules (silence before a reveal) | `stat` (number spike) and `statement` recipes, prompts, `docs/CRAFT.md` |
+| [HyperFrames](https://github.com/heygen-com/hyperframes) by HeyGen | Apache-2.0 | Studied (HTML scenes rendered to video); the measured moments behind motionmaxxing come from its studies | research only |
+| [gsap-skills](https://github.com/greensock/gsap-skills) by GreenSock | MIT | Studied (timeline and easing practice for agents) | research only |
+| [sand3d](https://github.com/Sandflow-ai/sand3d) by Sandflow | Apache-2.0 | Studied (3D objects as short programs over Blender); not used, because AnimaGen stays a CPU-only 2D engine | research only |
+| [raea](https://github.com/shinyobjectz/raea) | FSL-1.1 | Ideas only, no code (see `reports/raea-comparison.md`) | research only |
+| [OpenMotion](https://github.com/nexu-io/openmotion) | Apache-2.0 | Ideas only (read-then-rebuild for reference videos, sound restraint) | research only |
+
+Not used, on purpose:
+- AI video models (Google Flow and Veo, Grok Video, Wan, OmniHuman). AnimaGen draws every frame with code, on your computer, with no paid credits.

@@ -66,6 +66,16 @@ Changes:
 
 The video is `projects/animagen-showcase` (plan written by Claude Code, screenshots captured from Studio with headless Edge over the DevTools protocol). |
 
+| Nov 27 | Craft | The owner found agent video tools (motionmaxxing, video-shotcraft, digital-human-koubo, HyperFrames, gsap-skills, sand3d) whose output looked more professional. Their edge was measured timing, a banned-defaults list and many distinct recipes, not a better renderer.
+
+Adopted:
+- 12 measured eases as tokens;
+- `enter.land` and `enter.blurSlide`;
+- hard cuts on motion, with one signature transition per film;
+- the `statement` layout and the number spike;
+- hook, pace and anti-slop rules in both prompts;
+- `docs/CRAFT.md` and `THIRD_PARTY.md`. |
+
 The git history has the detail: `git log --stat`.
 
 ---

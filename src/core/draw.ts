@@ -273,6 +273,9 @@ function drawText(ctx: Ctx, n: Node, o: DrawOpts) {
       ctx.clip();
     }
     ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
+    // Words can come into focus as they rise (blur shares the same eased progress).
+    const bl = (spec.from.blur ?? 0) * k;
+    if (bl > 0.25) ctx.filter = `blur(${(bl * o.scale).toFixed(2)}px)`;
     paint(u.text, u.x + dx, line.y + dy);
     ctx.restore();
   });

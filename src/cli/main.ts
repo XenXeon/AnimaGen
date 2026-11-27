@@ -842,7 +842,7 @@ main(argv).then(
     else process.stdout.write(human(out) + '\n');
   },
   (e: Error & { code?: string; findings?: unknown }) => {
-    const err = { ok: false, error: { code: e.code ?? 'E_FAIL', message: e.message, findings: e.findings } };
+    const err = { ok: false, error: { code: e.code ?? 'E_FAIL', message: e.message, findings: e.findings, ...(process.env.ANIMAGEN_DEBUG ? { stack: String(e.stack ?? '') } : {}) } };
     if (json) process.stdout.write(JSON.stringify(err) + '\n');
     else process.stderr.write(`error [${err.error.code}]: ${e.message}\n`);
     process.exitCode = 1;

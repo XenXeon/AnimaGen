@@ -3,85 +3,808 @@
   "motion": {
     "ease": {
       "$type": "cubicBezier",
-      "enter": { "$value": [0.16, 1, 0.3, 1], "$description": "easeOutExpo; arrivals", "$extensions": { "app.animagen": { "basis": "S", "src": "Remotion timing.md, easings.net" } } },
-      "enterSoft": { "$value": [0.22, 1, 0.36, 1], "$description": "easeOutQuint", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
-      "exit": { "$value": [0.32, 0, 0.67, 0], "$description": "easeInCubic; departures", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
-      "exitEmphasized": { "$value": [0.3, 0, 0.8, 0.15], "$extensions": { "app.animagen": { "basis": "S", "src": "Material 3" } } },
-      "move": { "$value": [0.65, 0, 0.35, 1], "$description": "easeInOutCubic; camera and on-screen moves", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net; role HyperFrames motion.md" } } },
-      "expressive": { "$value": [0.4, 0.14, 0.3, 1], "$extensions": { "app.animagen": { "basis": "S", "src": "IBM Carbon" } } },
-      "pop": { "$value": [0.34, 1.56, 0.64, 1], "$description": "easeOutBack; accents and icons only", "$extensions": { "app.animagen": { "basis": "S", "src": "easings.net" } } },
-      "fade": { "$value": [0, 0, 1, 1], "$description": "linear; opacity only", "$extensions": { "app.animagen": { "basis": "S", "src": "Material 3" } } }
+      "enter": {
+        "$value": [
+          0.302,
+          1.089,
+          0.824,
+          0.917
+        ],
+        "$description": "arrivals: measured softLand (was easeOutExpo)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "enterSoft": {
+        "$value": [
+          0.22,
+          1,
+          0.36,
+          1
+        ],
+        "$description": "easeOutQuint",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "easings.net"
+          }
+        }
+      },
+      "exit": {
+        "$value": [
+          0.356,
+          -0.001,
+          0.653,
+          0.104
+        ],
+        "$description": "departures: measured accelExit",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "exitEmphasized": {
+        "$value": [
+          0.3,
+          0,
+          0.8,
+          0.15
+        ],
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Material 3"
+          }
+        }
+      },
+      "move": {
+        "$value": [
+          0.65,
+          0,
+          0.35,
+          1
+        ],
+        "$description": "easeInOutCubic; camera and on-screen moves",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "easings.net; role HyperFrames motion.md"
+          }
+        }
+      },
+      "expressive": {
+        "$value": [
+          0.4,
+          0.14,
+          0.3,
+          1
+        ],
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "IBM Carbon"
+          }
+        }
+      },
+      "pop": {
+        "$value": [
+          0.34,
+          1.56,
+          0.64,
+          1
+        ],
+        "$description": "easeOutBack; accents and icons only",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "easings.net"
+          }
+        }
+      },
+      "fade": {
+        "$value": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "$description": "linear; opacity only",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Material 3"
+          }
+        }
+      },
+      "cruise": {
+        "$value": [
+          0.7,
+          0.7,
+          0.5,
+          0.5
+        ],
+        "$description": "linear-ish: fades, drift, camera creep, counters",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "glide": {
+        "$value": [
+          0.069,
+          0.112,
+          0.567,
+          0.982
+        ],
+        "$description": "all-purpose medium lands (x/y/scale/blur)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "softInOut": {
+        "$value": [
+          0.363,
+          0.079,
+          0.625,
+          0.905
+        ],
+        "$description": "opacity, blur, colour ramps",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "softLand": {
+        "$value": [
+          0.302,
+          1.089,
+          0.824,
+          0.917
+        ],
+        "$description": "text rises, panels slide, scale-ins: the entry workhorse",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "gentleIn": {
+        "$value": [
+          0.502,
+          0.003,
+          0.855,
+          0.702
+        ],
+        "$description": "exits and slow pushes into a cut",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "snapSettle": {
+        "$value": [
+          0.14,
+          1.153,
+          0.396,
+          0.919
+        ],
+        "$description": "hero and call-to-action entries: fast snap, soft tail",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "whip": {
+        "$value": [
+          0.405,
+          1.011,
+          0.733,
+          0.983
+        ],
+        "$description": "big fast moves (about 8 frames)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "accelExit": {
+        "$value": [
+          0.356,
+          -0.001,
+          0.653,
+          0.104
+        ],
+        "$description": "leaving: scale exits, pans off frame",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "crashOut": {
+        "$value": [
+          0.438,
+          0,
+          0.721,
+          -0.076
+        ],
+        "$description": "exits that end in a hard cut at full speed",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "popOver": {
+        "$value": [
+          0.288,
+          0.121,
+          0.292,
+          1.408
+        ],
+        "$description": "the late lean past the mark (rare overshoot, peak 1.08)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "crashIn": {
+        "$value": [
+          0.161,
+          1.782,
+          0.12,
+          1.022
+        ],
+        "$description": "slams that pass the mark and relax back (peak 1.18)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "bounceHard": {
+        "$value": [
+          0.335,
+          0.195,
+          0.324,
+          2.383
+        ],
+        "$description": "the big overshoot: use at most once per film (peak 1.48)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      },
+      "hero": {
+        "$value": [
+          0.14,
+          1.153,
+          0.396,
+          0.919
+        ],
+        "$description": "hero and CTA arrivals: measured snapSettle",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "Measured from 53 professional motion moments by motionmaxxing (github.com/Tejashmakwana/motionmaxxing, Apache-2.0); fitted to cubic-bezier by AnimaGen"
+          }
+        }
+      }
     },
     "spring": {
-      "$extensions": { "app.animagen": { "note": "Springs have no DTCG type. ratio = damping ratio (1 = no bounce), stiffness k with mass 1. A spring segment is stretched so it settles exactly at the next keyframe." } },
-      "snappy": { "$value": { "ratio": 0.84, "stiffness": 320 }, "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
-      "smooth": { "$value": { "ratio": 1.0, "stiffness": 170 }, "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
-      "heavy": { "$value": { "ratio": 1.0, "stiffness": 90 }, "$description": "big type and logos", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
-      "premium": { "$value": { "ratio": 0.8, "stiffness": 200 }, "$extensions": { "app.animagen": { "basis": "S ratio band 0.7-0.85 (HyperFrames); I stiffness" } } },
-      "playful": { "$value": { "ratio": 0.43, "stiffness": 260 }, "$description": "mascots only", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate core.js" } } },
-      "pop": { "$value": { "ratio": 0.32, "stiffness": 420 }, "$description": "impulse ring for accent.pop / accent.wiggle (~0.45 s)", "$extensions": { "app.animagen": { "basis": "I" } } }
+      "$extensions": {
+        "app.animagen": {
+          "note": "Springs have no DTCG type. ratio = damping ratio (1 = no bounce), stiffness k with mass 1. A spring segment is stretched so it settles exactly at the next keyframe."
+        }
+      },
+      "snappy": {
+        "$value": {
+          "ratio": 0.84,
+          "stiffness": 320
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "cth9191/animate core.js"
+          }
+        }
+      },
+      "smooth": {
+        "$value": {
+          "ratio": 1,
+          "stiffness": 170
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "cth9191/animate core.js"
+          }
+        }
+      },
+      "heavy": {
+        "$value": {
+          "ratio": 1,
+          "stiffness": 90
+        },
+        "$description": "big type and logos",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "cth9191/animate core.js"
+          }
+        }
+      },
+      "premium": {
+        "$value": {
+          "ratio": 0.8,
+          "stiffness": 200
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S ratio band 0.7-0.85 (HyperFrames); I stiffness"
+          }
+        }
+      },
+      "playful": {
+        "$value": {
+          "ratio": 0.43,
+          "stiffness": 260
+        },
+        "$description": "mascots only",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "cth9191/animate core.js"
+          }
+        }
+      },
+      "pop": {
+        "$value": {
+          "ratio": 0.32,
+          "stiffness": 420
+        },
+        "$description": "impulse ring for accent.pop / accent.wiggle (~0.45 s)",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I"
+          }
+        }
+      }
     },
     "duration": {
       "$type": "duration",
-      "fastMove": { "$value": { "value": 400, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "300-600ms", "src": "HyperFrames motion.md" } } },
-      "entryMax": { "$value": { "value": 800, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames motion-doctrine" } } },
-      "textIn": { "$value": { "value": 600, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "500-700ms" } } },
-      "heroReveal": { "$value": { "value": 1200, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "800-1500ms" } } },
-      "fade": { "$value": { "value": 300, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I" } } }
+      "fastMove": {
+        "$value": {
+          "value": 400,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "range": "300-600ms",
+            "src": "HyperFrames motion.md"
+          }
+        }
+      },
+      "entryMax": {
+        "$value": {
+          "value": 800,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "HyperFrames motion-doctrine"
+          }
+        }
+      },
+      "textIn": {
+        "$value": {
+          "value": 500,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I",
+            "range": "500-700ms",
+            "measured": "translate/scale entries median 12 f (0.40 s), p25-p75 6-24 f (motionmaxxing)"
+          }
+        }
+      },
+      "heroReveal": {
+        "$value": {
+          "value": 1200,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I",
+            "range": "800-1500ms"
+          }
+        }
+      },
+      "fade": {
+        "$value": {
+          "value": 200,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I",
+            "measured": "opacity moves median 6 f (0.20 s) (motionmaxxing)"
+          }
+        }
+      }
     },
-    "ratio": { "exitToEntry": { "$value": 0.6, "$extensions": { "app.animagen": { "basis": "S", "range": "0.5-0.75", "src": "HyperFrames" } } } },
+    "ratio": {
+      "exitToEntry": {
+        "$value": 0.6,
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "range": "0.5-0.75",
+            "src": "HyperFrames"
+          }
+        }
+      }
+    },
     "stagger": {
       "$type": "duration",
-      "letter": { "$value": { "value": 33, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "note": "1 frame at 30fps" } } },
-      "word": { "$value": { "value": 90, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "60-120ms", "src": "HyperFrames" } } },
-      "line": { "$value": { "value": 160, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "I", "range": "4-6 frames" } } },
-      "item": { "$value": { "value": 60, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "40-80ms", "src": "HyperFrames" } } },
-      "groupMax": { "$value": { "value": 500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "IBM Carbon choreography" } } }
+      "letter": {
+        "$value": {
+          "value": 33,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "note": "1 frame at 30fps"
+          }
+        }
+      },
+      "word": {
+        "$value": {
+          "value": 90,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "range": "60-120ms",
+            "src": "HyperFrames"
+          }
+        }
+      },
+      "line": {
+        "$value": {
+          "value": 160,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I",
+            "range": "4-6 frames"
+          }
+        }
+      },
+      "item": {
+        "$value": {
+          "value": 60,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "range": "40-80ms",
+            "src": "HyperFrames"
+          }
+        }
+      },
+      "groupMax": {
+        "$value": {
+          "value": 500,
+          "unit": "ms"
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "IBM Carbon choreography"
+          }
+        }
+      }
     }
   },
   "pace": {
-    "readHoldBase": { "$type": "duration", "$value": { "value": 500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames: 0.5s + 0.3s/word" } } },
-    "readHoldPerWord": { "$type": "duration", "$value": { "value": 300, "unit": "ms" } },
-    "lastLineMin": { "$type": "duration", "$value": { "value": 2000, "unit": "ms" } },
-    "endCard": { "$type": "duration", "$value": { "value": 2500, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "range": "2-3s" } } },
-    "deadStretchMax": { "$type": "duration", "$value": { "value": 3000, "unit": "ms" }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames dead_stretch" } } },
-    "wpm": { "$type": "number", "$value": 150, "$extensions": { "app.animagen": { "basis": "S", "range": "130-160" } } }
+    "readHoldBase": {
+      "$type": "duration",
+      "$value": {
+        "value": 500,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "HyperFrames: 0.5s + 0.3s/word"
+        }
+      }
+    },
+    "readHoldPerWord": {
+      "$type": "duration",
+      "$value": {
+        "value": 300,
+        "unit": "ms"
+      }
+    },
+    "lastLineMin": {
+      "$type": "duration",
+      "$value": {
+        "value": 2000,
+        "unit": "ms"
+      }
+    },
+    "endCard": {
+      "$type": "duration",
+      "$value": {
+        "value": 2500,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "range": "2-3s"
+        }
+      }
+    },
+    "deadStretchMax": {
+      "$type": "duration",
+      "$value": {
+        "value": 3000,
+        "unit": "ms"
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "HyperFrames dead_stretch"
+        }
+      }
+    },
+    "wpm": {
+      "$type": "number",
+      "$value": 150,
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "range": "130-160"
+        }
+      }
+    }
   },
   "layout": {
     "safe": {
-      "16x9": { "$value": { "inset": [0.05, 0.05, 0.05, 0.05] }, "$extensions": { "app.animagen": { "basis": "S", "src": "EBU R95 graphics-safe" } } },
-      "9x16": { "$value": { "inset": [0.2315, 0.1296, 0.2188, 0.0556] }, "$description": "top/right/bottom/left as fraction: x 60-940, y 250-1500 at 1080x1920", "$extensions": { "app.animagen": { "basis": "S", "src": "cth9191/animate FRAME.md" } } },
-      "1x1": { "$value": { "inset": [0.06, 0.06, 0.06, 0.06] }, "$extensions": { "app.animagen": { "basis": "I" } } }
+      "16x9": {
+        "$value": {
+          "inset": [
+            0.05,
+            0.05,
+            0.05,
+            0.05
+          ]
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "EBU R95 graphics-safe"
+          }
+        }
+      },
+      "9x16": {
+        "$value": {
+          "inset": [
+            0.2315,
+            0.1296,
+            0.2188,
+            0.0556
+          ]
+        },
+        "$description": "top/right/bottom/left as fraction: x 60-940, y 250-1500 at 1080x1920",
+        "$extensions": {
+          "app.animagen": {
+            "basis": "S",
+            "src": "cth9191/animate FRAME.md"
+          }
+        }
+      },
+      "1x1": {
+        "$value": {
+          "inset": [
+            0.06,
+            0.06,
+            0.06,
+            0.06
+          ]
+        },
+        "$extensions": {
+          "app.animagen": {
+            "basis": "I"
+          }
+        }
+      }
     },
-    "grid": { "$value": { "cols": 6, "rows": 6 }, "$extensions": { "app.animagen": { "basis": "S", "src": "Code2Video anchor grid" } } }
+    "grid": {
+      "$value": {
+        "cols": 6,
+        "rows": 6
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "Code2Video anchor grid"
+        }
+      }
+    }
   },
   "type": {
-    "floor": { "$type": "number", "$value": 0.026, "$description": "minimum font size as fraction of the frame's short side", "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames spec.md" } } },
-    "titleMaxWords": { "$type": "number", "$value": 6 },
+    "floor": {
+      "$type": "number",
+      "$value": 0.026,
+      "$description": "minimum font size as fraction of the frame's short side",
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "HyperFrames spec.md"
+        }
+      }
+    },
+    "titleMaxWords": {
+      "$type": "number",
+      "$value": 6
+    },
     "family": {
-      "display": { "$type": "fontFamily", "$value": "Segoe UI" },
-      "body": { "$type": "fontFamily", "$value": "Segoe UI" }
+      "display": {
+        "$type": "fontFamily",
+        "$value": "Segoe UI"
+      },
+      "body": {
+        "$type": "fontFamily",
+        "$value": "Segoe UI"
+      }
     }
   },
   "color": {
     "$type": "color",
-    "bg": { "$value": "#0b0b10" },
-    "fg": { "$value": "#f5f3ee" },
-    "accent": { "$value": "#ff5a36" },
-    "muted": { "$value": "#8a8794" }
+    "bg": {
+      "$value": "#0b0b10"
+    },
+    "fg": {
+      "$value": "#f5f3ee"
+    },
+    "accent": {
+      "$value": "#ff5a36"
+    },
+    "muted": {
+      "$value": "#8a8794"
+    }
   },
   "finish": {
-    "motionBlur": { "$value": { "shutter": 180, "maxSamples": 24, "pxPerSample": 2, "minPx": 3 }, "$description": "180° shutter = exposure of half a frame. Samples adapt to on-screen motion (1 per 2 device px); below minPx of motion per exposure the blur is invisible and skipped.", "$extensions": { "app.animagen": { "basis": "S", "src": "After Effects default 180° shutter / -90° phase; ProVideo Coalition" } } }
+    "motionBlur": {
+      "$value": {
+        "shutter": 180,
+        "maxSamples": 24,
+        "pxPerSample": 2,
+        "minPx": 3
+      },
+      "$description": "180° shutter = exposure of half a frame. Samples adapt to on-screen motion (1 per 2 device px); below minPx of motion per exposure the blur is invisible and skipped.",
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "After Effects default 180° shutter / -90° phase; ProVideo Coalition"
+        }
+      }
+    }
   },
   "transition": {
-    "dip": { "$value": { "frames": 3, "darken": 0.4 }, "$extensions": { "app.animagen": { "basis": "S", "src": "HyperFrames motion.md" } } },
-    "whip": { "$value": { "frames": 7 }, "$extensions": { "app.animagen": { "basis": "S", "range": "4-9f" } } },
-    "flood": { "$value": { "frames": 12 }, "$extensions": { "app.animagen": { "basis": "S" } } },
-    "blurSwap": { "$value": { "frames": 5 }, "$extensions": { "app.animagen": { "basis": "S", "range": "4-6f" } } },
-    "zoomThrough": { "$value": { "frames": 11 }, "$extensions": { "app.animagen": { "basis": "S" } } },
-    "crossfade": { "$value": { "frames": 8 }, "$extensions": { "app.animagen": { "basis": "I" } } }
+    "dip": {
+      "$value": {
+        "frames": 3,
+        "darken": 0.4
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "src": "HyperFrames motion.md"
+        }
+      }
+    },
+    "whip": {
+      "$value": {
+        "frames": 7
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "range": "4-9f"
+        }
+      }
+    },
+    "flood": {
+      "$value": {
+        "frames": 12
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S"
+        }
+      }
+    },
+    "blurSwap": {
+      "$value": {
+        "frames": 5
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S",
+          "range": "4-6f"
+        }
+      }
+    },
+    "zoomThrough": {
+      "$value": {
+        "frames": 11
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S"
+        }
+      }
+    },
+    "crossfade": {
+      "$value": {
+        "frames": 8
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "I"
+        }
+      }
+    }
   },
   "audio": {
-    "target": { "$value": { "lufs": -14, "truePeakDb": -1 }, "$extensions": { "app.animagen": { "basis": "S" } } }
+    "target": {
+      "$value": {
+        "lufs": -14,
+        "truePeakDb": -1
+      },
+      "$extensions": {
+        "app.animagen": {
+          "basis": "S"
+        }
+      }
+    }
   }
 }

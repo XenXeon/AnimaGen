@@ -8,7 +8,7 @@ import { EXPRESSION_NAMES, GESTURES, normExpression } from '../core/character.js
 import { SCATTER_DATA, SCATTER_SHOW } from './scatter.js';
 import { texToPlain } from './tex.js';
 
-export const LAYOUTS = ['title', 'hero', 'steps', 'compare', 'interaction', 'multiply', 'stat', 'list', 'cycle', 'zoom', 'diagram', 'ending'] as const;
+export const LAYOUTS = ['title', 'hero', 'statement', 'steps', 'compare', 'interaction', 'multiply', 'stat', 'list', 'cycle', 'zoom', 'diagram', 'ending'] as const;
 export const ACTIONS = ['none', 'attack', 'enter', 'bind', 'destroy', 'protect', 'produce', 'recognize', 'transform'] as const;
 export type LayoutId = typeof LAYOUTS[number];
 export type ActionId = typeof ACTIONS[number];
@@ -31,6 +31,7 @@ export const LAYOUT_INFO: Record<LayoutId, { name: string; use: string; items: [
   compare: { name: 'Compare', use: 'two things side by side: before/after, with/without, A vs B', items: [2, 2] },
   interaction: { name: 'Interaction', use: 'thing 1 does something to thing 2 (attacks, binds, protects, produces, enters, destroys, recognizes)', items: [2, 2] },
   multiply: { name: 'Multiply', use: 'one thing becomes many: copies, spreading, growth', items: [1, 1] },
+  statement: { name: 'Statement', use: 'kinetic type: the key words of a hook, question or turn stack one by one as they are spoken (no icons); put the 2-8 words in caption, the payoff word last', items: [0, 0] },
   stat: { name: 'Big number', use: 'a striking number or fact, shown huge', items: [1, 1] },
   list: { name: 'List', use: '2-4 parallel facts, each with an icon', items: [2, 4] },
   cycle: { name: 'Cycle', use: 'a loop of 3-4 stages that repeats', items: [3, 4] },
@@ -118,6 +119,10 @@ ${Object.entries(DIAGRAM_INFO).map(([k, v]) => `  - ${k}: ${v.use}. e.g. ${v.exa
   For diagrams, "items" are the drawings the diagram uses (e.g. orbit: [earth, sun]; angle/annotate/forces: [the object]); data diagrams (chart, graph, equation, code, flow, timeline) can have 0-1 items. Keep the numbers and facts accurate. Diagram labels are short (1-4 words).
 - SHOW THE IDEA ITSELF, NEVER A SYMBOL OF IT. An icon may only stand for a concrete physical thing that is literally being talked about. Never use an icon as a metaphor for an abstract idea: no target for a "boundary" or "goal", no car for a "street" or "margin", no question mark for "which one", no shield for "safe", no lock for a "rule", no gear for a "setting", no rocket for "lift". If the narration talks about data, points, lines, boundaries, distances, geometry, quantities, formulas or steps of an algorithm, use the diagram that draws exactly that (machine learning and statistics: "scatter").
 - ONE RUNNING EXAMPLE. Introduce one concrete example early and keep using it. Build the same diagram up across consecutive scenes, one new element per scene (e.g. scatter show: [points] → [points, lines] → [points, line, margin] → [points, line, margin, support]), so the viewer watches the idea being constructed. Every equation is paired with a scene that shows what it means in the example.
+- HOOK FIRST. The first 3 seconds state the question or show the surprising thing: no greeting, no "in this video", no channel name. Within 15 seconds turn the claim into visible evidence (a number, a diagram, a demonstration). Put the main question on screen early (layout "statement").
+- SHOW, THEN SAY. When a scene makes a claim, the next scene shows it happening (a diagram, a step, a comparison), not another sentence about it.
+- PACE. Something new appears every 3-5 seconds in the first 30 seconds; later scenes may breathe. Use layout "statement" (kinetic type) for hooks, questions and turning points, at most one scene in five. The ending is shorter and quieter than the opening; it does not repeat every point.
+- NO SLOP COPY. Never write "Meet X", "Unlock", "the future of", "game-changer", "Not just X, it's Y", triplets of one-word sentences, or invented statistics. Use real numbers only when they are true.
 - "items" are the concrete things to draw, in order. For interaction: item 1 acts on item 2, and set "action" (${ACTIONS.filter((a) => a !== 'none').join(', ')}). Other layouts use action "none".
 - "visual" must be a concrete, physical, drawable thing (a noun you could photograph: "sun", "air molecule", "eye"), never a verb, adjective, color or idea ("scatters", "blue", "dot", "science"). Prefer these built-in drawings when they fit: ${lib}.
 - "label" is the short on-screen name (1-3 words). "word" is a word that appears in that scene's narration, when the item should pop in.
@@ -228,7 +233,8 @@ export function normalizePlan(raw: unknown, fallbackTitle: string): VideoPlan {
     const lab = sc.items.map((it) => it.label).filter(Boolean).slice(0, 2).join(' & ');
     sc.caption = lab || clampWords(sc.narration.replace(/[.,!?].*$/, ''), 4);
   });
-  if (scenes.length && scenes[0].layout !== 'title') scenes[0].layout = 'title', scenes[0].items = scenes[0].items.slice(0, 1);
+  // The opening is a title, or a kinetic-type statement (a hook needs no picture).
+  if (scenes.length && scenes[0].layout !== 'title' && scenes[0].layout !== 'statement') scenes[0].layout = 'title', scenes[0].items = scenes[0].items.slice(0, 1);
   const body = scenes.filter((x) => !x.outro);
   if (body.length > 1 && body[body.length - 1].layout !== 'ending') { const l = body[body.length - 1]; l.layout = 'ending'; l.items = l.items.slice(0, 1); }
   for (const s of scenes) if (s.layout === 'stat' && !s.number) { const m = /(\d[\d,.]*\s*(%|percent|million|billion|trillion|thousand|hundred)?)/i.exec(s.narration); if (m) s.number = m[1].trim(); else s.layout = 'hero'; }

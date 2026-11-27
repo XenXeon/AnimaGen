@@ -88,6 +88,31 @@ function capStagger(c: ExpandCtx, unit: 'letter' | 'word' | 'line', stagger: num
 export const PRESETS: Record<string, PresetDef> = {};
 function def(p: PresetDef) { PRESETS[p.id] = p; }
 
+// Arrival from oversize (motionmaxxing, measured on professional films): things land from larger than
+// their size and decelerate onto the mark; nothing grows from zero, and the fade is over in 4 frames.
+def({
+  id: 'enter.land',
+  kind: 'enter',
+  description: 'Lands from slightly oversize and decelerates onto its mark (the measured professional arrival; nothing grows from zero).',
+  targets: 'any',
+  params: {
+    from: { type: 'number', default: 1.35, min: 1, max: 4, description: 'starting size as a multiple (3.5 for a logo crash-in)' },
+    dur: { type: 'duration', default: '400ms' },
+    blur: { type: 'number', default: 6, min: 0, max: 40 },
+  },
+  expand(c) {
+    const s = c.start, dur = frames(c, 'dur');
+    const scale = num(c.base.scale, 1), op = num(c.base.opacity, 1);
+    const k = num(c.params.from, 1.35), bl = num(c.params.blur, 6);
+    const channels: Channel[] = [
+      { prop: 'scale', keys: [{ f: s, v: scale * k, ease: '{motion.ease.enter}' }, { f: s + dur, v: scale }] },
+      { prop: 'opacity', keys: [{ f: s, v: 0, ease: 'linear' }, { f: s + Math.min(4, dur), v: op }] },
+    ];
+    if (bl > 0) channels.push({ prop: 'blur', keys: [{ f: s, v: bl, ease: '{motion.ease.enter}' }, { f: s + Math.round(dur * 0.7), v: num(c.base.blur, 0) }] });
+    return { span: [s, s + dur], channels, eases: [{ prop: 'scale', ease: '{motion.ease.enter}', dir: 'in' }] };
+  },
+});
+
 def({
   id: 'enter.scaleSettle',
   kind: 'enter',
@@ -144,7 +169,7 @@ def({
   },
 });
 
-function textReveal(id: string, unit: 'letter' | 'word' | 'line', description: string, defaults: { stagger: string; dur: string; dy: number; mask?: boolean }) {
+function textReveal(id: string, unit: 'letter' | 'word' | 'line', description: string, defaults: { stagger: string; dur: string; dy: number; mask?: boolean; blur?: number }) {
   def({
     id,
     kind: 'enter',
@@ -164,7 +189,7 @@ function textReveal(id: string, unit: 'letter' | 'word' | 'line', description: s
       return {
         span: [c.start, end],
         channels: [],
-        reveal: { unit, start: c.start, end, stagger, dur, ease, mode: 'in', mask: defaults.mask, from: { opacity: defaults.mask ? 1 : 0, dy: num(c.params.dy, defaults.dy) } },
+        reveal: { unit, start: c.start, end, stagger, dur, ease, mode: 'in', mask: defaults.mask, from: { opacity: defaults.mask ? 1 : 0, dy: num(c.params.dy, defaults.dy), ...(defaults.blur ? { blur: defaults.blur } : {}) } },
         eases: [{ prop: `reveal.${unit}`, ease, dir: 'in' }],
       };
     },
@@ -172,6 +197,9 @@ function textReveal(id: string, unit: 'letter' | 'word' | 'line', description: s
 }
 textReveal('enter.maskUp', 'line', 'Each line rises from behind its own clip mask. Premium default for titles and statements.', { stagger: '{motion.stagger.line}', dur: '{motion.duration.textIn}', dy: 0, mask: true });
 textReveal('enter.perWord', 'word', 'Words arrive one after another with a short rise. Good for sentences synced to voice.', { stagger: '{motion.stagger.word}', dur: '{motion.duration.textIn}', dy: 24 });
+// The default professional text reveal (video-shotcraft "blur-slide", Apache-2.0): words rise out of focus,
+// rise, blur and opacity sharing one eased progress, about 4 frames apart.
+textReveal('enter.blurSlide', 'word', 'Words rise out of a soft blur one after another (rise, focus and fade share one ease). The calm professional default for headlines and statements.', { stagger: '130ms', dur: '700ms', dy: 30, blur: 14 });
 textReveal('enter.perLetter', 'letter', 'Letters arrive one by one. Short words and logos only (lint warns over 12 characters).', { stagger: '{motion.stagger.letter}', dur: '{motion.duration.textIn}', dy: 18 });
 
 def({

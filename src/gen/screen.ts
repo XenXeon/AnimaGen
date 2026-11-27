@@ -34,7 +34,7 @@ export function screen(b: Builder, d: ScreenSpec) {
     ...[0, 1, 2].map((i): Layer => ({ id: `${frame}_d${i}`, type: 'ellipse', props: { x: Math.round(-W / 2 + barH * (0.55 + i * 0.5)), y: Math.round(-(H + barH) / 2 + barH / 2), w: Math.round(barH * 0.3), h: Math.round(barH * 0.3), fill: ['#ff5f57', '#febc2e', '#28c840'][i] } })),
     { id: `${frame}_t`, type: 'text', props: { text: d.title ?? d.labels?.[0] ?? '', size: Math.round(barH * 0.42), weight: 600, color: '#a9aec4', y: Math.round(-(H + barH) / 2 + barH / 2), align: 'center' } },
   ] });
-  b.motion('enter.scaleSettle', frame, t0, { fromScale: 0.9 });
+  b.motion('enter.land', frame, t0, { fromScale: 0.9 });
   // The screenshot, clipped to the window, inside a group that zooms.
   const zoom = b.id('zoom');
   const boxes: Layer[] = [];

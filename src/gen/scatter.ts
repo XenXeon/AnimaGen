@@ -145,7 +145,7 @@ export function scatter(b: Builder, d: ScatterSpec) {
     const lx = X(1) + U * (b.portrait ? -0.3 : 0.05), ly = Y(1) + U * 0.02 + k * U * 0.05;
     const sw = b.id(`slg${k}`);
     b.layers.push(k === 0 ? { id: sw, type: 'ellipse', anchor: 'center', props: { x: Math.round(lx), y: Math.round(ly), w: r * 2, h: r * 2, fill: COL[0] } } : { id: sw, type: 'rect', anchor: 'center', props: { x: Math.round(lx), y: Math.round(ly), w: Math.round(r * 1.7), h: Math.round(r * 1.7), rotation: 45, fill: COL[1] } });
-    b.motion('enter.popIn', sw, at.points + k * 4);
+    b.motion('enter.land', sw, at.points + k * 4);
     const t = b.text(`slt${k}`, n, lx + U * 0.028, ly, U * 0.03, { weight: 650, align: 'left', maxWidth: b.cw * 0.2 });
     b.fadeIn(t, at.points + 2 + k * 4);
   });
@@ -164,7 +164,7 @@ export function scatter(b: Builder, d: ScatterSpec) {
     const t = at.points + (p.c ? 10 : 0) + (i % 11) * 1.4;
     if (p.c === 0) b.layers.push({ id, type: 'ellipse', anchor: 'center', props: { x: Math.round(X(p.x)), y: Math.round(Y(p.y)), w: r * 2, h: r * 2, fill: COL[0], stroke: '{color.ink}', strokeWidth: 2 } });
     else b.layers.push({ id, type: 'rect', anchor: 'center', props: { x: Math.round(X(p.x)), y: Math.round(Y(p.y)), w: Math.round(r * 1.7), h: Math.round(r * 1.7), rotation: 45, fill: COL[1], stroke: '{color.ink}', strokeWidth: 2 } });
-    b.motion('enter.popIn', id, Math.round(t));
+    b.motion('enter.land', id, Math.round(t));
     ids.push(id);
   });
   const seg = (key: string, nx: number, ny: number, c: number, o: { stroke: string; width: number; dash?: number; opacity?: number }) => {
@@ -235,7 +235,7 @@ export function scatter(b: Builder, d: ScatterSpec) {
     supports.forEach((p, k) => {
       const id = b.id(`ssv${k}`);
       b.layers.push({ id, type: 'ellipse', anchor: 'center', props: { x: Math.round(X(p.x)), y: Math.round(Y(p.y)), w: r * 4.2, h: r * 4.2, fill: 'none', stroke: '{color.fg}', strokeWidth: 3 } });
-      b.motion('enter.popIn', id, at.support + k * 5);
+      b.motion('enter.land', id, at.support + k * 5);
       b.motion('accent.pop', ids[pts.indexOf(p)], at.support + k * 5 + 2);
     });
     const p = supports[0];
@@ -272,7 +272,7 @@ export function scatter(b: Builder, d: ScatterSpec) {
     pts.filter((p) => p.out).forEach((p, k) => {
       const id = b.id(`ssk${k}`);
       b.layers.push({ id, type: 'ellipse', anchor: 'center', props: { x: Math.round(X(p.x)), y: Math.round(Y(p.y)), w: r * 4.4, h: r * 4.4, fill: 'none', stroke: '#ff4d4d', strokeWidth: 4 } });
-      b.motion('enter.popIn', id, at.slack + k * 6);
+      b.motion('enter.land', id, at.slack + k * 6);
       const edge = p.c === 0 ? mm.c - mm.m : mm.c + mm.m;
       const v = p.x * mm.nx + p.y * mm.ny, dlt = edge - v;
       const qx = p.x + mm.nx * dlt, qy = p.y + mm.ny * dlt;

@@ -23,6 +23,13 @@ Never hand-write layers for a new video. Patch afterwards only for specific fixe
 ] } }
 ```
 
+## Craft (read docs/CRAFT.md)
+- **Opening:** the first scene can be layout `"statement"`, which is kinetic type with no picture. Use it for the hook question; it is also good for turning points (at most one scene in five).
+- **Hook formula:** the question or surprise in 0-3 s, evidence by 15 s, and something new every 3-5 s early on.
+- **Show, then say:** each claim is followed by a scene that shows it.
+- **No slop copy:** no "Meet X", "Unlock", "the future of", no triplets, and no invented numbers.
+- **Big numbers:** `stat` with `"number": "20000 foragers"`. The digits count up and the unit word goes in the label.
+
 ## Scene fields
 - **`narration`:** what the voice says. Visuals sync to its words.
 - **`caption`:** a 2–5 word headline, specific to this scene. Not "Takeaway".

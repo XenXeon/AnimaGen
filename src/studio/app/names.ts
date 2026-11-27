@@ -37,6 +37,8 @@ export const PRESET_NAMES: Record<string, PresetName> = {
   'char.popIn': { name: 'Pop on', cat: 'character', blurb: 'Springs into the frame.' },
   'char.say': { name: 'Change expression', cat: 'character', blurb: 'Switches the face at this moment (a blink hides the swap).' },
   'enter.scaleSettle': { name: 'Grow & settle', cat: 'entrance', blurb: 'Grows from a little smaller and settles softly. Great for logos and hero shapes.' },
+  'enter.land': { name: 'Land', cat: 'entrance', blurb: 'Arrives from slightly larger and settles onto its spot, like a pro motion designer would.' },
+  'enter.blurSlide': { name: 'Rise into focus', cat: 'text', blurb: 'Words rise out of a soft blur one after another. The calm, professional default for titles.' },
   'enter.popIn': { name: 'Pop in', cat: 'entrance', blurb: 'Springs up from nothing with a lively overshoot. Icons, badges, stickers.' },
   'enter.drop': { name: 'Drop & bounce', cat: 'entrance', blurb: 'Falls in from above and lands with a bounce.' },
   'enter.snap': { name: 'Snap in', cat: 'entrance', blurb: 'A sudden fast arrival with squash and stretch. Punchy.' },

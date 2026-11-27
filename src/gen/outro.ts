@@ -82,7 +82,7 @@ export function outro(b: Builder, p: ChannelProfile, o: { presenter: boolean }) 
     { id: `${lid}_c`, type: 'ellipse', props: { w: logoSize, h: logoSize, fill: '{color.accent}' } },
     { id: `${lid}_t`, type: 'text', props: { text: p.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(), size: Math.round(logoSize * 0.42), weight: 800, color: '#ffffff', align: 'center' } },
   ] });
-  b.motion('enter.scaleSettle', lid, at0, { fromScale: 0.5 });
+  b.motion('enter.land', lid, at0, { fromScale: 0.5 });
   y += logoSize + U * 0.05;
   const name = b.text('chn', p.name, colX, y, U * (portrait ? 0.07 : 0.062), { weight: 800, maxWidth: colW });
   b.motion('enter.maskUp', name, at0 + 8);
@@ -96,7 +96,7 @@ export function outro(b: Builder, p: ChannelProfile, o: { presenter: boolean }) 
     { id: `${btn}_bg`, type: 'rect', props: { w: bw, h: bh, radius: bh / 2, fill: '#d4002b' } },
     { id: `${btn}_t`, type: 'text', props: { text: cta, size: Math.round(bh * 0.42), weight: 800, color: '#ffffff', align: 'center' } },
   ] });
-  b.motion('enter.popIn', btn, at0 + 18);
+  b.motion('enter.land', btn, at0 + 18);
   b.motion('accent.pop', btn, at0 + 48);
   b.motion('accent.pop', btn, at0 + 96);
   y += bh + U * 0.06;
@@ -110,7 +110,7 @@ export function outro(b: Builder, p: ChannelProfile, o: { presenter: boolean }) 
     const bid = b.id(`lk${i}`);
     b.layers.push({ ...badge(bid, l.platform, bs), anchor: 'center', props: { x: Math.round(cx), y: Math.round(cy) } });
     const t = b.text(`lkt${i}`, l.handle, cx + bs * 0.75, cy, U * (cols === 2 ? 0.028 : 0.034), { weight: 650, align: 'left', maxWidth: cols === 2 ? colTxt : W * 0.32 });
-    b.motion('enter.popIn', bid, at0 + 26 + i * 4);
+    b.motion('enter.land', bid, at0 + 26 + i * 4);
     b.motion('enter.slide', t, at0 + 28 + i * 4);
   });
   // "Watch next" slots where YouTube's end-screen elements go.
@@ -119,7 +119,7 @@ export function outro(b: Builder, p: ChannelProfile, o: { presenter: boolean }) 
     [-1, 1].forEach((k, i) => {
       const sid = b.id(`slot${i}`);
       b.layers.push({ id: sid, type: 'rect', anchor: 'center', props: { x: Math.round(W * 0.2), y: Math.round(k * sh * 0.58 - H * 0.04), w: sw, h: sh, radius: Math.round(U * 0.02), fill: '{color.card}', stroke: '{color.line}', strokeWidth: 3, opacity: 0.85 } });
-      b.motion('enter.scaleSettle', sid, at0 + 10 + i * 6, { fromScale: 0.85 });
+      b.motion('enter.land', sid, at0 + 10 + i * 6, { fromScale: 0.85 });
     });
     const wt = b.text('wn', 'Watch next', W * 0.2, -H * 0.04 - sh * 1.15 - U * 0.02, U * 0.034, { weight: 700, color: '{color.muted}' });
     b.motion('enter.slide', wt, at0 + 8);

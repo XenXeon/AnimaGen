@@ -9,6 +9,7 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - Reuse canvases, renderers and decoded media, because native memory is invisible to the garbage collector.
   - Crashes and memory pressure are logged in `~/.animagen/studio.log`.
   - `ANIMAGEN_MEMLOG=1` logs export memory.
+- Craft rules (measured eases, arrivals, cuts, pacing, anti-slop): `docs/CRAFT.md`; credits in `THIRD_PARTY.md`.
 - Build: `node build.mjs`. Tests: `npm test`. CLI: `node bin/animagen.mjs <verb> --project projects/<name> --json` (or `animagen.cmd`).
 - Source: `src/core` (engine shared by export and browser), `src/project` (store, patches, pipeline), `src/lint`, `src/render`, `src/studio` (server + browser app), `src/cli`.
 - Studio: run `node bin/animagen.mjs studio --open` or double-click `AnimaGen Studio.cmd`.
