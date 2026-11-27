@@ -32,7 +32,7 @@ type Out = Record<string, unknown>;
 const HELP = `animagen <verb> [args] [--project <dir>] [--json]
 
 Generate (idea -> video)
-  generate "<idea>" [--brain claude|local|noai] [--model opus|sonnet|haiku] [--review off] [--length "3 min"|"as short as possible"] [--aspect 16x9|9x16|1x1] [--palette vivid|sunset|clean|neon]
+  generate "<idea>" [--brain claude|local|noai] [--model opus|sonnet|haiku] [--review off] [--length "3 min"|"as short as possible"] [--aspect 16x9|9x16|1x1] [--look auto|editorial|noir|archive|swiss|aurora|blueprint|impact|storybook|chalk|luxe|pastel|terminal] [--designer auto|claude]
            [--mood calm|curious|...|off] [--no-music] [--no-sfx] [--no-voice] [--no-captions] [--voice af_heart] [--plan plan.json] [--plan-only] [--offline] [--out dir]
   graphics list | sheet [--palette p] [--out file.png]   the built-in illustration library
 Project
@@ -176,7 +176,7 @@ async function main(argv: string[]): Promise<Out> {
       const { presenterSpec, channelProfile, withOutro, installExtras, installPlanImages } = await import('../gen/extras.js');
       const host = presenterSpec(str(a, 'presenter'), idea);
       const channel = channelProfile(str(a, 'channel'));
-      let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host, model: str(a, 'model'), review: str(a, 'review') !== 'off' }, (m) => say(m));
+      let plan = planFile ? normalizePlan(JSON.parse(readFileSync(resolve(planFile), 'utf8')).plan ?? JSON.parse(readFileSync(resolve(planFile), 'utf8')), 'Video') : await makePlan(brain, { idea, seconds, lengthNote: L.note, presenter: !!host, model: str(a, 'model'), review: str(a, 'review') !== 'off', designer: str(a, 'designer') === 'claude' }, (m) => say(m));
       if (brain === 'local') stopLocal(); // free the ~5 GB model before the voice and render work
       if (a['plan-only']) return { ok: true, verb, plan };
       const slugged = plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';

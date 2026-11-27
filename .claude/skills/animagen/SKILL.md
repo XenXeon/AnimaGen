@@ -43,6 +43,7 @@ Read `docs/CRAFT.md` before directing or polishing.
 - **Layouts:** use `statement` for hooks and turns, and `stat` for real numbers.
 
 - **Looks:** every generated video gets a whole art direction (fonts, backdrop, finish). Pick it with `generate --look <id>` or `plan.look`; `auto` fits the topic and avoids your last four. The table is in `docs/CRAFT.md`.
+- **Shots:** 41 compositions (`src/gen/shotlist.ts`), picked per scene by a free director or by Claude (`--designer claude`). To change one scene, set `/extensions/generator/plan/scenes/<i>/shot` and `rebuild`.
 - **By hand:** gradient paints (`radial(...)`, `linear(angle, ...)`, `{color.x}/30`) work in `fill`, `stroke` and text `color`; `case: "upper"` sets capitals as a style.
 
 Credits for these rules are in `THIRD_PARTY.md`.

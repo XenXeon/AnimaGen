@@ -3,6 +3,7 @@
 // mentions the thing), secondary motion is offset, idle things float, and each
 // layout has its own choreography (interactions actually interact).
 import type { Keyframe, Layer, MotionInstance, Scene } from '../schema/types.js';
+import { runShot } from './shots.js';
 import { backdrop, lookBackground, type Look } from './direction.js';
 import type { PlanScene, ActionId } from './plan.js';
 import { arrowPath, makeGraphic, tokenColor as T } from './graphics.js';
@@ -46,6 +47,8 @@ export class Builder {
   motions: MotionInstance[] = [];
   tracks: Record<string, Keyframe[]> = {};
   private n = 0;
+  /** Set by full-frame shots (posters, kinetic type): the content band starts at the top. */
+  noHead = false;
   constructor(public c: RecipeCtx) {}
   id(k: string) { return `${this.c.sid}_${k}`; }
   get U() { return Math.min(this.c.W, this.c.H); }
@@ -69,7 +72,7 @@ export class Builder {
   band(): [number, number] {
     const H = this.c.H;
     // Diagrams always draw a headline, even on the first or last scene.
-    const hasHead = !!this.c.scene.caption && ((this.c.scene.layout !== 'title' && this.c.scene.layout !== 'ending') || !!this.c.scene.diagram);
+    const hasHead = !this.noHead && !!this.c.scene.caption && ((this.c.scene.layout !== 'title' && this.c.scene.layout !== 'ending') || !!this.c.scene.diagram);
     const top = hasHead ? this.headY + this.headSize * (this.headLines === 2 ? 1.2 : 0.7) + this.U * 0.035 : -H / 2 + H * this.c.safe[0] + this.U * 0.03;
     const z = zones(this.c.W, H, this.c.safe, this.c.captions);
     const bot = z.caption.top - this.U * 0.02;
@@ -156,6 +159,7 @@ export class Builder {
     return Math.max(2, Math.round(this.c.dur * Math.min(frac, 0.72)));
   }
   motion(preset: string, target: string, at: number, params?: Record<string, unknown>) {
+    if (!Number.isFinite(at)) at = 2;
     const m: MotionInstance = { id: this.id(`m${this.n++}`), preset, target, at: Math.max(0, Math.min(this.c.dur - 2, Math.round(at))), ...(params ? { params } : {}) };
     this.motions.push(m);
     return m.id;
@@ -718,6 +722,26 @@ function ending(b: Builder) {
   b.motion('hold.endCard', t, Math.max(20, b.c.dur - Math.round(b.c.fps * 2.6)));
 }
 
+/** The original layouts as named shots (see shotlist.ts). */
+function legacyShot(b: Builder, id: string): boolean {
+  const s = b.c.scene;
+  switch (id) {
+    case 'title.center': if (s.items.length) title(b); else statement(b); return true;
+    case 'hero.spotlight': hero(b); return true;
+    case 'steps.arrows': steps(b); return true;
+    case 'compare.side': compare(b); return true;
+    case 'interaction.act': interaction(b, s.action ?? 'none'); return true;
+    case 'multiply.spread': multiply(b); return true;
+    case 'stat.spike': stat(b); return true;
+    case 'statement.stack': statement(b); return true;
+    case 'list.column': list(b); return true;
+    case 'cycle.loop': cycle(b); return true;
+    case 'zoom.inside': zoom(b); return true;
+    case 'ending.center': ending(b); return true;
+    default: return false;
+  }
+}
+
 const TRANSITIONS: Scene['transitionIn'][] = [
   { preset: 'cut.whip', params: { direction: 'left' } }, { preset: 'cut.zoomThrough' }, { preset: 'cut.whip', params: { direction: 'right' } }, { preset: 'cut.blurSwap' },
 ];
@@ -728,6 +752,7 @@ export function buildScene(c: RecipeCtx): RecipeOut {
   else decor(b);
   const s = c.scene;
   if (s.outro) outro(b, s.outro, { presenter: !!c.presenter });
+  else if (!s.diagram && s.shot && runShot(b, s.shot, legacyShot, (cc) => new Builder(cc))) { /* drawn by its shot(s) */ }
   else switch (s.diagram ? 'diagram' : s.layout) {
     case 'diagram': buildDiagram(b, s.diagram!); break;
     case 'title': if (s.items.length) title(b); else statement(b); break;

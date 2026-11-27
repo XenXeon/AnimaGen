@@ -21,7 +21,7 @@ const fmtLen = (s: number) => (s < 90 ? `${s} s` : s < 3600 ? `${(s / 60).toFixe
 
 /** The "Generate a video" panel on the home page. */
 export function generatorPanel(): HTMLElement {
-  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'auto', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '', model: 'opus' };
+  const st = { length: '', aspect: '16x9', brain: 'claude', palette: 'auto', voice: true, captions: true, voiceName: 'af_heart', music: 'auto' as string | false, sfx: true, host: 'none', channel: '', model: 'opus', designer: false };
   const idea = h('textarea', { rows: 3, class: 'idea', placeholder: 'What should the video explain?  e.g. "How vaccines work", "Why the sky is blue", "How compound interest grows your money"' });
   const brains = h('div', { class: 'brain-row' }, h('span', { class: 'muted small' }, 'Checking what is available…'));
   const palettes = h('div', { class: 'pal-row' });
@@ -54,6 +54,9 @@ export function generatorPanel(): HTMLElement {
   const modelSel = h('select', { class: 'mini', title: 'The Claude model that writes and then reviews the plan (uses your Claude Code subscription). Opus gives the most thorough explanations; Sonnet and Haiku are faster.' },
     h('option', { value: 'opus' }, 'Opus (best explanations)'), h('option', { value: 'sonnet' }, 'Sonnet (faster)'), h('option', { value: 'haiku' }, 'Haiku (fastest)')) as HTMLSelectElement;
   modelSel.addEventListener('change', () => { st.model = modelSel.value; });
+  // Claude as designer: it picks every scene's composition from the shot library (more of your Claude usage).
+  const designOn = h('input', { type: 'checkbox', title: 'Claude also designs every shot, choosing from the shot library. Uses more of your Claude usage. Off: AnimaGen picks varied shots itself, for free.' }) as HTMLInputElement;
+  designOn.addEventListener('change', () => { st.designer = designOn.checked; });
   // Presenter: a mascot that stands beside the content and acts out the narration.
   const hostSel = h('select', { class: 'mini', title: 'A cartoon presenter that talks, reacts and points at things (design your own in the editor’s Characters panel)' }, h('option', { value: 'none' }, 'No presenter'), h('option', { value: 'auto' }, 'Presenter: pick for the topic')) as HTMLSelectElement;
   hostSel.addEventListener('change', () => { st.host = hostSel.value; });
@@ -120,6 +123,7 @@ export function generatorPanel(): HTMLElement {
       h('div', { class: 'field' }, h('span', null, 'Voice'), h('div', { class: 'row2' }, h('label', { class: 'check' }, voiceOn, 'Narration'), voiceSel, h('label', { class: 'check' }, capOn, 'Captions'))),
       h('div', { class: 'field' }, h('span', null, 'Sound'), h('div', { class: 'row2' }, moodSel, h('label', { class: 'check', title: 'Whooshes, pops and hits on the moments that matter (never on every move)' }, sfxOn, 'Sound effects'))),
       h('div', { class: 'field' }, h('span', null, 'Claude model'), modelSel),
+      h('label', { class: 'field check', title: designOn.title }, designOn, h('span', null, 'Claude designs the shots')),
       h('div', { class: 'field' }, h('span', null, 'Presenter'), hostSel),
       h('div', { class: 'field' }, h('span', null, 'Ending'), h('div', null, chanSel, chanForm)),
       h('div', { class: 'field wide' }, h('span', null, 'Who writes it'), brains),

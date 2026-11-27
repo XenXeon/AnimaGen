@@ -15,6 +15,9 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - `src/gen/lookfiles.ts` (Node only) copies fonts and keeps the history of recent looks.
   - The fonts are OFL, in `assets/fonts`.
   - Gradient paints: `src/core/gradient.ts`.
+- Shots:
+  - `src/gen/shotlist.ts` is the catalogue (browser-safe). `src/gen/shots.ts` holds the compositions, the director (`assignShots`) and two-beat scenes (`runShot`).
+  - `plan.scenes[].shot` stores the choice. `--designer claude` lets Claude pick.
 - Build: `node build.mjs`. Tests: `npm test`. CLI: `node bin/animagen.mjs <verb> --project projects/<name> --json` (or `animagen.cmd`).
 - Source: `src/core` (engine shared by export and browser), `src/project` (store, patches, pipeline), `src/lint`, `src/render`, `src/studio` (server + browser app), `src/cli`.
 - Studio: run `node bin/animagen.mjs studio --open` or double-click `AnimaGen Studio.cmd`.

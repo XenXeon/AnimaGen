@@ -30,6 +30,9 @@ Never hand-write layers for a new video. Patch afterwards only for specific fixe
 - **No slop copy:** no "Meet X", "Unlock", "the future of", no triplets, and no invented numbers.
 - **Big numbers:** `stat` with `"number": "20000 foragers"`. The digits count up and the unit word goes in the label.
 
+## Shot (composition)
+Optional `"shot"` per scene, from `src/gen/shotlist.ts`. Examples: `list.bento`, `compare.wipe`, `stat.ring`, or two beats: `"statement.flash > list.cards"`. Leave it out and the director picks varied shots for free. Set it only when a particular composition tells the idea best. Never use the same shot back to back.
+
 ## Look (art direction)
 Set `"look"` on the plan to the one that fits the topic: editorial, noir, archive, swiss, aurora, blueprint, impact, storybook, chalk, luxe, pastel or terminal. The table is in `docs/CRAFT.md`. Never reuse the same look by habit: the look is half of what makes a video feel made for its subject.
 

@@ -90,6 +90,25 @@ Engine pieces any agent can use by hand:
 - **`case: "upper"`** draws text in capitals but stores it as written.
 - **`letterSpacing`** sets tracking in px.
 
+## Shots: a different composition for every scene
+A scene's `layout` is its intent: list, compare, stat and so on. Its `shot` is the composition that shows it. The library is in `src/gen/shotlist.ts`: 41 shots, the 12 original layouts plus 29 new ones.
+
+- **Hero and title:** poster, colour split, framed card, orbit ring, iris reveal, callouts.
+- **List:** cards, bento grid, big numbers, card deck, one at a time, hub and spokes, checklist.
+- **Steps:** winding path, staircase, timeline.
+- **Compare:** split screen, before/after wipe, balance, versus slam.
+- **Stat:** dot grid, number and bar, progress ring, number poster.
+- **Statement:** word flash, highlighter, setup and payoff.
+- **Ending:** framed takeaway.
+
+How shots are chosen:
+- **Free (default):** the director in `shots.ts` gives every scene a shot that fits its content.
+  - It never repeats any of the last three shots, rarely repeats the previous scene's shape, and prefers newer shots.
+  - Some long scenes open with a kinetic-type beat before the content (`"statement.flash > list.cards"`). Two beats split the scene at a spoken word, so they never overlap.
+- **Claude as designer:** `generate --designer claude`, or "Claude designs the shots" in Studio. Claude picks every scene's `shot` from the catalogue. This uses more Claude usage.
+- **By hand:** set `/extensions/generator/plan/scenes/<i>/shot`, then `rebuild`.
+- **Stability:** the chosen shots are stored in the plan, so a rebuild keeps them. Older projects without shots keep their original layouts.
+
 ## Recipes that carry these rules
 - **`statement`:** kinetic type for hooks, questions and turns. Words land one by one as they are spoken; the payoff word is last, larger and in the accent colour.
 - **`stat`** (number spike): the number crashes in from oversize, counts up and sends out a flash ring. The unit goes in the small label.

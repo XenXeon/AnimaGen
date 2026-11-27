@@ -12,6 +12,8 @@ import { planNoAI } from './noai.js';
 export type BrainId = 'claude' | 'local' | 'noai';
 export interface PlanRequest {
   idea: string; seconds?: number; lengthNote?: string; audience?: string; presenter?: boolean;
+  /** Claude also designs: it picks every scene's shot from the shot library (shotlist.ts). */
+  designer?: boolean;
   /** Claude model alias: opus (default, strongest), sonnet, haiku. */
   model?: string;
   /** A second pass where Claude reviews the draft against a teaching checklist and fixes it (default on). */
@@ -58,8 +60,8 @@ export async function brainStatus() {
 
 // ---- Claude (headless Claude Code) -----------------------------------------------------
 async function planClaude(req: PlanRequest, progress: Progress): Promise<unknown> {
-  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true, presenter: req.presenter });
-  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true, presenter: req.presenter });
+  const prompt = planPrompt(req.idea, { seconds: req.seconds, lengthNote: req.lengthNote, audience: req.audience, svg: true, presenter: req.presenter, designer: req.designer });
+  const schema = planSchema({ scenes: req.seconds ? scenesFor(req.seconds) : undefined, svg: true, presenter: req.presenter, designer: req.designer });
   const model = modelOf(req.model);
   const name = CLAUDE_MODELS[model] ?? model;
   const draft = await askClaude(prompt, schema, model, (m, f) => progress(`${name} is writing the script and planning the scenes…`, Math.min(0.55, (f ?? 0) * 0.6)));

@@ -100,7 +100,7 @@ test('every layout and action builds into a valid, lint-clean project (offline, 
     const ids = []; const walk = (x) => { ids.push(x.id); x.children?.forEach(walk); };
     p.scenes.forEach((s) => s.layers.forEach(walk));
     assert.equal(new Set(ids).size, ids.length, 'layer ids unique across the project');
-    assert.ok(p.scenes.every((s) => s.layers.length >= 3 && s.motions.length >= 3), 'every scene is composed and animated');
+    assert.ok(p.scenes.every((s) => s.layers.length >= 3 && s.motions.length + Object.keys(s.tracks ?? {}).length >= 3), 'every scene is composed and animated');
     const tr = p.scenes.slice(1).map((s) => s.transitionIn?.preset ?? s.transitionIn?.type ?? null);
     assert.ok(tr.filter(Boolean).length < tr.length, 'most scenes hard-cut on motion (no transition on every cut)');
     assert.ok(p.scenes.at(-1).transitionIn, 'the ending is set apart by a transition');

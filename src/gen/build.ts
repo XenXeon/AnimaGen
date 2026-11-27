@@ -4,6 +4,7 @@
 //   2. buildScenes(): every scene composed and choreographed by its recipe, with
 //      entrances timed to the words that mention each thing.
 import type { Project, Scene } from '../schema/types.js';
+import { assignShots } from './shots.js';
 import type { VideoPlan } from './plan.js';
 import { chooseLook, lookTokens, lookOf, LOOKS } from './direction.js';
 import { registerLookFonts, installLookFonts, rememberLook, recentLooks } from './lookfiles.js';
@@ -46,6 +47,11 @@ export function skeleton(p: Project, plan: VideoPlan, o: GenOptions, dir?: strin
   else delete next.style;
   const g = (next.extensions as { generator?: { options?: Record<string, unknown> } } | undefined)?.generator;
   if (g) g.options = { ...(g.options ?? {}), look: look.id };
+  // Every scene gets a composition that fits it, varied across the film (stored in the plan, so
+  // rebuilds keep it and the user or Claude can change one scene's shot).
+  const fmt0 = next.formats[0];
+  assignShots(plan, [...plan.title].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 11), !!fmt0 && fmt0.h > fmt0.w * 1.1);
+  if (g) (g as { plan?: unknown }).plan = plan;
   // The look's fonts travel with the project (Studio and export both load font assets).
   if (dir) next.assets = { ...(next.assets ?? {}), ...installLookFonts(dir, look) };
   if (!process.env.NODE_TEST_CONTEXT) rememberLook(look.id);
