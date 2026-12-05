@@ -24,6 +24,7 @@ import { measureSmoothness } from '../render/smooth.js';
 import { mbFromTokens } from '../render/motionblur.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { voiceover, alignRecording, visemes, captions } from './audio.js';
+import { bakeFor, scaleFor, webGpu, webNew } from './web.js';
 import { KITS } from '../core/styles.js';
 
 class CliError extends Error { constructor(msg: string, public code = 'E_CLI') { super(msg); } }
@@ -49,6 +50,9 @@ Pictures
   render --quality draft|final [--range a:b] [--width N|--res 720p|1080p|1440p|4k] [--fps 60] [--motion-blur on|off] [--format id] [--force] [--out file]
   smooth [--range a:b] [--fps 60] [--motion-blur on]   motion smoothness report (stepping ratio, pops, frozen frames)
   render ... [--loudness -14|off] [--alpha prores|webm|png]   final renders are levelled to -14 LUFS and get an .srt beside them; --alpha = transparent overlay
+  web new <name> [--scene id] [--size WxH]   a starter page (web/<name>/index.html) shown as a layer: any HTML/CSS/SVG/canvas/WebGL
+  web bake [--layer id] [--force] [--web-gpu auto|on|off]   capture web layers frame by frame (render and still do this first)
+  web gpu                          which renderer the headless browser's WebGL gets (GPU or SwiftShader)
   check <video.mp4> [--platform youtube|shorts|tiktok|reels|podcast|broadcast] [--target -14]   the exported file: loudness, true peak, sound drop-outs, freezes, black, flashing
   subtitles [--format srt|vtt|both] [--max-words 7] [--out file]   caption files timed to the voice
   reflow --aspect 16x9|9x16|1x1 [--out dir]   the same video in another shape (generated videos are laid out again)
@@ -423,6 +427,7 @@ async function main(argv: string[]): Promise<Out> {
     case 'still': {
       const at = str(a, 'at') ?? '0';
       const frames = at.split(',').map((s) => (s.trim().endsWith('s') ? Math.round(parseFloat(s) * fps) : parseInt(s, 10)));
+      const web = await bakeFor(l, { scale: num(a, 'scale', 0.5)!, formatId: str(a, 'format'), range: [Math.min(...frames), Math.max(...frames) + 1], gpu: str(a, 'web-gpu'), progress: !!a.progress, json: !!a.json });
       const r = await makeRenderer(l.project, l.dir, { formatId: str(a, 'format'), scale: num(a, 'scale', 0.5) });
       const overlay = new Set((str(a, 'overlay') ?? '').split(',').filter(Boolean));
       const dir = str(a, 'out') ? resolve(str(a, 'out')!) : renderDir(l, 'stills');
@@ -441,7 +446,7 @@ async function main(argv: string[]): Promise<Out> {
         writeFileSync(file, r.canvas.toBuffer('image/png'));
         files.push(file);
       }
-      return ok(verb, l, { files, width: r.outW, height: r.outH });
+      return ok(verb, l, { files, width: r.outW, height: r.outH, web });
     }
     case 'board': {
       const stage = str(a, 'stage', 'storyboard')!;
@@ -492,6 +497,7 @@ async function main(argv: string[]): Promise<Out> {
         }
       }
       const out = str(a, 'out') ?? join(renderDir(l), 'animatic.mp4');
+      await bakeFor(l, { scale: scaleFor(l.project, num(a, 'width', 960), undefined, 0.5), gpu: str(a, 'web-gpu'), json: !!a.json });
       const res = await exportVideo({ project: l.project, dir: l.dir, out, quality: 'draft', width: num(a, 'width', 960), frameMap: map, encoder: 'x264' });
       return ok(verb, l, { ...res, note: 'stills held per storyboard keyframe; audio is added by render, not the animatic, in Phase 1' });
     }
@@ -514,6 +520,8 @@ async function main(argv: string[]): Promise<Out> {
       let last = 0;
       const mbFlag = str(a, 'motion-blur');
       const motionBlur = mbFlag ? mbFlag !== 'off' : quality === 'final';
+      // Web layers are baked by a headless browser first; the export then draws their frames.
+      const web = await bakeFor(l, { scale: scaleFor(l.project, widthFor(l, a), str(a, 'format'), quality === 'draft' ? 2 / 3 : 1), formatId: str(a, 'format'), range, gpu: str(a, 'web-gpu'), progress: !!a.progress, json: !!a.json });
       const res = await exportVideo({
         project: l.project, dir: l.dir, out, quality, formatId: str(a, 'format'), width: widthFor(l, a), range,
         audio: !a['no-audio'], workers: num(a, 'workers'), fps: num(a, 'fps'), motionBlur, loudness, alpha,
@@ -529,7 +537,7 @@ async function main(argv: string[]): Promise<Out> {
         subtitles = out.replace(/\.[a-z0-9]+$/i, '.srt');
         writeFileSync(subtitles, toSrt(captionCues(l.project)));
       }
-      return ok(verb, l, { ...res, subtitles, loudness, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
+      return ok(verb, l, { ...res, web, subtitles, loudness, wallSec: +((Date.now() - t0) / 1000).toFixed(2), realtime: +((res.frames / res.fps) / res.seconds).toFixed(2) });
     }
     case 'rebuild': {
       // Re-composes every scene of a generated video from its plan with the current generator,
@@ -549,11 +557,28 @@ async function main(argv: string[]): Promise<Out> {
       if (opts.voice && opts.captions && out.project.cues?.words?.length) out = captions(out, { maxWords: 4, position: 'bottom' }, { who }).loaded;
       return ok(verb, out, { scenes: plan.scenes.length });
     }
+    case 'web': {
+      if (sub === 'new') {
+        const name = rest[0];
+        if (!name) throw new CliError('web new <name> [--scene id] [--size WxH] [--force]');
+        const r = webNew(l, name, { scene: str(a, 'scene'), size: str(a, 'size'), who, expectRev: num(a, 'expect-rev'), force: !!a.force });
+        return ok(verb, r.loaded, { layer: r.layer, file: r.file });
+      }
+      if (sub === 'bake') {
+        const fmtScale = scaleFor(l.project, widthFor(l, a), str(a, 'format'), 2 / 3);
+        const web = await bakeFor(l, { scale: num(a, 'scale') ?? fmtScale, formatId: str(a, 'format'), layer: str(a, 'layer'), force: !!a.force, gpu: str(a, 'web-gpu'), progress: !!a.progress, json: !!a.json });
+        return ok(verb, l, { web: web ?? { renderer: null, gpu: null, layers: [] } });
+      }
+      if (sub === 'gpu') return ok(verb, l, await webGpu(str(a, 'web-gpu')));
+      throw new CliError('web new <name> | web bake [--layer id] [--force] [--web-gpu auto|on|off] | web gpu');
+    }
     case 'publish': {
       // Upload kit per platform: video in the right shape and loudness, captions, thumbnail, title/description/tags.
       const { publishKit, KIT_PLATFORMS } = await import('../render/publish.js');
       const platforms = (str(a, 'platforms') ?? sub ?? 'youtube').split(',').map((x) => x.trim()).filter(Boolean);
       const quality = str(a, 'quality', 'draft') as 'draft' | 'final';
+      // Baked once at full size: every platform's render draws from it.
+      if (!a['no-video']) await bakeFor(l, { scale: 1, gpu: str(a, 'web-gpu'), json: !!a.json });
       const kit = await publishKit(l.dir, platforms, { quality, res: str(a, 'res'), video: !a['no-video'], onProgress: a.json ? undefined : (m) => process.stderr.write(`\r  ${m}`.padEnd(70)) });
       if (!a.json) process.stderr.write('\n');
       return ok(verb, l, { quality, kit, platforms: Object.keys(KIT_PLATFORMS) });

@@ -24,6 +24,7 @@ export interface BakeOptions {
   range?: [number, number];
   /** Output pixels per design pixel (the render's scale). */
   scale: number;
+  formatId?: string;
   gpu?: GpuMode;
   force?: boolean;
   layer?: string;
@@ -58,8 +59,8 @@ function cacheKey(dir: string, spec: WebSpec, viewport: [number, number], size: 
 }
 
 /** The largest on-screen size the layer reaches over its scene (sampled every 5 frames and at its end). */
-function maxBox(project: Project, f: Found, measurer = nodeMeasurer()): [number, number] {
-  const prep = prepare(project, { measurer });
+function maxBox(project: Project, f: Found, formatId?: string, measurer = nodeMeasurer()): [number, number] {
+  const prep = prepare(project, { formatId, measurer });
   let w = 0, h = 0;
   const frames = new Set<number>();
   for (let i = 0; i < f.length; i += 5) frames.add(f.start + i);
@@ -78,6 +79,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 
 /** HyperFrames' page runtime (seek protocol + adapters), when @hyperframes/core is installed. */
 function hfRuntime(): string | null {
+  if (process.env.ANIMAGEN_NO_HF) return null;
   try { const req = createRequire(import.meta.url); return join(dirname(req.resolve('@hyperframes/core/package.json')), 'dist', 'hyperframe.runtime.iife.js'); } catch { return null; }
 }
 
@@ -106,7 +108,7 @@ function serve(dir: string): Promise<{ server: Server; base: string; vars: Map<s
 
 /** Bakes every web layer in range that has no up-to-date frames. */
 export async function bakeWebLayers(project: Project, dir: string, o: BakeOptions): Promise<WebBakeReport> {
-  const prep = prepare(project);
+  const prep = prepare(project, { formatId: o.formatId });
   const fps = prep.fps, W = prep.format.w, H = prep.format.h;
   const [r0, r1] = o.range ?? [0, prep.total];
   // A scene keeps playing under the next scene's transition: bake that tail too.
@@ -119,7 +121,7 @@ export async function bakeWebLayers(project: Project, dir: string, o: BakeOption
   try {
     for (const f of found) {
       const spec = f.layer.web!;
-      const [bw, bh] = maxBox(project, f);
+      const [bw, bh] = maxBox(project, f, o.formatId);
       const viewport = resolveViewport(spec, bw, bh);
       // Capture at the largest on-screen size, never beyond the output frame.
       const want = Math.max((bw * o.scale) / viewport[0], (bh * o.scale) / viewport[1]);

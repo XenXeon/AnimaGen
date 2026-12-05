@@ -3,13 +3,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const CLI = resolve('bin/animagen.mjs');
 const root = mkdtempSync(join(tmpdir(), 'animagen-web-'));
-const run = (args, env = {}) => JSON.parse(execFileSync('node', [CLI, ...args, '--json'], { encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, ...env } }).trim().split('\n').pop());
+const run = (args, env = {}) => {
+  let out;
+  try { out = execFileSync('node', [CLI, ...args, '--json'], { encoding: 'utf8', maxBuffer: 64e6, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); }
+  catch (e) { out = String(e.stdout ?? ''); } // errors exit non-zero with their JSON on stdout
+  return JSON.parse(out.trim().split('\n').pop());
+};
 const ag = (args, env) => { const j = run(args, env); if (!j.ok) throw new Error(JSON.stringify(j.error)); return j; };
 let n = 0;
 /** A fresh project with one page at web/a/index.html. */
@@ -219,4 +224,31 @@ test('holds last frame past page duration', { skip: !hasBrowser }, async () => {
   await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
   const p = await pixelAt(still(dir, 110), 240, 135);
   assert.ok(p[2] > 200 && p[0] < 60, `page time holds at 2 s (blue): ${p}`);
+});
+
+// --- Task 6: CLI verbs; render and still bake first ---
+test('web new + draft render', { skip: !hasBrowser }, () => {
+  const dir = join(root, `n${++n}`);
+  ag(['init', dir]);
+  const w = ag(['web', 'new', 'hello', '--project', dir]);
+  assert.ok(existsSync(w.file), w.file);
+  assert.equal(w.layer, 'hello');
+  assert.equal(ag(['validate', '--project', dir]).valid, true);
+  const r = ag(['render', '--quality', 'draft', '--range', '0:30', '--width', '480', '--no-audio', '--project', dir]);
+  assert.ok(existsSync(r.out ?? r.file ?? r.path), JSON.stringify(r).slice(0, 300));
+  assert.ok(r.web.layers[0].frames > 0);
+  assert.ok(r.web.renderer);
+});
+
+test('native project needs no browser', () => {
+  const env = { ANIMAGEN_BROWSER: '__missing__', ANIMAGEN_NO_HF: '1' };
+  const plain = join(root, `n${++n}`);
+  ag(['init', plain]);
+  ag(['still', '--project', plain, '--at', '0', '--scale', '0.25'], env);
+  const dir = project();
+  addLayer(dir, { src: 'web/a/index.html' });
+  const r = run(['still', '--project', dir, '--at', '0', '--scale', '0.25'], env);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'E_NO_BROWSER');
+  assert.ok(r.error.message.includes('setup.ps1 -Web'), r.error.message);
 });
