@@ -15,6 +15,12 @@ Local, CPU-only motion graphics: a JSON project file in, MP4 out. A human edits 
   - `src/gen/lookfiles.ts` (Node only) copies fonts and keeps the history of recent looks.
   - The fonts are OFL, in `assets/fonts`.
   - Gradient paints: `src/core/gradient.ts`.
+- Web layers (`src/core/webtime.ts`, `src/render/webbrowser.ts`, `webbake.ts`, `webcache.ts`, `src/cli/web.ts`, `src/project/webregistry.ts`):
+  - A `web` layer shows any HTML page from `web/<name>/` (CSS, SVG, canvas, WebGL, Three.js, GSAP). The page obeys the HyperFrames seek contract: `window.__hf = { duration, seek(t) }`, or a HyperFrames composition root (`data-composition-id` + `data-duration`), which gets the HyperFrames runtime injected.
+  - A headless Edge/Chrome captures it frame by frame into `.animagen/web-cache/`; the native engine draws those frames in stacking order, through transitions and motion blur. Render, still, animatic and publish bake first; `web bake` does it alone.
+  - `web new <name>` (starter page), `web add <registry-name>` (a HyperFrames block, Apache-2.0, credited in `web.source` and the upload kit), `web gpu`. Setup: `scripts/setup.ps1 -Web`.
+  - The GPU is used only here, through Chrome's ANGLE (Direct3D 11 / Metal / Vulkan, any vendor); SwiftShader on the CPU is the fallback (`--web-gpu auto|on|off`); it has no WebGPU, so WebGPU pages need a real GPU. Everything else stays on the CPU.
+  - Pages must not need the network at render time (lint `web-network`); `web add` saves CDN scripts beside the page. GSAP is never vendored in this repo (its licence).
 - Shots:
   - `src/gen/shotlist.ts` is the catalogue (browser-safe). `src/gen/shots.ts` holds the compositions, the director (`assignShots`) and two-beat scenes (`runShot`).
   - `plan.scenes[].shot` stores the choice. `--designer claude` lets Claude pick.

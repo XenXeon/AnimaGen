@@ -86,9 +86,13 @@ description: Reference for the AnimaGen CLI - every verb, JSON envelopes, error 
 | `tokens list [--filter motion]` / `export` / `import file.tokens.json --expect-rev N` | DTCG tokens. |
 | `preset list` / `show <id>` / `bake <motionId> --expect-rev N` | Bake turns a live preset into raw `tracks` keyframes. |
 | `studio [--root projects] [--port 5180] [--open]` / `review --project X --open` | The standalone app. |
+| `web new <name> [--scene id] [--size WxH]` | Starter page `web/<name>/index.html` + a `web` layer showing it (full frame by default). |
+| `web add <registry-name> [--vars k=v,k2=v2] [--scene id]` | A HyperFrames registry block/component copied into `web/<name>/` (CDN scripts saved locally), credited in `web.source`. |
+| `web bake [--layer id] [--force] [--web-gpu auto\|on\|off]` | Capture web layers (render/still/animatic/publish do this first). Returns `{web:{renderer,gpu,layers[]}}`. |
+| `web gpu` | Which renderer the headless browser's WebGL gets (GPU or SwiftShader). No project needed. |
 
 ## Error codes
-`E_STALE_REV` (re-read: the user changed the file) · `E_NEED_REV` · `E_LOCKED` (approved content: needs `--change-request`) · `E_HUMAN_ONLY` · `E_SCHEMA` (nothing written) · `E_LINT` · `E_CONFLICT` (undo over user edits) · `E_NO_FFMPEG` · `E_AUDIO` / `E_NO_MODEL` (voice helper or its models missing: `scripts/setup.ps1 -Voice`) · `E_SOUND` (unknown effect id) · `E_RATE` (Openverse rate limit: wait a minute).
+`E_STALE_REV` (re-read: the user changed the file) · `E_NEED_REV` · `E_LOCKED` (approved content: needs `--change-request`) · `E_HUMAN_ONLY` · `E_SCHEMA` (nothing written) · `E_LINT` · `E_CONFLICT` (undo over user edits) · `E_NO_FFMPEG` · `E_AUDIO` / `E_NO_MODEL` (voice helper or its models missing: `scripts/setup.ps1 -Voice`) · `E_SOUND` (unknown effect id) · `E_RATE` (Openverse rate limit: wait a minute) · `E_NO_BROWSER` (no Edge/Chrome for web layers: `scripts/setup.ps1 -Web` or `ANIMAGEN_BROWSER`) · `E_WEB_NOT_READY` (the page never exposed its seek: see the page contract) · `E_WEB_LOAD`.
 
 ## ID paths
 Array elements are addressed by `id`: `/scenes/s02/layers/l1/props/size`, `/scenes/s02/motions/m_l1_in/params/dur`, `/story/beats/b03/intent`, `/audio/tracks/music/gainDb`. Use `-` to append: `/scenes/s02/layers/-`. Group children: `/scenes/s03/layers/card1/children/label1/props/text`.

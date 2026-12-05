@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "web-demo",
+  "meta": {
+    "title": "Web layers",
+    "rev": 8,
+    "updatedBy": "claude",
+    "updatedAt": "2026-12-05T06:58:39.565Z"
+  },
+  "timebase": {
+    "fps": 30
+  },
+  "formats": [
+    {
+      "id": "main",
+      "w": 1920,
+      "h": 1080,
+      "safe": "{layout.safe.16x9}"
+    }
+  ],
+  "pipeline": {
+    "mode": "gated",
+    "order": [
+      "brief",
+      "story",
+      "look",
+      "storyboard",
+      "animatic",
+      "build",
+      "review",
+      "export"
+    ],
+    "stages": {
+      "brief": {
+        "status": "not_started",
+        "locks": [
+          "/brief/durationTargetSec",
+          "/brief/mandatoryCopy",
+          "/formats"
+        ],
+        "approvals": []
+      },
+      "story": {
+        "status": "not_started",
+        "locks": [
+          "/story/chosen",
+          "/story/beats"
+        ],
+        "approvals": []
+      },
+      "look": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "storyboard": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/storyboard"
+        ],
+        "approvals": []
+      },
+      "animatic": {
+        "status": "not_started",
+        "locks": [
+          "/scenes/*/durationFrames"
+        ],
+        "approvals": []
+      },
+      "build": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "review": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      },
+      "export": {
+        "status": "not_started",
+        "locks": [],
+        "approvals": []
+      }
+    }
+  },
+  "brief": {
+    "wpm": 150,
+    "voice": "music-only",
+    "tone": [],
+    "mandatoryCopy": [],
+    "references": [],
+    "openQuestions": []
+  },
+  "story": {
+    "storylines": [],
+    "beats": []
+  },
+  "lookframes": [],
+  "scenes": [
+    {
+      "id": "s01",
+      "name": "Three.js",
+      "durationFrames": 120,
+      "background": "{color.bg}",
+      "storyboard": {
+        "keyframes": []
+      },
+      "layers": [
+        {
+          "id": "three",
+          "type": "web",
+          "anchor": "center",
+          "web": {
+            "src": "web/three/index.html"
+          },
+          "props": {
+            "x": 0,
+            "y": 0,
+            "w": 1920,
+            "h": 1080
+          }
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "x": -370,
+            "y": -40,
+            "text": "Any web technology",
+            "size": 92,
+            "weight": 750,
+            "color": "{color.fg}",
+            "font": "{type.family.display}"
+          }
+        },
+        {
+          "id": "sub",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "x": -370,
+            "y": 60,
+            "text": "Drawn by a browser, timed by AnimaGen",
+            "size": 40,
+            "weight": 500,
+            "color": "{color.muted}",
+            "font": "{type.family.body}"
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_title",
+          "preset": "enter.blurSlide",
+          "target": "title",
+          "at": 12
+        },
+        {
+          "id": "m_sub",
+          "preset": "enter.blurSlide",
+          "target": "sub",
+          "at": 24
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "name": "HyperFrames block",
+      "durationFrames": 120,
+      "background": "#0b0b10",
+      "transitionIn": {
+        "preset": "cut.crossfade"
+      },
+      "layers": [
+        {
+          "id": "chrome-orb",
+          "type": "web",
+          "anchor": "center",
+          "name": "Chrome Orb",
+          "web": {
+            "src": "web/chrome-orb/chrome-orb.html",
+            "viewport": [
+              1920,
+              1080
+            ],
+            "source": {
+              "library": "hyperframes",
+              "id": "chrome-orb",
+              "license": "Apache-2.0 AND MIT",
+              "author": "HeyGen HyperFrames",
+              "credit": "\"Chrome Orb\" by HeyGen HyperFrames (Apache-2.0 AND MIT), from the HyperFrames registry",
+              "url": "https://github.com/heygen-com/hyperframes/tree/5a29551/registry/blocks/chrome-orb"
+            },
+            "rate": 0.5
+          },
+          "props": {
+            "x": 0,
+            "y": 0,
+            "w": 1920,
+            "h": 1080
+          }
+        },
+        {
+          "id": "cap",
+          "type": "text",
+          "anchor": "center",
+          "role": "caption",
+          "props": {
+            "y": 430,
+            "text": "A HyperFrames block under native captions",
+            "size": 44,
+            "weight": 600,
+            "color": "#ffffff",
+            "font": "{type.family.body}"
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_cap",
+          "preset": "enter.blurSlide",
+          "target": "cap",
+          "at": 10
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "name": "Native",
+      "durationFrames": 110,
+      "background": "{color.bg}",
+      "layers": [
+        {
+          "id": "end",
+          "type": "text",
+          "anchor": "center",
+          "props": {
+            "text": "Native scenes stay native",
+            "size": 88,
+            "weight": 700,
+            "color": "{color.fg}",
+            "font": "{type.family.display}"
+          }
+        },
+        {
+          "id": "bar",
+          "type": "rect",
+          "anchor": "center",
+          "props": {
+            "y": 90,
+            "w": 360,
+            "h": 8,
+            "radius": 4,
+            "fill": "{color.accent}"
+          }
+        }
+      ],
+      "motions": [
+        {
+          "id": "m_end",
+          "preset": "enter.blurSlide",
+          "target": "end",
+          "at": 6
+        },
+        {
+          "id": "m_bar",
+          "preset": "enter.slide",
+          "target": "bar",
+          "at": 18
+        }
+      ]
+    }
+  ],
+  "assets": {},
+  "cues": {
+    "markers": []
+  },
+  "audio": {
+    "tracks": []
+  },
+  "tokens": {},
+  "presets": {},
+  "review": {
+    "banned": [
+      "fade-slide-up-everywhere",
+      "everything-centred"
+    ],
+    "styleLifts": []
+  },
+  "approvals": [],
+  "extensions": {}
+}

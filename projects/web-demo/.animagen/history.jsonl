@@ -1,0 +1,12 @@
+{"rev":1,"at":"2026-12-05T06:50:53.435Z","who":"init","kind":"init","hash":"0cfbb1240b5879f4"}
+{"rev":2,"at":"2026-12-05T06:50:53.723Z","who":"claude","kind":"patch","summary":["+ /scenes/s01/layers/three"],"hash":"23f0e7dee238d238"}
+{"rev":3,"at":"2026-12-05T06:51:11.098Z","who":"claude","kind":"patch","summary":["+ /scenes/s01/layers/apple-money-count"],"hash":"6203b7cf8c6ee3d1"}
+{"rev":3,"at":"2026-12-05T06:51:29.494Z","who":"claude","kind":"begin"}
+{"rev":4,"at":"2026-12-05T06:51:29.873Z","who":"claude","kind":"patch","summary":["~ /scenes/s01/name: \"Opening\" -> \"Three.js\"","~ /scenes/s01/durationFrames: 90 -> 120","~ /scenes/s01/layers/title/props/text: \"Web layers\" -> \"Any web technology\"","~ /scenes/s01/layers/title/props/size: 96 -> 104","~ /scenes/s01/layers/title/props/weight: 700 -> 750","+ /scenes/s01/layers/title/props/x","+ /scenes/s01/layers/title/props/y","- /scenes/s01/layers/apple-money-count","+ /scenes/s01/layers/sub","- /scenes/s01/motions/m_title_in","+ /scenes/s01/motions/m_title","+ /scenes/s01/motions/m_sub","+ /scenes/s02","+ /scenes/s03"],"hash":"005c1d33142d0ab2"}
+{"rev":5,"at":"2026-12-05T06:54:32.001Z","who":"claude","kind":"patch","summary":["~ /scenes/s02/layers/cap/props/color: \"#ffffff\" -> \"#1d1d24\""],"hash":"d59ee21fb89c29ec"}
+{"rev":6,"at":"2026-12-05T06:55:17.061Z","who":"claude","kind":"patch","summary":["~ /scenes/s01/layers/title/props/x: -430 -> -370","~ /scenes/s01/layers/title/props/size: 104 -> 92","~ /scenes/s01/layers/sub/props/x: -430 -> -370","~ /scenes/s01/layers/sub/props/text: \"Drawn by the browser, timed by AnimaGen\" -> \"Drawn by a browser, timed by AnimaGen\"","+ /scenes/s02/waivers","~ /scenes/s03/durationFrames: 90 -> 110"],"hash":"504d03c67b27538f"}
+{"rev":6,"at":"2026-12-05T06:55:21.484Z","who":"claude","kind":"end"}
+{"rev":6,"at":"2026-12-05T06:58:38.427Z","who":"claude","kind":"begin"}
+{"rev":7,"at":"2026-12-05T06:58:38.910Z","who":"claude","kind":"patch","summary":["+ /scenes/s02/layers/chrome-orb"],"hash":"4c40b980ebb610fc"}
+{"rev":8,"at":"2026-12-05T06:58:39.565Z","who":"claude","kind":"patch","summary":["~ /scenes/s02/durationFrames: 150 -> 120","- /scenes/s02/layers/apple-money-count","~ /scenes/s02/layers/cap/props/color: \"#1d1d24\" -> \"#ffffff\"","+ /scenes/s02/layers/chrome-orb/web/rate","- /scenes/s02/waivers"],"hash":"df89c0d97533fdf0"}
+{"rev":8,"at":"2026-12-05T07:01:02.325Z","who":"claude","kind":"end"}

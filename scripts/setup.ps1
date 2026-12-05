@@ -2,8 +2,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1            # app only
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Voice     # + offline narration (about 400 MB)
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -LipSync   # + Rhubarb lip-sync
+#   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Web       # + web layers (HyperFrames runtime, browser check)
 # The optional built-in AI model (2.5 GB) is installed from Studio's Generate panel.
-param([switch]$Voice, [switch]$LipSync)
+param([switch]$Voice, [switch]$LipSync, [switch]$Web)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -52,6 +53,16 @@ if ($LipSync) {
   Invoke-WebRequest 'https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip' -OutFile $zip
   Expand-Archive $zip -DestinationPath audio\rhubarb -Force
   Remove-Item $zip
+}
+
+if ($Web) {
+  Say 'Web layers: HyperFrames runtime (optional package) and a Chromium browser'
+  npm install --no-fund --no-audit --include=optional
+  if (-not (Test-Path 'node_modules\@hyperframes\core\dist\hyperframe.runtime.iife.js')) { Write-Host 'The HyperFrames runtime did not install; pages that bring their own window.__hf still work.' -ForegroundColor Yellow }
+  # Web layers use the Edge or Chrome already on this computer (Edge ships with Windows), driven
+  # headless. Any GPU works through Chrome's ANGLE (Direct3D 11); without one, SwiftShader on the CPU.
+  $gpu = node binnimagen.mjs web gpu --json | Select-Object -Last 1 | ConvertFrom-Json
+  if ($gpu.ok) { Write-Host "Web layers render with: $($gpu.renderer)" } else { Write-Host "No browser for web layers: $($gpu.error.message)" -ForegroundColor Yellow; Write-Host 'Install Edge or Chrome, or set ANIMAGEN_BROWSER to a Chromium executable.' -ForegroundColor Yellow }
 }
 
 Say 'Done. Start the app with: "AnimaGen Studio.cmd" (or: node bin\animagen.mjs studio --open)'

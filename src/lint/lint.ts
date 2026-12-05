@@ -292,7 +292,9 @@ function frameRules(c: Ctx, ps: PreparedScene, isLast: boolean) {
   }
 
   const deadMax = toFrames(tokens.get('pace.deadStretchMax'), fps);
-  if (longestStatic > deadMax && !(isLast && longestStaticAt + longestStatic >= s.durationFrames - 2)) {
+  // A web page plays on its own clock (lint can't see its pixels): the scene isn't dead.
+  const webPlays = [...ps.layers.values()].some((pl) => pl.layer.type === 'web' && (pl.layer.web?.rate ?? 1) > 0);
+  if (!webPlays && longestStatic > deadMax && !(isLast && longestStaticAt + longestStatic >= s.durationFrames - 2)) {
     add(c, { code: 'dead-stretch', severity: 'warn', category: 'timing', scene: s.id, frame: ps.start + longestStaticAt, message: `nothing moves for ${(longestStatic / fps).toFixed(1)}s in ${s.id}`, fix: 'Add a reveal, an accent, or an ambient push; or waive if the hold is intentional.' }, s);
   }
   if (isLast) {

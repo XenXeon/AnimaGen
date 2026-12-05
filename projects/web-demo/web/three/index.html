@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; } canvas { display: block; }</style>
+<!-- three.js r187 (MIT), saved in vendor/ so renders never need the network. -->
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head><body>
+<div id="root" data-composition-id="three" data-duration="4"></div>
+<script type="module">
+  import * as THREE from 'three';
+  const W = innerWidth, H = innerHeight;
+  const vars = window.__animagenVars || {};
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(devicePixelRatio); r.setSize(W, H);
+  document.getElementById('root').appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 100); cam.position.set(0, 0, 8);
+  // A per-pixel shader backdrop, then a lit torus knot: the GPU earns its keep here.
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(24, 14), new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } },
+    vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float t; varying vec2 v; void main(){ float k = 0.; for (int i = 0; i < 24; i++) { k += sin(v.x*9. + float(i)*.7 + t*2.) * cos(v.y*7. - float(i)*.4 + t); } gl_FragColor = vec4(.08 + .04*k, .05, .18 + .035*k, 1.); }',
+  }));
+  bg.position.z = -5; scene.add(bg);
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(1.15, .36, 420, 64), new THREE.MeshStandardMaterial({ color: new THREE.Color(vars.color || '#ff7a1a'), roughness: .22, metalness: .65 }));
+  knot.position.x = 2.6; scene.add(knot);
+  scene.add(new THREE.AmbientLight(0xffffff, .45));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 4, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x66aaff, 1.4); rim.position.set(-4, -2, -3); scene.add(rim);
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+  function draw(t) {
+    const a = t / 4 * Math.PI * 2;
+    knot.rotation.set(a * .6, a, 0);
+    knot.scale.setScalar(.6 + .4 * ease(Math.min(1, t / 1.2)));
+    bg.material.uniforms.t.value = t;
+    r.render(scene, cam);
+  }
+  // The seek contract: AnimaGen asks for a moment, the page draws exactly that moment.
+  window.__hf = { duration: 4, seek: draw };
+  draw(0);
+</script>
+</body></html>

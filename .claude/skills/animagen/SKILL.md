@@ -58,6 +58,13 @@ Credits for these rules are in `THIRD_PARTY.md`.
 - **In generated videos:** `generate … --presenter auto|<id>`. Direct each scene with `presenter: {expression, gesture}` in the plan.
 - **Taste:** one gesture per idea, timed to the word it's about. React (amazed, worried) to the line's emotion. Never gesture all the time: the idle life is enough between beats.
 
+## Web layers (any web technology)
+- A `web` layer shows an HTML page from the project's `web/<name>/` folder: CSS, SVG, canvas, WebGL, Three.js, chart libraries. A headless browser captures it frame by frame; the engine draws it like any layer (stacking, transitions, motion blur).
+- **Page contract:** define `window.__hf = { duration, seek(t) }` where `seek(t)` draws exactly the moment `t` (seconds), or make a HyperFrames composition (root with `data-composition-id` and `data-duration`; the runtime is added for you). The `web new` starter seeks CSS animations with `document.getAnimations()`. The layer's `web.vars` arrive as `window.__animagenVars`.
+- **Timing:** page time = `web.offset + web.rate × scene time`, held on the last frame past the page's end. `web.viewport` sets the CSS size it lays out in; `web.fit` is contain, cover or stretch into the layer's `w`/`h`.
+- **Ready-made:** `web add <name>` brings a HyperFrames registry block (Apache-2.0, credited). Check `lint`: `web-network` means the page fetches from the internet at render time (save the files locally); `web-duration` means the page ends before the layer.
+- Look at it with `still` (it bakes first). Use web layers for what the native engine can't draw (3D, shaders, real charts, rich HTML); keep text, captions and simple shapes native.
+
 ## End screens and upload kits
 - `channel save --name "…" --logo logo.png --youtube @x --tiktok @x …` stores a profile once. `generate … --channel <id>` adds the end-screen scene, and the voice reads its line.
 - `publish --platforms youtube,shorts,tiktok,reels,square` writes `renders/publish/<platform>/`: the video, `.srt`, a thumbnail, and `upload.txt` with the title, a description with chapters, credits and links, and tags. Use `--quality final` only after the user says "go".

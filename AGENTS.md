@@ -74,6 +74,7 @@ Skills (read the one that fits):
 | Presenter, end screen, channel profiles, upload kit | `src/gen/presenter.ts`, `outro.ts`, `channels.ts`, `src/render/publish.ts` |
 | Reference video → project | `src/reverse/`, `scripts/ocr.ps1` |
 | Studio server and browser app | `src/studio/`, `src/studio/app/` |
+| Web layers (pages as layers, browser bake, HyperFrames registry) | `src/core/webtime.ts`, `src/render/web*.ts`, `src/cli/web.ts`, `src/project/webregistry.ts` |
 | CLI verbs | `src/cli/main.ts` |
 | Voice helper (Python) | `audio/animagen_audio.py` |
 | Research and measured decisions | `reports/`, `spikes/RESULTS.md` |

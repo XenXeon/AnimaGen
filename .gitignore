@@ -17,6 +17,8 @@ spikes/results/video/
 projects/*
 !projects/demo-intro/
 !projects/voice-demo/
+!projects/web-demo/
+projects/*/.animagen/web-cache/
 projects/*/renders/
 projects/*/.animagen/snapshots/
 

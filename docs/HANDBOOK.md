@@ -185,6 +185,9 @@ idea ──► brain (claude -p | llama.cpp | Wikipedia) ──► VideoPlan (sm
 - **End screen:** `withOutro` appends a plan scene with `outro` set to a channel profile; `buildScene` sends it to the `outro()` recipe. Profiles live in `~/.animagen/channels` (`channels.ts`, Node only; `outro.ts` must stay browser-safe).
 - **Upload kit:** `publishKit` writes `renders/publish/<platform>/` per platform: the video (reflowing to 9:16 when needed), an `.srt`, `thumbnail.png` and `upload.txt/json` (title, a description with chapters, credits and links, tags).
 
+### Web layers (`src/core/webtime.ts`, `src/render/web*.ts`, `src/cli/web.ts`, `src/project/webregistry.ts`)
+A `web` layer is any HTML page in `web/<name>/`. `webbake.ts` serves the project folder on 127.0.0.1 (injecting `window.__animagenVars`/`__hfVariables`, and HyperFrames' runtime into composition pages that lack a seek), and `webbrowser.ts` drives a headless Edge/Chrome over the DevTools protocol: wait for the seek contract, seek each frame, screenshot with alpha. Frames are cached per layer in `.animagen/web-cache/<layer>/<key>/` (key = the page folder's files + settings + size); bakes fill only missing frames and cover the next scene's transition tail. `draw.ts` draws them through `DrawOpts.webFrame` (Node: `webFrameProvider` in `node.ts`; Studio: fetched frames in `engine.ts`). `webtime.ts` maps a scene frame to page time (`offset + rate × t`, held at the page's end). GPU through ANGLE, SwiftShader fallback.
+
 ### CLI (`src/cli`)
 One verb per case in `main.ts`; `args.ts` parses flags (add boolean flags to `BOOL`). Output is one JSON line with `--json`. `audio.ts` bridges to the Python voice helper.
 
@@ -216,6 +219,7 @@ One verb per case in `main.ts`; `args.ts` parses flags (add boolean flags to `BO
 | faster-whisper aligned to the script | Kokoro gives no word timings. |
 | Exact word-envelope duck (−11 dB) instead of sidechain compression | The sidechain compressor over-ducked by about 24 dB; the envelope measured exactly −11.0 dB. |
 | Short effects levelled by peak 50 ms RMS | EBU R128 gating ignores sounds under 0.4 s, so they came out at full volume. |
+| Web layers: own CDP driver, GPU via ANGLE, bake once and cache | `@hyperframes/engine` needs Node ≥22.19 and failed as a library; ANGLE Direct3D 11 works on any vendor's GPU, SwiftShader without one. Demo bake, 271 frames at 1280×720: 34 s on the GPU, 60 s on SwiftShader. |
 | Export in a child process; workers capped by free memory | A 4-minute 1080×1920 export with motion blur peaked at 3.7 GB with 7 workers; at 4K that would be ~10 GB. |
 
 The full benchmark tables are in `spikes/RESULTS.md`.
@@ -230,6 +234,10 @@ The full benchmark tables are in `spikes/RESULTS.md`.
 - **PowerShell OCR output** must be forced to UTF-8 (`[Console]::OutputEncoding`), and decoded from whole buffers, not chunks, or accented text turns into U+FFFD.
 - **The export audio track.** The mix needs a silent bed and `asetpts=N/SR/TB`, or the audio starts at the first clip with broken timestamps.
 - **Native memory isn't seen by the garbage collector.** Canvases and decoded images (@napi-rs/canvas, browser canvases) are large native allocations that the JS garbage collector barely notices. Reuse them (renderer cache, canvas pool); don't create them per frame or per request.
+- **HyperFrames' runtime never makes `window.__hf.seek` a function on CSS-only pages.** Wait for `window.__renderReady` and seek with `window.__player.renderSeek(t)`.
+- **WebGPU pages need a real GPU.** SwiftShader (no GPU, or `--web-gpu off`) has no WebGPU, so those pages capture blank, and the cache (which leaves the renderer out of its key) keeps that blank bake until `web bake --force` on a GPU.
+- **The Bash tool's sandbox can't start Edge** ("did not start its DevTools endpoint"): run browser bakes and web tests from PowerShell.
+- **Iframes over the dark Studio paint white** unless the iframe has `color-scheme: light` (Chrome makes mismatched-scheme iframes opaque).
 - **`linear` easing on spatial properties** is a lint error. Fitted eases use `{spatial: true}`.
 
 ---

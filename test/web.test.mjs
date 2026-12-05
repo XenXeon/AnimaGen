@@ -294,3 +294,20 @@ test('lint warns on network use', { skip: !hasBrowser }, async () => {
   await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
   assert.ok(lintCodes(dir).includes('web-network'));
 });
+
+test('a playing web page is motion: no dead-stretch', () => {
+  const dir = project();
+  addLayer(dir, { src: 'web/a/index.html' });
+  patch(dir, [
+    { op: 'replace', path: '/scenes/s01/durationFrames', value: 300 },
+    { op: 'add', path: '/scenes/-', value: { id: 's02', name: 'After', durationFrames: 60, layers: [] } },
+  ]);
+  assert.ok(!lintCodes(dir).includes('dead-stretch'), lintCodes(dir).join());
+});
+
+test('web gpu needs no project', { skip: !hasBrowser }, () => {
+  const r = run(['web', 'gpu', '--project', join(root, 'no-such-project')]);
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.ok(r.renderer);
+  assert.equal(typeof r.gpu, 'boolean');
+});

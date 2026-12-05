@@ -127,3 +127,14 @@ Findings:
 - **`@hyperframes/engine` as a library: not usable here.** It needs Node ≥ 22.19 (npm skips it on 22.18), its pinned `chrome-headless-shell`, and its own config snapshot (`acquireBrowser` failed with `chromeArgs.includes is not a function` given a plain Edge path).
 - **Decision:** AnimaGen bakes with its own thin CDP driver (pattern of `scripts/capture-studio.mjs`), loading `@hyperframes/core`'s runtime and adapters inside pages. No Node upgrade needed.
 - **Registry:** each item has `registry-item.json` with `files[]` (`path`, `target`, `type`), `dimensions`, `duration`, `variables`; the index is `registry/registry.json`. `web add` fetches an item's files from `raw.githubusercontent.com/heygen-com/hyperframes/<pinned commit>/registry/<blocks|components>/<name>/`; tests use a local folder with the same layout (`ANIMAGEN_HF_REGISTRY`). Network only at add time, never at render.
+
+### Web layers in use (2026-12-05, Phase A Task 9)
+
+Edge headless, Ryzen 7 5700X3D + RTX 5070 Ti, frames at 1280×720 (draft size), `web bake --force`:
+
+| Pages | Frames | ANGLE Direct3D 11 (GPU) | SwiftShader (`--web-gpu off`) |
+|---|---|---|---|
+| Three.js knot + shader backdrop, and the GSAP block `apple-money-count` (first demo cut) | 271 | 34.2 s | 60.0 s |
+| Three.js knot + shader backdrop, and the WebGPU block `chrome-orb` (the committed `projects/web-demo`) | 182 | 29.2 s | 32.2 s, **orb blank** |
+
+SwiftShader has no WebGPU: WebGPU pages (the registry's shader blocks: `chrome-orb`, `aurora`, `blob`, `color-wheel`) capture as empty frames without a GPU. WebGL and CSS pages work on both. The demo uses `chrome-orb` rather than a GSAP block so this repo never carries GSAP's file. The cache key leaves the renderer out on purpose: GPU and SwiftShader frames of the same page are interchangeable.

@@ -384,6 +384,9 @@ async function main(argv: string[]): Promise<Out> {
     }
   }
 
+  // Which renderer web layers get on this machine: no project needed (setup.ps1 -Web asks this).
+  if (verb === 'web' && sub === 'gpu') return ok(verb, null, await webGpu(str(a, 'web-gpu')));
+
   const l = load(projectDir);
   const fps = l.project.timebase.fps;
 
@@ -577,7 +580,6 @@ async function main(argv: string[]): Promise<Out> {
         const r = await webAdd(l, rest[0], { scene: str(a, 'scene'), vars: str(a, 'vars'), who, expectRev: num(a, 'expect-rev') });
         return ok(verb, r.loaded, { layer: r.layer, files: r.files, credit: r.credit, pageDuration: r.pageDuration });
       }
-      if (sub === 'gpu') return ok(verb, l, await webGpu(str(a, 'web-gpu')));
       throw new CliError('web new <name> | web add <registry-name> [--vars k=v] | web bake [--layer id] [--force] [--web-gpu auto|on|off] | web gpu');
     }
     case 'publish': {
