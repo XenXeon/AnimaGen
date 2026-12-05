@@ -49,3 +49,40 @@ test('missing page file is an error', () => {
   assert.equal(v.valid, false);
   assert.ok(v.findings.some((f) => f.message.includes('nope.html')), JSON.stringify(v.findings));
 });
+
+// --- Task 3: page timing, viewport and fit (src/core/webtime.ts, browser-safe) ---
+async function webtime() {
+  const { build } = await import('esbuild');
+  const { pathToFileURL } = await import('node:url');
+  const outfile = resolve('node_modules/.cache/animagen-test/webtime.mjs');
+  await build({ entryPoints: [resolve('src/core/webtime.ts')], bundle: true, format: 'esm', platform: 'neutral', outfile, logLevel: 'silent' });
+  return import(pathToFileURL(outfile).href);
+}
+
+test('page time follows offset and rate, clamped to the page', async () => {
+  const { webTime, webFrameIndex } = await webtime();
+  assert.equal(webTime({ offset: 1, rate: 2 }, 30, 30, 10), 3);
+  assert.equal(webTime({ offset: 1, rate: 2 }, 400, 30, 10), 10);
+  assert.equal(webTime({ offset: 1, rate: 2 }, 0, 30, 10), 1);
+  assert.equal(webTime({}, 15, 30, 10), 0.5);
+  assert.equal(webFrameIndex({ offset: 1, rate: 2 }, 30, 30, 10), 90);
+});
+
+test('viewport defaults to the box shape, long side at least 1280', async () => {
+  const { resolveViewport } = await webtime();
+  assert.deepEqual(resolveViewport({}, 640, 360), [1280, 720]);
+  assert.deepEqual(resolveViewport({}, 2000, 1000), [2000, 1000]);
+  assert.deepEqual(resolveViewport({ viewport: [800, 800] }, 640, 360), [800, 800]);
+  assert.deepEqual(resolveViewport({}, 360, 640), [720, 1280]);
+});
+
+test('fit: contain letterboxes, cover fills, stretch distorts', async () => {
+  const { fitRect } = await webtime();
+  const c = fitRect('contain', 800, 800, 1600, 900);
+  assert.equal(c.dw, 900); assert.equal(c.dx, 350); assert.equal(c.sw, 800);
+  const v = fitRect('cover', 800, 800, 1600, 900);
+  assert.equal(v.dw, 1600); assert.equal(v.dh, 900); assert.equal(v.sh, 450); assert.equal(v.sy, 175);
+  const s = fitRect('stretch', 800, 800, 1600, 900);
+  assert.equal(s.dw, 1600); assert.equal(s.dh, 900); assert.equal(s.dx, 0);
+  assert.deepEqual(fitRect(undefined, 800, 800, 1600, 900), c);
+});
