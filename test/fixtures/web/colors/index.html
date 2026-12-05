@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html, body { margin: 0; width: 100%; height: 100%; background: transparent; }</style></head>
+<body>
+<div id="root" data-composition-id="colors" data-duration="3"></div>
+<script>
+  // A page that implements the seek contract itself: red before 1 s, green until 2 s, blue after.
+  window.__hf = {
+    duration: 3,
+    seek(t) { document.body.style.background = t < 1 ? 'rgb(255,0,0)' : t < 2 ? 'rgb(0,255,0)' : 'rgb(0,0,255)'; },
+  };
+</script>
+</body></html>

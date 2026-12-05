@@ -86,3 +86,81 @@ test('fit: contain letterboxes, cover fills, stretch distorts', async () => {
   assert.equal(s.dw, 1600); assert.equal(s.dh, 900); assert.equal(s.dx, 0);
   assert.deepEqual(fitRect(undefined, 800, 800, 1600, 900), c);
 });
+
+// --- Task 4: browser driver and bake (src/render/webbake.ts) ---
+async function webbake() {
+  const { build } = await import('esbuild');
+  const { pathToFileURL } = await import('node:url');
+  const outfile = resolve('node_modules/.cache/animagen-test/webbake.mjs');
+  await build({ entryPoints: [resolve('src/render/webbake.ts')], bundle: true, format: 'esm', platform: 'node', packages: 'external', outfile, logLevel: 'silent', loader: { '.json': 'json' } });
+  return import(pathToFileURL(outfile).href);
+}
+const { cpSync, readdirSync, statSync, readFileSync: readF, appendFileSync } = await import('node:fs');
+/** A 90-frame project whose only page is the colors fixture, shown full frame. */
+function colorsProject(page = 'test/fixtures/web/colors/index.html') {
+  const dir = join(root, `c${++n}`);
+  ag(['init', dir]);
+  mkdirSync(join(dir, 'web', 'colors'), { recursive: true });
+  cpSync(resolve(page), join(dir, 'web', 'colors', 'index.html'));
+  const rev = ag(['validate', '--project', dir]).rev;
+  const ops = join(dir, 'ops.json');
+  writeFileSync(ops, JSON.stringify([{ op: 'add', path: '/scenes/s01/layers/-', value: { id: 'w', type: 'web', anchor: 'center', web: { src: 'web/colors/index.html' }, props: { x: 0, y: 0, w: 1920, h: 1080 } } }]));
+  ag(['patch', 'apply', ops, '--expect-rev', String(rev), '--project', dir]);
+  return dir;
+}
+const loadProject = (dir) => JSON.parse(readF(join(dir, 'project.json'), 'utf8'));
+async function pixel(file) {
+  const { loadImage, createCanvas } = await import('@napi-rs/canvas');
+  const img = await loadImage(readF(file)); const c = createCanvas(img.width, img.height); const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  return [...g.getImageData(img.width >> 1, img.height >> 1, 1, 1).data];
+}
+const { findBrowser } = await webbake();
+const hasBrowser = !!findBrowser();
+
+test('bake captures frames at page times', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  const r = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  assert.equal(r.layers.length, 1);
+  const L = r.layers[0];
+  assert.equal(L.frames, 90);
+  assert.equal(L.cached, false);
+  assert.deepEqual((await pixel(join(L.dir, 'f000015.png'))).slice(0, 3), [255, 0, 0]);
+  assert.deepEqual((await pixel(join(L.dir, 'f000045.png'))).slice(0, 3), [0, 255, 0]);
+  assert.deepEqual((await pixel(join(L.dir, 'f000075.png'))).slice(0, 3), [0, 0, 255]);
+  assert.ok(typeof r.renderer === 'string' && r.renderer.length > 0);
+});
+
+test('second bake is cached; an edited page re-bakes', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  const a = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  const f = join(a.layers[0].dir, 'f000015.png'), m = statSync(f).mtimeMs;
+  const b = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  assert.equal(b.layers[0].cached, true);
+  assert.equal(b.layers[0].key, a.layers[0].key);
+  assert.equal(statSync(f).mtimeMs, m);
+  appendFileSync(join(dir, 'web', 'colors', 'index.html'), '\n<!-- edited -->\n');
+  const c = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  assert.notEqual(c.layers[0].key, a.layers[0].key);
+  assert.equal(c.layers[0].cached, false);
+});
+
+test('page without __hf fails clearly', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  writeFileSync(join(dir, 'web', 'colors', 'index.html'), '<!doctype html><p>no contract</p><script>console.error("boom from page")</script>');
+  const t0 = Date.now();
+  await assert.rejects(bakeWebLayers(loadProject(dir), dir, { scale: 0.25, readyMs: 3000 }), (e) => e.code === 'E_WEB_NOT_READY' && e.message.includes('w') && e.message.includes('boom from page'));
+  assert.ok(Date.now() - t0 < 25000);
+});
+
+test('a HyperFrames composition gets the runtime and seeks its CSS animation', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject('test/fixtures/web/css/index.html');
+  const L = (await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 })).layers[0];
+  const a = await pixel(join(L.dir, 'f000000.png')), b = await pixel(join(L.dir, 'f000060.png'));
+  assert.ok(a[0] > 200 && a[2] < 60, `start should be red: ${a}`);
+  assert.ok(b[2] > 200 && b[0] < 60, `end should be blue: ${b}`);
+});

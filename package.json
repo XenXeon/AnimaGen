@@ -27,7 +27,6 @@
     "typescript": "^7.0.2"
   },
   "optionalDependencies": {
-    "@hyperframes/core": "^0.10.15",
-    "@hyperframes/engine": "^0.10.15"
+    "@hyperframes/core": "^0.10.15"
   }
 }

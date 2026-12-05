@@ -26,7 +26,7 @@ export type Box = [number, number, number, number]; // x, y, w, h
 export function localBox(n: Node, m: Measurer, imageSize?: (asset: string) => [number, number] | undefined): Box | null {
   const p = n.props;
   switch (n.type) {
-    case 'rect': case 'ellipse': {
+    case 'rect': case 'ellipse': case 'web': {
       const w = Number(p.w ?? 100), h = Number(p.h ?? 100);
       return [-w / 2, -h / 2, w, h];
     }
