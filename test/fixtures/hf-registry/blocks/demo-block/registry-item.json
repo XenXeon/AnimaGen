@@ -1,0 +1,18 @@
+{
+  "$schema": "https://hyperframes.heygen.com/schema/registry-item.json",
+  "name": "demo-block",
+  "type": "hyperframes:block",
+  "title": "Demo Block",
+  "description": "A test block: a title that fades in.",
+  "author": "Test Author",
+  "license": "Apache-2.0",
+  "dimensions": { "width": 1280, "height": 720 },
+  "duration": 1.5,
+  "variables": [
+    { "id": "title", "type": "string", "label": "Title", "default": "Hello" },
+    { "id": "tone", "type": "string", "label": "Tone", "default": "warm" }
+  ],
+  "files": [
+    { "path": "demo-block.html", "target": "compositions/demo-block.html", "type": "hyperframes:composition" }
+  ]
+}

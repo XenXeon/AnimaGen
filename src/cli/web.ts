@@ -86,3 +86,15 @@ export async function webGpu(gpu?: string) {
   const b = await launchBrowser({ gpu: gpu as GpuMode | undefined });
   try { return { renderer: b.renderer, gpu: b.gpu, webgl: b.renderer !== 'no webgl' }; } finally { await b.close(); }
 }
+
+/** `web add <name>`: a HyperFrames registry block or component as a web layer. */
+export async function webAdd(l: Loaded, name: string, o: { scene?: string; vars?: string; who: string; expectRev?: number }) {
+  const { addRegistryItem } = await import('../project/webregistry.js');
+  const vars: Record<string, string> = {};
+  for (const kv of (o.vars ?? '').split(',').filter(Boolean)) { const i = kv.indexOf('='); if (i > 0) vars[kv.slice(0, i).trim()] = kv.slice(i + 1); }
+  const scene = l.project.scenes.find((s) => s.id === (o.scene ?? l.project.scenes[0]?.id));
+  if (!scene) throw Object.assign(new Error(`no scene ${o.scene ?? ''}`), { code: 'E_NOT_FOUND' });
+  const r = await addRegistryItem(l.dir, l.project, name, { vars });
+  const res = patchProject(l, [{ op: 'add', path: `/scenes/${scene.id}/layers/-`, value: r.layer }], { who: o.who, expectRev: o.expectRev });
+  return { loaded: res.loaded, layer: r.layer.id, files: r.files, credit: r.credit, pageDuration: r.duration };
+}

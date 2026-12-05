@@ -318,6 +318,14 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         if (!r.ok) throw new HttpError(400, String((r.error as { message?: string })?.message ?? 'failed'));
         return { ok: true, layer: r.layer, file: r.file, rev: r.rev };
       }
+      case 'web-add': {
+        // A HyperFrames registry item (downloaded once into web/<name>/, credited).
+        const name = String(b.name ?? '').trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(name)) throw new HttpError(400, 'registry names are lowercase letters, digits and dashes, e.g. data-chart');
+        const r = await runCli(dir, ['web', 'add', name, ...(b.scene ? ['--scene', String(b.scene)] : [])]);
+        if (!r.ok) throw new HttpError(400, String((r.error as { message?: string })?.message ?? 'failed'));
+        return { ok: true, layer: r.layer, credit: r.credit, rev: r.rev };
+      }
       case 'web-bake': {
         // Web layers are captured by a headless browser in a child process (stoppable like exports).
         const j = newJob(id, 'web-bake', 'Capturing web layers…');

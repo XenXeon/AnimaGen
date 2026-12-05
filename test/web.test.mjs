@@ -252,3 +252,45 @@ test('native project needs no browser', () => {
   assert.equal(r.error.code, 'E_NO_BROWSER');
   assert.ok(r.error.message.includes('setup.ps1 -Web'), r.error.message);
 });
+
+// --- Task 8: HyperFrames registry and lint ---
+test('web add from a local registry', () => {
+  const dir = join(root, `r${++n}`);
+  ag(['init', dir]);
+  const env = { ANIMAGEN_HF_REGISTRY: resolve('test/fixtures/hf-registry') };
+  const r = ag(['web', 'add', 'demo-block', '--vars', 'title=Hi', '--project', dir], env);
+  assert.ok(existsSync(join(dir, 'web', 'demo-block', 'demo-block.html')));
+  const layer = loadProject(dir).scenes[0].layers.find((l) => l.id === r.layer);
+  assert.equal(layer.web.src, 'web/demo-block/demo-block.html');
+  assert.equal(layer.web.vars.title, 'Hi');
+  assert.equal(layer.web.vars.tone, 'warm');
+  assert.deepEqual(layer.web.viewport, [1280, 720]);
+  assert.match(layer.web.source.credit, /Test Author/);
+  assert.match(r.credit, /Test Author/);
+  assert.equal(ag(['validate', '--project', dir]).valid, true);
+});
+
+const lintCodes = (dir) => ag(['lint', '--project', dir]).findings.map((f) => f.code);
+
+test('lint notes an unbaked web layer', () => {
+  const dir = project();
+  addLayer(dir, { src: 'web/a/index.html' });
+  assert.ok(lintCodes(dir).includes('web-not-baked'));
+});
+
+test('lint warns when page is shorter than layer', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject('test/fixtures/web/css/index.html'); // 2 s page, 3 s scene
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  const codes = lintCodes(dir);
+  assert.ok(codes.includes('web-duration'), codes.join());
+  assert.ok(!codes.includes('web-not-baked'));
+});
+
+test('lint warns on network use', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  writeFileSync(join(dir, 'web', 'colors', 'index.html'), '<!doctype html><img src="http://example.invalid/x.png"><script>window.__hf = { duration: 3, seek() {} };</script>');
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  assert.ok(lintCodes(dir).includes('web-network'));
+});

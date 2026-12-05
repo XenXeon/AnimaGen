@@ -96,7 +96,9 @@ function serve(dir: string): Promise<{ server: Server; base: string; vars: Map<s
     if (type.startsWith('text/html')) {
       let html = readFileSync(p, 'utf8');
       const v = vars.get(url.searchParams.get('layer') ?? '') ?? {};
-      const head = `<script>window.__animagenVars = ${JSON.stringify(v).replace(/</g, '\\u003c')};</script>`;
+      const json = JSON.stringify(v).replace(/</g, '\\u003c');
+      // HyperFrames pages read window.__hfVariables; AnimaGen's own pages read window.__animagenVars.
+      const head = `<script>window.__animagenVars = ${json}; window.__hfVariables = Object.assign({}, window.__hfVariables, ${json});</script>`;
       html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + head) : head + html;
       if (runtime && /data-composition-id/.test(html) && !/hyperframe\.runtime|window\.__hf\s*=/.test(html)) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, '<script src="/__animagen/hf-runtime.js"></script></body>') : html + '<script src="/__animagen/hf-runtime.js"></script>';
       res.writeHead(200, { 'content-type': type }); return res.end(html);

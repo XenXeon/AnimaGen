@@ -92,7 +92,13 @@ function addPanel(el: HTMLElement) {
         if (!name) return;
         const r = await S.client.post<{ layer?: string; file?: string }>('web-new', { name, scene: currentScene().scene.id });
         if (r?.layer) toast(`Added "${r.layer}": edit ${r.file} and press Bake in the inspector.`, 'ok', 6000);
-      } }, icon('web', 26), h('span', null, 'Web page…'))),
+      } }, icon('web', 26), h('span', null, 'Web page…')),
+      h('button', { class: 'add-item', title: 'A ready-made block from the HyperFrames registry (Apache-2.0, credited in the upload kit). Browse names at hyperframes.heygen.com.', onclick: async () => {
+        const name = await promptBox('From the HyperFrames registry', 'Block or component name', 'data-chart');
+        if (!name) return;
+        const r = await S.client.post<{ layer?: string; credit?: string }>('web-add', { name, scene: currentScene().scene.id });
+        if (r?.layer) toast(`Added ${r.credit ?? r.layer}. Press Bake in the inspector to capture it.`, 'ok', 7000);
+      } }, icon('web', 26), h('span', null, 'From the HyperFrames registry…'))),
     file);
 }
 

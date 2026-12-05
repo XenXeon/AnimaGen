@@ -6,7 +6,7 @@
 // reflowed copy of the project, made once and reused.
 import { existsSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import type { Project } from '../schema/types.js';
+import type { Layer, Project } from '../schema/types.js';
 import { load } from '../project/store.js';
 import { exportVideo } from './export.js';
 import { captionCues, toSrt } from './subtitles.js';
@@ -51,13 +51,16 @@ export function uploadSheet(p: Project, platform: string): { title: string; desc
   const outro = plan?.scenes.find((s) => s.outro)?.outro as ChannelProfile | undefined;
   const credits = (g?.credits ?? []).map((c) => `${c.item}: ${c.source} (${c.license})${c.url ? ` ${c.url}` : ''}`);
   const music = (p.audio?.tracks ?? []).filter((c) => c.source?.license && c.source.library !== 'animagen').map((c) => `${c.name ?? c.id}: ${c.source?.credit ?? c.source?.id ?? ''} (${c.source?.license})`);
+  const webCredits: string[] = [];
+  const walkWeb = (ls: Layer[] = []) => { for (const ly of ls) { if (ly.web?.source?.credit && !webCredits.includes(ly.web.source.credit)) webCredits.push(ly.web.source.credit); walkWeb(ly.children); } };
+  for (const sc of p.scenes) walkWeb(sc.layers);
   const chars = Object.values(p.characters ?? {}).filter((c) => c.source?.license).map((c) => `${c.name ?? 'Presenter'}: ${c.source!.from} (${c.source!.license})`);
   const lines = [
     plan?.summary ?? title,
     '',
     ...(useChapters ? ['Chapters', ...chapters, ''] : []),
     ...(outro?.links?.length ? [`${outro.name}`, ...outro.links.map((l) => `${({ youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', x: 'X', facebook: 'Facebook', linkedin: 'LinkedIn', twitch: 'Twitch', threads: 'Threads', website: 'Web', email: 'Email' } as Record<string, string>)[l.platform] ?? l.platform}: ${l.handle}`), ''] : []),
-    ...(credits.length || music.length || chars.length ? ['Credits', ...credits, ...music, ...chars, ''] : []),
+    ...(credits.length || music.length || chars.length || webCredits.length ? ['Credits', ...credits, ...music, ...chars, ...webCredits, ''] : []),
     'Made with AnimaGen.',
     ...(hashtags.length ? ['', hashtags.join(' ')] : []),
   ];

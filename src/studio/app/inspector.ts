@@ -174,7 +174,7 @@ function layerInspector(el: HTMLElement, layer: Layer, path: string, scene: Scen
       field('Height', numberCtl(p.h as number | undefined, { min: 0, max: S.prep.format.h * 2, def: 100, unit: 'px' }, setProp('h', 120))),
       field('Fit', segCtl([{ value: 'contain', label: 'Fit' }, { value: 'cover', label: 'Fill' }, { value: 'stretch', label: 'Stretch' }], String(web.fit ?? 'contain'), setWeb('fit')), 'How the page sits in the box'),
       field('Starts at', numberCtl(web.offset, { min: 0, max: 600, step: 0.1, def: 0, unit: 's' }, setWeb('offset', 200)), 'Page time when the scene starts'),
-      field('Speed', numberCtl(web.rate, { min: 0, max: 8, step: 0.05, def: 1, unit: '×' }, setWeb('rate', 200)), '0 holds one moment of the page'),
+      field('Speed', numberCtl(web.rate, { min: 0.05, max: 8, step: 0.05, def: 1, unit: '×' }, setWeb('rate', 200)), 'Page seconds per video second'),
       field('See-through', segCtl([{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }], web.transparent === false ? '0' : '1', (v) => setWeb('transparent')(v === '1' ? undefined : false)), 'Keep the page background transparent')));
   } else if (layer.type !== 'group' && layer.type !== 'image' && layer.type !== 'character') {
     el.append(section('Shape',

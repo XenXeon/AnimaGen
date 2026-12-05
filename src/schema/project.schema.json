@@ -312,7 +312,12 @@
             "offset": { "type": "number" },
             "rate": { "type": "number", "exclusiveMinimum": 0 },
             "transparent": { "type": "boolean" },
-            "fit": { "enum": ["contain", "cover", "stretch"] }
+            "fit": { "enum": ["contain", "cover", "stretch"] },
+            "source": {
+              "type": "object",
+              "required": ["library", "id", "credit"],
+              "properties": { "library": { "type": "string" }, "id": { "type": "string" }, "license": { "type": "string" }, "author": { "type": "string" }, "credit": { "type": "string" }, "url": { "type": "string" } }
+            }
           }
         },
         "role": {

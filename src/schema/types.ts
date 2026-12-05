@@ -88,6 +88,8 @@ export interface WebSpec {
   offset?: number;
   /** Page seconds per video second. */
   rate?: number;
+  /** Where the page came from (registry items), for the credits. */
+  source?: { library: string; id: string; license?: string; author?: string; credit: string; url?: string };
   /** Capture with alpha (default true). */
   transparent?: boolean;
   /** How the page fills the layer box when shapes differ (default contain). */

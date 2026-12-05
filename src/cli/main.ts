@@ -24,7 +24,7 @@ import { measureSmoothness } from '../render/smooth.js';
 import { mbFromTokens } from '../render/motionblur.js';
 import { nodeGlyphText } from '../render/fonts-node.js';
 import { voiceover, alignRecording, visemes, captions } from './audio.js';
-import { bakeFor, scaleFor, webGpu, webNew } from './web.js';
+import { bakeFor, scaleFor, webAdd, webGpu, webNew } from './web.js';
 import { KITS } from '../core/styles.js';
 
 class CliError extends Error { constructor(msg: string, public code = 'E_CLI') { super(msg); } }
@@ -52,6 +52,7 @@ Pictures
   render ... [--loudness -14|off] [--alpha prores|webm|png]   final renders are levelled to -14 LUFS and get an .srt beside them; --alpha = transparent overlay
   web new <name> [--scene id] [--size WxH]   a starter page (web/<name>/index.html) shown as a layer: any HTML/CSS/SVG/canvas/WebGL
   web bake [--layer id] [--force] [--web-gpu auto|on|off]   capture web layers frame by frame (render and still do this first)
+  web add <name> [--vars k=v,...] [--scene id]   a HyperFrames registry block/component (Apache-2.0), files copied into web/<name>/, credited
   web gpu                          which renderer the headless browser's WebGL gets (GPU or SwiftShader)
   check <video.mp4> [--platform youtube|shorts|tiktok|reels|podcast|broadcast] [--target -14]   the exported file: loudness, true peak, sound drop-outs, freezes, black, flashing
   subtitles [--format srt|vtt|both] [--max-words 7] [--out file]   caption files timed to the voice
@@ -107,7 +108,9 @@ function counts(fs: Finding[]) {
 async function runLint(l: Loaded, a: Args) {
   const images = await loadAssets(l.project, l.dir).catch(() => new Map());
   const rules = str(a, 'rule')?.split(',');
-  return lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format') });
+  const { latestBake } = await import('../render/webcache.js');
+  const webBake = (id: string) => latestBake(l.dir, id)?.meta ?? null;
+  return lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format'), webBake });
 }
 
 const RES: Record<string, number> = { '480p': 854, '720p': 1280, '1080p': 1920, '1440p': 2560, '4k': 3840, '2160p': 3840 };
@@ -569,8 +572,13 @@ async function main(argv: string[]): Promise<Out> {
         const web = await bakeFor(l, { scale: num(a, 'scale') ?? fmtScale, formatId: str(a, 'format'), layer: str(a, 'layer'), force: !!a.force, gpu: str(a, 'web-gpu'), progress: !!a.progress, json: !!a.json });
         return ok(verb, l, { web: web ?? { renderer: null, gpu: null, layers: [] } });
       }
+      if (sub === 'add') {
+        if (!rest[0]) throw new CliError('web add <registry-name> [--vars k=v,k2=v2] [--scene id]');
+        const r = await webAdd(l, rest[0], { scene: str(a, 'scene'), vars: str(a, 'vars'), who, expectRev: num(a, 'expect-rev') });
+        return ok(verb, r.loaded, { layer: r.layer, files: r.files, credit: r.credit, pageDuration: r.pageDuration });
+      }
       if (sub === 'gpu') return ok(verb, l, await webGpu(str(a, 'web-gpu')));
-      throw new CliError('web new <name> | web bake [--layer id] [--force] [--web-gpu auto|on|off] | web gpu');
+      throw new CliError('web new <name> | web add <registry-name> [--vars k=v] | web bake [--layer id] [--force] [--web-gpu auto|on|off] | web gpu');
     }
     case 'publish': {
       // Upload kit per platform: video in the right shape and loudness, captions, thumbnail, title/description/tags.

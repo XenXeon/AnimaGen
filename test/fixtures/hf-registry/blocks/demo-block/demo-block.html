@@ -1,0 +1,9 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; }
+  #t { font: 700 80px sans-serif; color: #fff; animation: in 1s both; }
+  @keyframes in { from { opacity: 0; } to { opacity: 1; } }
+</style></head>
+<body><div id="root" data-composition-id="demo-block" data-duration="1.5"><div id="t"></div></div>
+<script>document.getElementById('t').textContent = (window.__hfVariables || {}).title || 'Hello';</script>
+</body></html>

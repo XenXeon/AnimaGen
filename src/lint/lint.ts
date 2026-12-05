@@ -389,6 +389,8 @@ export interface LintOptions {
   formatId?: string; measurer: Measurer; dir?: string; imageSize?: (a: string) => [number, number] | undefined; rules?: string[];
   /** Vector glyph engine, to report text that falls back to (stepping) canvas text. */
   glyphs?: GlyphText;
+  /** The newest bake of a web layer (Node only; without it the web rules are skipped). */
+  webBake?: (layerId: string) => { duration: number; fps: number; network: string[] } | null;
 }
 
 export function lint(project: Project, o: LintOptions): Finding[] {
@@ -416,6 +418,16 @@ export function lint(project: Project, o: LintOptions): Finding[] {
     const text = String(props.text ?? '');
     if (!face) add(c, { code: 'text-fallback', severity: 'warn', category: 'look', scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/props/font`, message: `font "${spec.family}" not found; ${id} uses canvas text, which steps when it moves or scales`, fix: 'Install the font, add it as a font asset, or use an available family.' }, ps.scene);
     else if (!o.glyphs.covers(face, text)) add(c, { code: 'text-fallback', severity: 'info', category: 'look', scene: ps.scene.id, target: id, message: `${id} has characters "${face.family}" lacks (emoji/symbols); those lines use canvas text and may step under slow motion` }, ps.scene);
+  }
+  if (o.webBake) for (const ps of prep.scenes) for (const [id, pl] of ps.layers) {
+    const ly = pl.layer;
+    if (ly.type !== 'web' || !ly.web) continue;
+    const at = { scene: ps.scene.id, target: id, path: `/scenes/${ps.scene.id}/layers/${id}/web` };
+    const b = o.webBake(id);
+    if (!b) { add(c, { code: 'web-not-baked', severity: 'info', category: 'pipeline', ...at, message: `web layer ${id} has no captured frames yet`, fix: 'Render or still bakes it, or run `web bake`.' }, ps.scene); continue; }
+    const rate = ly.web.rate ?? 1, end = (ly.web.offset ?? 0) + rate * (ps.scene.durationFrames / prep.fps);
+    if (b.duration > 0 && end > b.duration + 1 / prep.fps) add(c, { code: 'web-duration', severity: 'warn', category: 'timing', ...at, message: `the page in ${id} ends at ${b.duration.toFixed(2)} s but the layer runs to ${end.toFixed(2)} s; its last frame holds`, fix: 'Lengthen the page (data-duration), raise the speed, or shorten the scene.' }, ps.scene);
+    if (b.network.length) add(c, { code: 'web-network', severity: 'warn', category: 'pipeline', ...at, message: `the page in ${id} loaded ${b.network.length} file(s) from the internet (${new URL(b.network[0]).host}…); renders then depend on the network`, fix: 'Save those files in the page folder and point the page at them.' }, ps.scene);
   }
   prep.scenes.forEach((ps, i) => {
     motionRules(c, ps);
