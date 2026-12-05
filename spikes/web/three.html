@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; background: transparent; width: 1920px; height: 1080px; overflow: hidden; } canvas { display: block; }</style>
+<script src="node_modules/gsap/dist/gsap.min.js"></script>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script>
+</head><body>
+<div id="root" data-composition-id="three-spike" data-start="0" data-duration="4" data-width="1920" data-height="1080"></div>
+<script type="module">
+  import * as THREE from 'three';
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(1920, 1080); r.setPixelRatio(1);
+  document.getElementById('root').appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(40, 1920 / 1080, 0.1, 100); cam.position.set(0, 0, 7);
+  // A shader backdrop: animated gradient computed per pixel on the GPU.
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(20, 12), new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } },
+    vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: 'uniform float t; varying vec2 v; void main(){ float k = 0.; for (int i = 0; i < 24; i++) { k += sin(v.x*9.+float(i)*0.7+t*2.)*cos(v.y*7.-float(i)*0.4+t); } gl_FragColor = vec4(0.1+0.05*k, 0.06, 0.2+0.04*k, 1.); }',
+  }));
+  bg.position.z = -4; scene.add(bg);
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(1.2, 0.38, 400, 64), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.25, metalness: 0.6 }));
+  scene.add(knot);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(3, 4, 5); scene.add(l);
+  const state = { a: 0 };
+  const draw = () => { knot.rotation.set(state.a * 0.7, state.a, 0); bg.material.uniforms.t.value = state.a; r.render(scene, cam); };
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true, onUpdate: draw });
+  tl.to(state, { a: Math.PI * 2, duration: 4, ease: 'none' });
+  window.__timelines['three-spike'] = tl;
+  draw();
+  window.__spikeReady = true;
+</script>
+<script src="node_modules/@hyperframes/core/dist/hyperframe.runtime.iife.js"></script>
+</body></html>

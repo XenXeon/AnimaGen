@@ -26,3 +26,6 @@ projects/*/.animagen/snapshots/
 *.part
 .DS_Store
 Thumbs.db
+spikes/web/out/
+spikes/web/node_modules/
+spikes/web/package-lock.json

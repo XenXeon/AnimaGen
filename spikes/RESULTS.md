@@ -108,3 +108,22 @@ Mean absolute difference per channel (0–255):
 - Try the int8 Kokoro model for faster speech generation.
 - Not tested yet: 2.5D clay pass cost and the SDF raymarcher (S7, Phase 5).
 - Frame writes to ffmpeg currently wait for each write to finish. Allowing 2–3 writes in flight may recover some x264 throughput at 1080p.
+
+## Web layers spike (2026-12-05, Phase A Task 1)
+
+Pages: `spikes/web/gsap.html` (GSAP text + shapes, transparent) and `spikes/web/three.html` (Three.js torus knot + a 24-term fragment-shader backdrop), both to the HyperFrames page contract (root `data-composition-id` + `data-duration`, paused GSAP timeline in `window.__timelines[id]`, `@hyperframes/core`'s `hyperframe.runtime.iife.js` loaded last). Driver: `spikes/web/spike.mjs`. Machine: Ryzen 7 5700X3D, RTX 5070 Ti, Edge (Chromium) headless=new, 1920x1080 PNG with alpha via `Emulation.setDefaultBackgroundColorOverride`.
+
+| page | GPU flag | WebGL renderer reported | frames/s (CDP screenshot) |
+|---|---|---|---|
+| gsap | `--use-angle=d3d11` | ANGLE (NVIDIA RTX 5070 Ti, Direct3D11) | 13.4 |
+| gsap | `--use-angle=swiftshader` | ANGLE (Google, Vulkan 1.3.0, SwiftShader) | 9.6 |
+| three | `--use-angle=d3d11` | ANGLE (NVIDIA RTX 5070 Ti, Direct3D11) | 6.0 |
+| three | `--use-angle=swiftshader` | ANGLE (Google, Vulkan 1.3.0, SwiftShader) | 3.9 |
+
+Findings:
+- **Seeking:** the runtime exposes `window.__hf.seek(t)` (and `window.__player.seek/renderSeek`) a moment after load; poll until it exists. Frames are deterministic per seek.
+- **GPU:** `--use-angle=d3d11` reaches the real GPU through ANGLE (Direct3D 11 works on Intel, AMD and NVIDIA alike; Metal on macOS, Vulkan/GL on Linux). Not tested on Intel/AMD hardware here (this machine has only NVIDIA). SwiftShader always works and is the fallback. The renderer string is read from `WEBGL_debug_renderer_info`.
+- **Speed:** at 1080p the PNG screenshot dominates (GSAP 13 fps even on the GPU); 3D/shader work shows the GPU win (6 vs 3.9 fps). Bake at the layer's on-screen size, use several tabs, and try `optimizeForSpeed` to go faster.
+- **`@hyperframes/engine` as a library: not usable here.** It needs Node ≥ 22.19 (npm skips it on 22.18), its pinned `chrome-headless-shell`, and its own config snapshot (`acquireBrowser` failed with `chromeArgs.includes is not a function` given a plain Edge path).
+- **Decision:** AnimaGen bakes with its own thin CDP driver (pattern of `scripts/capture-studio.mjs`), loading `@hyperframes/core`'s runtime and adapters inside pages. No Node upgrade needed.
+- **Registry:** each item has `registry-item.json` with `files[]` (`path`, `target`, `type`), `dimensions`, `duration`, `variables`; the index is `registry/registry.json`. `web add` fetches an item's files from `raw.githubusercontent.com/heygen-com/hyperframes/<pinned commit>/registry/<blocks|components>/<name>/`; tests use a local folder with the same layout (`ANIMAGEN_HF_REGISTRY`). Network only at add time, never at render.
