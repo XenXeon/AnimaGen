@@ -165,10 +165,18 @@ test('bake job serves frames', { skip: !hasBrowser }, async () => {
   assert.equal(job?.status, 'done', job?.message);
   const meta = (await getJ('/api/p/webby/web')).body;
   assert.ok(meta.hello?.frames?.length > 0, JSON.stringify(meta));
-  const f = await fetch(`${base}/api/p/webby/webframe?layer=hello&i=0`);
+  const f = await fetch(`${base}/api/p/webby/webframe?layer=hello&key=${meta.hello.key}&size=${meta.hello.size}&i=${meta.hello.frames[0]}`);
   assert.equal(f.status, 200);
   assert.equal(f.headers.get('content-type'), 'application/octet-stream');
   assert.equal(Buffer.from(await f.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+});
+
+test('live pages come from another origin, with a seek bridge (review I8)', { skip: !hasBrowser }, async () => {
+  const meta = (await getJ('/api/p/webby/web')).body;
+  assert.ok(meta.liveBase, JSON.stringify(meta));
+  assert.notEqual(new URL(meta.liveBase).port, String(PORT));
+  const html = await (await fetch(`${meta.liveBase}/web/hello/index.html`)).text();
+  assert.match(html, /agSeek/);
 });
 
 test('unknown web layer is 404', async () => {

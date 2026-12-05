@@ -77,6 +77,7 @@ class HttpError extends Error { constructor(public status: number, msg: string) 
 
 const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'video';
 
+const livePages: Record<string, Promise<{ base: string; vars: Map<string, Record<string, unknown>> }>> = {};
 export interface StudioOptions { root: string; port?: number; legacyDir?: string }
 
 interface Job { id: string; project: string; kind: string; status: 'running' | 'done' | 'error'; done: number; total: number; message: string; result?: unknown; startedAt: number; endedAt?: number }
@@ -658,23 +659,27 @@ export async function startStudio(o: StudioOptions): Promise<string> {
             return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': url.searchParams.get('v') ? 'private, max-age=31536000, immutable' : 'no-store' });
           }
           if (rest === 'web') {
-            // Newest bake per web layer: what the preview needs to pick frames (no browser here).
-            const { latestBake } = await import('../render/webcache.js');
+            // The current bake per web layer (stale: captured from an older page) and where Live pages are served.
+            const { bestBake, hasAnyBake } = await import('../render/webcache.js');
+            const { servePages } = await import('../render/webbake.js');
+            const project = load(dir).project, fps = project.timebase.fps;
+            const live = (livePages[dir] ??= servePages(dir, { bridge: true }));
+            const srvL = await live;
             const out: Record<string, unknown> = {};
-            const walk = (ls: Layer[] = []) => { for (const ly of ls) { if (ly.type === 'web') { const b = latestBake(dir, ly.id); out[ly.id] = b ? { key: basename(b.dir), ...b.meta } : null; } walk(ly.children); } };
-            for (const sc of load(dir).project.scenes) walk(sc.layers);
-            return send(res, 200, out);
+            const walk = (ls: Layer[] = []) => { for (const ly of ls) { if (ly.type === 'web') { srvL.vars.set(ly.id, ly.web?.vars ?? {}); const b = bestBake(dir, ly, fps); out[ly.id] = b ? { ...b.meta, key: b.key, size: b.size, liveBase: srvL.base } : { stale: hasAnyBake(dir, ly.id), liveBase: srvL.base, frames: [] }; } walk(ly.children); } };
+            for (const sc of project.scenes) walk(sc.layers);
+            return send(res, 200, { ...out, liveBase: srvL.base });
           }
           if (rest === 'webframe') {
-            // One baked frame, as opaque bytes like /sound (cached by key: frames never change in place).
-            const { latestBake, webCacheDir } = await import('../render/webcache.js');
-            const layer = String(url.searchParams.get('layer') ?? ''), key = url.searchParams.get('key');
+            // One baked frame, as opaque bytes like /sound.
+            const { webCacheDir } = await import('../render/webcache.js');
+            const layer = String(url.searchParams.get('layer') ?? ''), key = String(url.searchParams.get('key') ?? ''), size = String(url.searchParams.get('size') ?? '');
             const i = Math.max(0, Math.floor(Number(url.searchParams.get('i') ?? 0)));
-            if (!/^[A-Za-z0-9_.-]+$/.test(layer) || (key && !/^[0-9a-f]+$/.test(key))) return send(res, 404, { error: 'not found' });
-            const d = key ? webCacheDir(dir, layer, key) : latestBake(dir, layer)?.dir;
-            const file = d && join(d, `f${String(i).padStart(6, '0')}.png`);
-            if (!file || !existsSync(file)) return send(res, 404, { error: 'not found' });
-            return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': key ? 'private, max-age=31536000, immutable' : 'no-store' });
+            if (!/^[A-Za-z0-9_.-]+$/.test(layer) || !/^[0-9a-f]+$/.test(key) || !/^\d+x\d+$/.test(size)) return send(res, 404, { error: 'not found' });
+            const [w, h] = size.split('x').map(Number);
+            const file = join(webCacheDir(dir, layer, key, [w, h]), `f${String(i).padStart(6, '0')}.png`);
+            if (!existsSync(file)) return send(res, 404, { error: 'not found' });
+            return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
           }
           if (rest === 'audio') {
             // What the editor needs to show and play the sound: does each file exist, and a version key.

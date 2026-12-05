@@ -95,7 +95,7 @@ export function drawOpts(prep: Prepared, scale: number): DrawOpts {
 }
 
 // ---- web layers: baked frames fetched from Studio, decoded off the main thread ----
-interface WebBake { key: string; fps: number; duration: number; frames: number[] }
+interface WebBake { key: string; size: string; fps: number; duration: number; frames: number[]; stale?: boolean; liveBase?: string }
 let webBakes: Record<string, WebBake | null> = {};
 const webFrames = new Map<string, ImageLike>(); // url -> decoded frame (LRU)
 const webPending = new Set<string>();
@@ -137,7 +137,7 @@ function webFrame(layer: Layer, _sceneId: string, local: number): ImageLike | un
   // Partial bakes: the nearest captured frame.
   let i = webFrameIndex(layer.web, local, b.fps, b.duration);
   if (!b.frames.includes(i)) i = b.frames.reduce((best, f) => (Math.abs(f - i) < Math.abs(best - i) ? f : best), b.frames[0]);
-  const url = `/api/p/${encodeURIComponent(projectId)}/webframe?layer=${encodeURIComponent(layer.id)}&key=${b.key}&i=${i}`;
+  const url = `/api/p/${encodeURIComponent(projectId)}/webframe?layer=${encodeURIComponent(layer.id)}&key=${b.key}&size=${b.size}&i=${i}`;
   const hit = webFrames.get(url);
   if (hit) { webFrames.delete(url); webFrames.set(url, hit); webShown.set(layer.id, hit); return hit; }
   if (!webPending.has(url)) {

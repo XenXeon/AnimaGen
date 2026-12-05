@@ -173,7 +173,10 @@ function updateLive() {
       if (!ly || ly.type !== 'web' || !ly.web?.src || b.depth !== 0) continue;
       keep.add(b.id);
       let f = liveFrames.get(b.id);
-      const src = `/api/p/${encodeURIComponent(S.id)}/files/${ly.web.src}`;
+      // Pages run on their own origin (never Studio's): seeked through a postMessage bridge.
+      const live = webBakeOf(ly.id)?.liveBase;
+      if (!live) continue;
+      const src = `${live}/${ly.web.src.split(/[\/]/).map(encodeURIComponent).join('/')}?layer=${encodeURIComponent(ly.id)}`;
       if (!f || f.dataset.src !== src) {
         f?.remove();
         f = h('iframe', { class: 'web-live', style: 'position:absolute;border:0;background:transparent;pointer-events:none;transform-origin:0 0;color-scheme:light' }) as HTMLIFrameElement;
@@ -187,10 +190,7 @@ function updateLive() {
       const k = Math.min(w / vw, hh / vh) * cssScale;
       Object.assign(f.style, { left: `${(x + (w - vw * k / cssScale) / 2) * cssScale}px`, top: `${(y + (hh - vh * k / cssScale) / 2) * cssScale}px`, width: `${vw}px`, height: `${vh}px`, transform: `scale(${k})`, opacity: String(b.opacity) });
       const t = webTime(ly.web, local, S.prep.fps, webBakeOf(ly.id)?.duration ?? 1e9);
-      try {
-        const win = f.contentWindow as (Window & { __hf?: { seek?: (t: number) => unknown }; __player?: { renderSeek?: (t: number) => unknown; seek?: (t: number) => unknown } }) | null;
-        if (win?.__hf?.seek) win.__hf.seek(t); else (win?.__player?.renderSeek ?? win?.__player?.seek)?.call(win?.__player, t);
-      } catch { /* the page isn't ready yet */ }
+      f.contentWindow?.postMessage({ agSeek: t }, '*');
     }
   }
   for (const [id, f] of liveFrames) if (!keep.has(id)) { f.remove(); liveFrames.delete(id); }

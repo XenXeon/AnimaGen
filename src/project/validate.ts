@@ -63,7 +63,9 @@ export function validateWeb(p: Project, dir: string, exists: (path: string) => b
       const path = `${base}/${l.id}`;
       if (l.type === 'web') {
         const w = l.web ?? {};
-        if (!w.src && !w.block) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web`, message: `${l.id} is a web layer without a page: set web.src (a project file) or web.block (a registry item)` });
+        const parts = (w.src ?? '').split(/[\/]/);
+        if (!w.src) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web`, message: w.block ? `${l.id} names registry item "${w.block}" but has no page: run \`web add ${w.block}\` to copy it into the project` : `${l.id} is a web layer without a page: set web.src, or use \`web new\` or \`web add\`` });
+        else if (/^([A-Za-z]:|[\/])/.test(w.src) || parts.includes('..') || parts.length < 2) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web/src`, message: `${l.id}: the page must sit in its own folder inside the project (e.g. web/<name>/index.html), not ${w.src}: the whole folder is served and hashed` });
         else if (w.src && !exists(`${dir}/${w.src}`)) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web/src`, message: `${l.id}: page file not found: ${w.src}` });
       }
       if (l.children) walk(l.children, `${path}/children`, scene);

@@ -6,7 +6,7 @@
 // The seek contract and the runtime pages load come from HyperFrames (Apache-2.0,
 // https://github.com/heygen-com/hyperframes); this driver is AnimaGen's own (see spikes/RESULTS.md).
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -41,6 +41,9 @@ export const isSoftwareRenderer = (r: string) => /swiftshader|llvmpipe|software|
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const WEBGPU_PROBE = `(() => { const g = navigator.gpu; if (!g || !g.requestAdapter) return; const req = g.requestAdapter.bind(g);
+  g.requestAdapter = async (...a) => { const ad = await req(...a); if (!ad) window.__agNoWebGPU = true; return ad; }; })();`;
+
 /** A page is ready when it seeks itself (window.__hf.seek) or when HyperFrames' runtime has built it (__renderReady + __player). */
 const READY = `!!((window.__hf && typeof window.__hf.seek === 'function') || (window.__renderReady === true && window.__player && typeof (window.__player.renderSeek || window.__player.seek) === 'function'))`;
 
@@ -58,7 +61,7 @@ export interface CaptureRequest {
   onFrame?: (done: number, total: number) => void;
   signal?: AbortSignal;
 }
-export interface CaptureResult { duration: number; captured: number[]; network: string[] }
+export interface CaptureResult { duration: number; captured: number[]; network: string[]; webgpuMissing?: boolean }
 
 export interface WebBrowser {
   renderer: string;
@@ -67,15 +70,49 @@ export interface WebBrowser {
   close(): Promise<void>;
 }
 
+/** Kills the browser and everything it started (on Windows its GPU and renderer processes too). */
+function killTree(proc: ChildProcess) {
+  if (proc.exitCode !== null || !proc.pid) return;
+  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(proc.pid), '/t', '/f'], { stdio: 'ignore' }).on('error', () => proc.kill());
+  else proc.kill('SIGKILL');
+}
+/** Removes a browser profile, retrying while Windows still holds its files. */
+const removeProfile = (dir: string) => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } catch { /* swept next launch */ } };
+/** Profiles left by a bake that was killed (Studio's stop, a crash): older than an hour. */
+function sweepProfiles() {
+  try {
+    for (const f of readdirSync(tmpdir())) {
+      if (!f.startsWith('animagen-web-')) continue;
+      const d = join(tmpdir(), f);
+      // Only browser profiles (Chrome's markers), never another folder that happens to share the prefix.
+      if ((existsSync(join(d, 'DevToolsActivePort')) || existsSync(join(d, 'Default'))) && Date.now() - statSync(d).mtimeMs > 3600_000) removeProfile(d);
+    }
+  } catch { /* best effort */ }
+}
+
 /** Launches the browser and reads which renderer WebGL got. */
 export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrowser> {
   const exe = findBrowser();
   if (!exe) throw new WebError('No Chromium browser found for web layers. Install Edge or Chrome, run scripts/setup.ps1 -Web, or set ANIMAGEN_BROWSER.', 'E_NO_BROWSER');
   const mode: GpuMode = o.gpu ?? ((process.env.ANIMAGEN_WEB_GPU as GpuMode) || 'auto');
+  sweepProfiles();
   const profile = mkdtempSync(join(tmpdir(), 'animagen-web-'));
+  let proc: ChildProcess | null = null;
+  try {
+    return await start(exe, mode, profile, (p) => { proc = p; });
+  } catch (e) {
+    if (proc) { killTree(proc); await new Promise((r) => setTimeout(r, 300)); }
+    removeProfile(profile);
+    throw e;
+  }
+}
+
+async function start(exe: string, mode: GpuMode, profile: string, started: (p: ChildProcess) => void): Promise<WebBrowser> {
   const proc: ChildProcess = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars', '--mute-audio',
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows', ...angleFlags(mode), 'about:blank'], { stdio: 'ignore' });
+  started(proc);
+  proc.on('error', () => { /* reported as "did not start" below */ });
   // Chrome writes its port and browser target to DevToolsActivePort.
   let wsUrl = '';
   for (let i = 0; i < 150 && !wsUrl; i++) {
@@ -84,7 +121,7 @@ export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrows
     if (existsSync(f)) { const [port, path] = readFileSync(f, 'utf8').split('\n'); if (port && path) wsUrl = `ws://127.0.0.1:${port.trim()}${path.trim()}`; }
     if (proc.exitCode !== null) break;
   }
-  if (!wsUrl) { proc.kill(); throw new WebError(`${exe} did not start its DevTools endpoint`, 'E_NO_BROWSER'); }
+  if (!wsUrl) throw new WebError(`${exe} did not start its DevTools endpoint`, 'E_NO_BROWSER');
 
   const ws = new WebSocket(wsUrl);
   await new Promise<void>((res, rej) => { ws.addEventListener('open', () => res()); ws.addEventListener('error', () => rej(new WebError('could not connect to the browser', 'E_NO_BROWSER'))); });
@@ -96,8 +133,15 @@ export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrows
     if (d.id && wait.has(d.id)) { const w = wait.get(d.id)!; wait.delete(d.id); d.error ? w.rej(new Error(d.error.message)) : w.res(d.result); }
     else if (d.method) for (const l of listeners) l(d);
   });
-  const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((res, rej) => {
-    const i = ++id; wait.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) }));
+  // If the browser dies, every pending call fails instead of hanging the bake.
+  let closed: Error | null = null;
+  ws.addEventListener('close', () => { closed = new WebError('the browser closed unexpectedly', 'E_WEB_LOAD'); for (const w of wait.values()) w.rej(closed); wait.clear(); });
+  const send = (method: string, params: object = {}, sessionId?: string, timeoutMs = 60000) => new Promise<any>((res, rej) => {
+    if (closed) return rej(closed);
+    const i = ++id;
+    const t = setTimeout(() => { if (wait.delete(i)) rej(new WebError(`the browser did not answer ${method} within ${timeoutMs / 1000} s`, 'E_WEB_LOAD')); }, timeoutMs);
+    wait.set(i, { res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } });
+    ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
 
   async function openTab() {
@@ -141,6 +185,8 @@ export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrows
         const dpr = r.size[0] / r.viewport[0];
         await tab.cmd('Emulation.setDeviceMetricsOverride', { width: r.viewport[0], height: r.viewport[1], deviceScaleFactor: dpr, mobile: false });
         if (r.transparent) await tab.cmd('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+        // Notes a WebGPU request that gets no adapter (SwiftShader has no WebGPU): such frames may be blank.
+        await tab.cmd('Page.addScriptToEvaluateOnNewDocument', { source: WEBGPU_PROBE });
         const nav = await tab.cmd('Page.navigate', { url: r.url });
         if (nav.errorText) throw new WebError(`could not load ${r.url}: ${nav.errorText}`, 'E_WEB_LOAD');
         const readyMs = r.readyMs ?? 20000, t0 = Date.now();
@@ -154,6 +200,7 @@ export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrows
         const duration = Number(await tab.evaluate(`(() => { const h = window.__hf || {}; if (typeof h.duration === 'number' && h.duration > 0) return h.duration;
           const pd = window.__player && window.__player.getDuration ? Number(window.__player.getDuration()) : 0; if (pd > 0) return pd;
           const root = document.querySelector('[data-composition-id]'); return root ? Number(root.getAttribute('data-duration')) : 0; })()`)) || 0;
+        if (!(duration > 0)) throw new WebError('the page reports no duration: set window.__hf.duration (seconds) or data-duration on its composition root', 'E_WEB_NOT_READY');
         const plan = r.plan(duration);
         mkdirSync(r.outDir, { recursive: true });
         const captured: number[] = [];
@@ -170,17 +217,21 @@ export async function launchBrowser(o: { gpu?: GpuMode } = {}): Promise<WebBrows
           captured.push(idx);
           r.onFrame?.(captured.length, plan.length);
         }
-        return { duration, captured, network: [...network] };
+        const webgpuMissing = !!(await tab.evaluate('!!window.__agNoWebGPU').catch(() => false));
+        return { duration, captured, network: [...network], ...(webgpuMissing ? { webgpuMissing } : {}) };
       } finally {
         listeners.delete(onEvent);
         await tab.close();
       }
     },
     async close() {
-      try { await send('Browser.close'); } catch { /* already gone */ }
-      ws.close(); proc.kill();
-      await sleep(200);
-      try { rmSync(profile, { recursive: true, force: true }); } catch { /* the browser may still hold it */ }
+      const exited = proc.exitCode !== null ? Promise.resolve() : new Promise<void>((r) => proc.once('exit', () => r()));
+      try { await send('Browser.close', {}, undefined, 3000); } catch { /* already gone */ }
+      ws.close();
+      await Promise.race([exited, sleep(3000)]);
+      killTree(proc);
+      await Promise.race([exited, sleep(2000)]);
+      removeProfile(profile);
     },
   };
 }

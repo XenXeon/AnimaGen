@@ -311,3 +311,85 @@ test('web gpu needs no project', { skip: !hasBrowser }, () => {
   assert.ok(r.renderer);
   assert.equal(typeof r.gpu, 'boolean');
 });
+
+// --- Final review fixes ---
+test('render picks the bake for its settings, not the newest one (review C1)', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 }); // every frame at 480x270
+  still(dir, 15); // the default still scale 0.25 is cached; now a bigger partial bake, newer:
+  ag(['still', '--project', dir, '--at', '15', '--scale', '0.3']);
+  const p = await pixelAt(still(dir, 75), 240, 135);
+  assert.ok(p[2] > 200 && p[0] < 60, `frame 75 should be blue: ${p}`);
+});
+
+test('an edited page is stale until baked again (review I5)', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  assert.ok(!lintCodes(dir).includes('web-stale'));
+  appendFileSync(join(dir, 'web', 'colors', 'index.html'), '\n<!-- edited -->\n');
+  const codes = lintCodes(dir);
+  assert.ok(codes.includes('web-stale'), codes.join());
+});
+
+test('a failed launch leaves no browser profile behind (review I2)', async () => {
+  const { tmpdir: td } = await import('node:os');
+  const before = new Set(readdirSync(td()).filter((f) => f.startsWith('animagen-web-')));
+  const r = run(['web', 'gpu'], { ANIMAGEN_BROWSER: process.execPath });
+  assert.equal(r.ok, false);
+  const after = readdirSync(td()).filter((f) => f.startsWith('animagen-web-') && !before.has(f));
+  assert.deepEqual(after, []);
+});
+
+test('pages must live in a folder inside the project (review I3)', () => {
+  for (const src of ['index.html', '../outside/index.html']) {
+    const dir = project();
+    if (src === 'index.html') writeFileSync(join(dir, 'index.html'), '<p>x</p>');
+    addLayer(dir, { src });
+    const v = ag(['validate', '--project', dir]);
+    assert.equal(v.valid, false, src);
+  }
+});
+
+test('a page denied WebGPU is flagged, and re-baked once a GPU is there (review I4)', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  writeFileSync(join(dir, 'web', 'colors', 'index.html'), '<!doctype html><script>(async () => { const a = navigator.gpu && await navigator.gpu.requestAdapter(); window.__hf = { duration: 1, seek() {} }; })();</script>');
+  const a = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25, gpu: 'off' });
+  assert.equal(a.layers[0].webgpuMissing, true);
+  assert.ok(lintCodes(dir).includes('web-webgpu'));
+  const b = await bakeWebLayers(loadProject(dir), dir, { scale: 0.25, gpu: 'on' });
+  assert.equal(b.layers[0].cached, false, 'a SwiftShader bake of a WebGPU page is not reused on a GPU');
+  assert.ok(!lintCodes(dir).includes('web-webgpu'));
+});
+
+test('setup script has no stray control characters (review I6)', () => {
+  const s = readF(resolve('scripts/setup.ps1'), 'utf8');
+  assert.ok(![...s].some((c) => c.charCodeAt(0) < 32 && !'\r\n\t'.includes(c)));
+});
+
+test('web add refuses to overwrite a page folder (review I7)', () => {
+  const dir = join(root, `r${++n}`);
+  ag(['init', dir]);
+  const env = { ANIMAGEN_HF_REGISTRY: resolve('test/fixtures/hf-registry') };
+  ag(['web', 'add', 'demo-block', '--project', dir], env);
+  const r = run(['web', 'add', 'demo-block', '--project', dir], env);
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'E_EXISTS');
+});
+
+test('a page without a duration fails clearly (review I9)', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  writeFileSync(join(dir, 'web', 'colors', 'index.html'), '<!doctype html><script>window.__hf = { seek() {} };</script>');
+  await assert.rejects(bakeWebLayers(loadProject(dir), dir, { scale: 0.25, readyMs: 5000 }), (e) => e.code === 'E_WEB_NOT_READY' && /duration/.test(e.message));
+});
+
+test('a block-only web layer points to web add (review I10)', () => {
+  const dir = project();
+  addLayer(dir, { block: 'data-chart' });
+  const v = ag(['validate', '--project', dir]);
+  assert.equal(v.valid, false);
+  assert.ok(v.findings.some((f) => f.message.includes('web add')), JSON.stringify(v.findings));
+});

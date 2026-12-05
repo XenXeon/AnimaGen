@@ -12,7 +12,7 @@ import { nodeGlyphText, registerFontFile } from './fonts-node.js';
 import { exposure, motionPx, samplesFor, type MotionBlurOpts } from './motionblur.js';
 import { applyStyle } from '../core/styles.js';
 import { webFrameIndex } from '../core/webtime.js';
-import { latestBake } from './webcache.js';
+import { currentBakes, type Bake } from './webcache.js';
 
 let measureCtx: SKRSContext2D | null = null;
 /** Glyph-accurate measurer (font file metrics), falling back to canvas measureText. */
@@ -40,16 +40,18 @@ export function imageSizer(images: Map<string, ImageLike>) {
   };
 }
 
-/** Baked web-layer frames for the renderer: the newest bake per layer, decoded on demand, 8 kept. */
-export function webFrameProvider(dir: string): NonNullable<DrawOpts['webFrame']> {
-  const bakes = new Map<string, ReturnType<typeof latestBake>>();
+/** Baked web-layer frames: per frame, the largest current bake that has it; decoded on demand, 8 kept. */
+export function webFrameProvider(dir: string, fps: number): NonNullable<DrawOpts['webFrame']> {
+  const bakes = new Map<string, { b: Bake; has: Set<number> }[]>();
   const decoded = new Map<string, ImageLike>();
   return (layer, _sceneId, local) => {
     if (!layer.web) return undefined;
-    let b = bakes.get(layer.id);
-    if (b === undefined) { b = latestBake(dir, layer.id); bakes.set(layer.id, b); }
-    if (!b) return undefined;
-    const idx = webFrameIndex(layer.web, local, b.meta.fps, b.meta.duration);
+    let list = bakes.get(layer.id);
+    if (!list) { list = currentBakes(dir, layer, fps).map((b) => ({ b, has: new Set(b.meta.frames) })); bakes.set(layer.id, list); }
+    if (!list.length) return undefined;
+    const m0 = list[0].b.meta;
+    const idx = webFrameIndex(layer.web, local, m0.fps, m0.duration);
+    const b = (list.find((x) => x.has.has(idx)) ?? list[0]).b;
     const file = join(b.dir, `f${String(idx).padStart(6, '0')}.png`);
     let img = decoded.get(file);
     if (img) { decoded.delete(file); decoded.set(file, img); return img; }
@@ -90,7 +92,7 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
     glyphs: process.env.ANIMAGEN_CANVAS_TEXT ? undefined : nodeGlyphText(),
     makeCanvas: (w, h) => createCanvas(w, h) as unknown as ReturnType<DrawOpts['makeCanvas']>,
     transparent: o.transparent,
-    webFrame: webFrameProvider(dir),
+    webFrame: webFrameProvider(dir, prep.fps),
   };
   /** Draws the frame without the style kit (motion blur accumulates these, then styles once). */
   const drawRaw = (frame: number) => {

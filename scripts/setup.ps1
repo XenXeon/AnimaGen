@@ -61,7 +61,7 @@ if ($Web) {
   if (-not (Test-Path 'node_modules\@hyperframes\core\dist\hyperframe.runtime.iife.js')) { Write-Host 'The HyperFrames runtime did not install; pages that bring their own window.__hf still work.' -ForegroundColor Yellow }
   # Web layers use the Edge or Chrome already on this computer (Edge ships with Windows), driven
   # headless. Any GPU works through Chrome's ANGLE (Direct3D 11); without one, SwiftShader on the CPU.
-  $gpu = node binnimagen.mjs web gpu --json | Select-Object -Last 1 | ConvertFrom-Json
+  $gpu = node bin\animagen.mjs web gpu --json | Select-Object -Last 1 | ConvertFrom-Json
   if ($gpu.ok) { Write-Host "Web layers render with: $($gpu.renderer)" } else { Write-Host "No browser for web layers: $($gpu.error.message)" -ForegroundColor Yellow; Write-Host 'Install Edge or Chrome, or set ANIMAGEN_BROWSER to a Chromium executable.' -ForegroundColor Yellow }
 }
 

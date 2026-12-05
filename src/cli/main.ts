@@ -108,8 +108,8 @@ function counts(fs: Finding[]) {
 async function runLint(l: Loaded, a: Args) {
   const images = await loadAssets(l.project, l.dir).catch(() => new Map());
   const rules = str(a, 'rule')?.split(',');
-  const { latestBake } = await import('../render/webcache.js');
-  const webBake = (id: string) => latestBake(l.dir, id)?.meta ?? null;
+  const { bestBake, hasAnyBake } = await import('../render/webcache.js');
+  const webBake = (ly: import('../schema/types.js').Layer, fps: number) => bestBake(l.dir, ly, fps)?.meta ?? (hasAnyBake(l.dir, ly.id) ? { duration: 0, fps, network: [], stale: true } : null);
   return lint(l.project, { measurer: nodeMeasurer(), glyphs: nodeGlyphText(), dir: l.dir, imageSize: imageSizer(images), rules, formatId: str(a, 'format'), webBake });
 }
 

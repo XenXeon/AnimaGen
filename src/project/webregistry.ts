@@ -67,8 +67,9 @@ async function localizeScripts(html: string, folder: string, files: string[]): P
 /** Copies a registry item into web/<name>/ and returns the layer that shows it (not yet in the project). */
 export async function addRegistryItem(dir: string, project: Project, name: string, o: { vars?: Record<string, string>; registryDir?: string } = {}): Promise<AddedItem> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw Object.assign(new Error('registry names are lowercase letters, digits and dashes'), { code: 'E_ARGS' });
-  const { item, read, url } = await openItem(name, o.registryDir);
   const folder = join(dir, 'web', name);
+  if (existsSync(folder)) throw Object.assign(new Error(`web/${name}/ already exists; remove it or rename it first`), { code: 'E_EXISTS' });
+  const { item, read, url } = await openItem(name, o.registryDir);
   const files: string[] = [];
   let page: string | null = null;
   for (const f of item.files ?? []) {
