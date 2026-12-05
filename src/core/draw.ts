@@ -11,6 +11,8 @@ import { resolveEase } from './easing.js';
 import { withAlpha } from './color.js';
 import { drawCharacter } from './character.js';
 import type { Tokens } from './tokens.js';
+import type { Layer } from '../schema/types.js';
+import { fitRect } from './webtime.js';
 
 // Minimal structural types so the same code accepts browser and napi contexts.
 export type Ctx = CanvasRenderingContext2D;
@@ -30,7 +32,12 @@ export interface DrawOpts {
   glyphs?: GlyphText;
   /** Overlay mode: no scene background and no ambient decoration, so the frame keeps its alpha. */
   transparent?: boolean;
+  /** Baked frame of a web layer at a scene-local frame (undefined: not baked, draw nothing). */
+  webFrame?: (layer: Layer, sceneId: string, local: number) => ImageLike | undefined;
 }
+
+/** The scene being drawn (web layers need its id and local frame). */
+let curScene: SceneFrame | null = null;
 
 export function ctxMeasurer(ctx: Ctx): Measurer {
   return {
@@ -320,6 +327,15 @@ function drawNode(ctx: Ctx, n: Node, o: DrawOpts, W: number, H: number, top: boo
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, -w / 2, -h / 2, w, h);
       }
+    } else if (n.type === 'web') {
+      const img = curScene ? o.webFrame?.(n.layer, curScene.sceneId, curScene.local) : undefined;
+      if (img) {
+        const w = Number(p.w ?? 100), h = Number(p.h ?? 100);
+        const r = fitRect(n.layer.web?.fit, img.width, img.height, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, -w / 2 + r.dx, -h / 2 + r.dy, r.dw, r.dh);
+      }
     } else if (n.type === 'group') {
       if (n.layer.clip && n.children?.length) {
         const clipPath = shapePath(n.children[0], o);
@@ -375,6 +391,12 @@ class DOMMatrixLike {
 
 /** Draws one scene (background, camera, layers) in design units. */
 export function drawScene(ctx: Ctx, sf: SceneFrame, W: number, H: number, o: DrawOpts) {
+  const outer = curScene;
+  curScene = sf;
+  try { drawSceneNodes(ctx, sf, W, H, o); } finally { curScene = outer; }
+}
+
+function drawSceneNodes(ctx: Ctx, sf: SceneFrame, W: number, H: number, o: DrawOpts) {
   if (!o.transparent) paintBackground(ctx, sf.background, W, H);
   ctx.save();
   const { x, y, zoom, rotation } = sf.camera;

@@ -1,6 +1,6 @@
 // Node rendering helpers on @napi-rs/canvas: asset loading, single frames,
 // debug overlays, contact sheets (board / review sheet).
-import { createCanvas, loadImage, Path2D, GlobalFonts, type Canvas, type SKRSContext2D, type Image } from '@napi-rs/canvas';
+import { createCanvas, loadImage, Image, Path2D, GlobalFonts, type Canvas, type SKRSContext2D } from '@napi-rs/canvas';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Project } from '../schema/types.js';
@@ -11,6 +11,8 @@ import { glyphMeasurer, type Measurer } from '../core/text.js';
 import { nodeGlyphText, registerFontFile } from './fonts-node.js';
 import { exposure, motionPx, samplesFor, type MotionBlurOpts } from './motionblur.js';
 import { applyStyle } from '../core/styles.js';
+import { webFrameIndex } from '../core/webtime.js';
+import { latestBake } from './webcache.js';
 
 let measureCtx: SKRSContext2D | null = null;
 /** Glyph-accurate measurer (font file metrics), falling back to canvas measureText. */
@@ -35,6 +37,29 @@ export function imageSizer(images: Map<string, ImageLike>) {
   return (asset: string): [number, number] | undefined => {
     const i = images.get(asset);
     return i ? [i.width, i.height] : undefined;
+  };
+}
+
+/** Baked web-layer frames for the renderer: the newest bake per layer, decoded on demand, 8 kept. */
+export function webFrameProvider(dir: string): NonNullable<DrawOpts['webFrame']> {
+  const bakes = new Map<string, ReturnType<typeof latestBake>>();
+  const decoded = new Map<string, ImageLike>();
+  return (layer, _sceneId, local) => {
+    if (!layer.web) return undefined;
+    let b = bakes.get(layer.id);
+    if (b === undefined) { b = latestBake(dir, layer.id); bakes.set(layer.id, b); }
+    if (!b) return undefined;
+    const idx = webFrameIndex(layer.web, local, b.meta.fps, b.meta.duration);
+    const file = join(b.dir, `f${String(idx).padStart(6, '0')}.png`);
+    let img = decoded.get(file);
+    if (img) { decoded.delete(file); decoded.set(file, img); return img; }
+    if (!existsSync(file)) return undefined;
+    const im = new Image();
+    im.src = readFileSync(file); // decodes synchronously
+    img = im as unknown as ImageLike;
+    decoded.set(file, img);
+    if (decoded.size > 8) decoded.delete(decoded.keys().next().value!);
+    return img;
   };
 }
 
@@ -65,6 +90,7 @@ export async function makeRenderer(project: Project, dir: string, o: { formatId?
     glyphs: process.env.ANIMAGEN_CANVAS_TEXT ? undefined : nodeGlyphText(),
     makeCanvas: (w, h) => createCanvas(w, h) as unknown as ReturnType<DrawOpts['makeCanvas']>,
     transparent: o.transparent,
+    webFrame: webFrameProvider(dir),
   };
   /** Draws the frame without the style kit (motion blur accumulates these, then styles once). */
   const drawRaw = (frame: number) => {

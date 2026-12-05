@@ -164,3 +164,59 @@ test('a HyperFrames composition gets the runtime and seeks its CSS animation', {
   assert.ok(a[0] > 200 && a[2] < 60, `start should be red: ${a}`);
   assert.ok(b[2] > 200 && b[0] < 60, `end should be blue: ${b}`);
 });
+
+// --- Task 5: the native engine draws baked frames ---
+/** Applies ops to a project (append-style RFC 6902 with ID paths). */
+function patch(dir, ops) {
+  const rev = ag(['validate', '--project', dir]).rev;
+  const f = join(dir, 'ops.json');
+  writeFileSync(f, JSON.stringify(ops));
+  ag(['patch', 'apply', f, '--expect-rev', String(rev), '--project', dir]);
+}
+const rect = (id, x, w, fill) => ({ id, type: 'rect', anchor: 'center', props: { x, y: 0, w, h: 1080, fill } });
+async function pixelAt(file, x, y) {
+  const { loadImage, createCanvas } = await import('@napi-rs/canvas');
+  const img = await loadImage(readF(file)); const c = createCanvas(img.width, img.height); const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  return [...g.getImageData(x, y, 1, 1).data];
+}
+const still = (dir, at) => ag(['still', '--project', dir, '--at', String(at), '--scale', '0.25']).files[0];
+
+test('web layer draws under and over native layers', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  // A (left half, white) under the page; B (right quarter, black) over it.
+  patch(dir, [{ op: 'remove', path: '/scenes/s01/layers/w' }]);
+  patch(dir, [
+    { op: 'add', path: '/scenes/s01/layers/-', value: rect('a', -480, 960, '#ffffff') },
+    { op: 'add', path: '/scenes/s01/layers/-', value: { id: 'w', type: 'web', anchor: 'center', web: { src: 'web/colors/index.html' }, props: { x: 0, y: 0, w: 1920, h: 1080 } } },
+    { op: 'add', path: '/scenes/s01/layers/-', value: rect('b', 720, 480, '#000000') },
+  ]);
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  const f = still(dir, 15);
+  assert.deepEqual((await pixelAt(f, 120, 135)).slice(0, 3), [255, 0, 0], 'the page covers A');
+  assert.deepEqual((await pixelAt(f, 420, 135)).slice(0, 3), [0, 0, 0], 'B covers the page');
+});
+
+test('web layer draws during a transition', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject();
+  patch(dir, [
+    { op: 'replace', path: '/scenes/s01/background', value: '#000000' },
+    { op: 'add', path: '/scenes/-', value: { id: 's02', name: 'Next', durationFrames: 60, background: '#000000', layers: [], transitionIn: { preset: 'cut.crossfade', params: { frames: 10 } } } },
+  ]);
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  // Frame 94: s02 local 4. The outgoing s01 is at its local 94, past its end, so the page is
+  // at 3 s (blue): the bake must cover the transition tail.
+  const p = await pixelAt(still(dir, 94), 240, 135);
+  assert.ok(p[2] > 60, `the outgoing page should show through the dissolve: ${p}`);
+});
+
+test('holds last frame past page duration', { skip: !hasBrowser }, async () => {
+  const { bakeWebLayers } = await webbake();
+  const dir = colorsProject('test/fixtures/web/css/index.html');
+  patch(dir, [{ op: 'replace', path: '/scenes/s01/durationFrames', value: 120 }]);
+  await bakeWebLayers(loadProject(dir), dir, { scale: 0.25 });
+  const p = await pixelAt(still(dir, 110), 240, 135);
+  assert.ok(p[2] > 200 && p[0] < 60, `page time holds at 2 s (blue): ${p}`);
+});

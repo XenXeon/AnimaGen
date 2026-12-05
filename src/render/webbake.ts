@@ -11,13 +11,14 @@ import { evaluate, prepare, sceneStarts } from '../core/evaluate.js';
 import { screenBoxes } from '../core/geometry.js';
 import { resolveViewport, webFrameIndex } from '../core/webtime.js';
 import { nodeMeasurer } from './node.js';
+import { webCacheDir, type WebMeta } from './webcache.js';
 import { findBrowser, launchBrowser, type GpuMode, type WebBrowser } from './webbrowser.js';
 
 export { findBrowser } from './webbrowser.js';
+export { latestBake, webCacheDir, type WebMeta } from './webcache.js';
 
 export interface WebBakeLayer { id: string; key: string; frames: number; cached: boolean; dir: string }
 export interface WebBakeReport { renderer: string | null; gpu: boolean | null; layers: WebBakeLayer[] }
-export interface WebMeta { renderer: string; gpu: boolean; frames: number[]; size: [number, number]; viewport: [number, number]; duration: number; fps: number; createdAt: string; network: string[] }
 
 export interface BakeOptions {
   range?: [number, number];
@@ -31,7 +32,6 @@ export interface BakeOptions {
   signal?: AbortSignal;
 }
 
-export const webCacheDir = (dir: string, layerId: string, key: string) => join(dir, '.animagen', 'web-cache', layerId, key);
 
 interface Found { layer: Layer; sceneId: string; start: number; length: number }
 
@@ -109,7 +109,9 @@ export async function bakeWebLayers(project: Project, dir: string, o: BakeOption
   const prep = prepare(project);
   const fps = prep.fps, W = prep.format.w, H = prep.format.h;
   const [r0, r1] = o.range ?? [0, prep.total];
-  const found = webLayers(project).filter((f) => (!o.layer || f.layer.id === o.layer) && f.start < r1 && f.start + f.length > r0 && f.layer.web?.src);
+  // A scene keeps playing under the next scene's transition: bake that tail too.
+  const tail = (sceneId: string) => prep.scenes[prep.scenes.findIndex((s) => s.scene.id === sceneId) + 1]?.transitionFrames ?? 0;
+  const found = webLayers(project).map((f) => ({ ...f, length: f.length + tail(f.sceneId) })).filter((f) => (!o.layer || f.layer.id === o.layer) && f.start < r1 && f.start + f.length > r0 && f.layer.web?.src);
   const report: WebBakeReport = { renderer: null, gpu: null, layers: [] };
   if (!found.length) return report;
   let browser: WebBrowser | null = null;
@@ -162,18 +164,4 @@ export async function bakeWebLayers(project: Project, dir: string, o: BakeOption
     srv?.server.close();
     await browser?.close();
   }
-}
-
-/** The newest complete bake for a layer (Studio and the renderer read frames through this). */
-export function latestBake(dir: string, layerId: string): { dir: string; meta: WebMeta } | null {
-  const base = join(dir, '.animagen', 'web-cache', layerId);
-  if (!existsSync(base)) return null;
-  let best: { dir: string; meta: WebMeta; t: number } | null = null;
-  for (const k of readdirSync(base)) {
-    const mf = join(base, k, 'meta.json');
-    if (!existsSync(mf)) continue;
-    const t = statSync(mf).mtimeMs;
-    if (!best || t > best.t) best = { dir: join(base, k), meta: JSON.parse(readFileSync(mf, 'utf8')), t };
-  }
-  return best && { dir: best.dir, meta: best.meta };
 }
