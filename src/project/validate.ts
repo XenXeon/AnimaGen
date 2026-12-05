@@ -1,7 +1,7 @@
 // JSON Schema validation (ajv) with JSON Pointer locations, plus id checks.
 import Ajv from 'ajv';
 import schema from '../schema/project.schema.json';
-import type { Project } from '../schema/types.js';
+import type { Layer, Project } from '../schema/types.js';
 
 export interface Finding {
   code: string;
@@ -52,5 +52,23 @@ export function validateIds(p: Project): Finding[] {
     for (const c of s.comments ?? []) claim(c.id, `/scenes/${s.id}/comments/${c.id}`);
   }
   for (const b of p.story?.beats ?? []) claim(b.id, `/story/beats/${b.id}`);
+  return out;
+}
+
+/** Web layers name a page (or a registry block) and the page file exists. Node only (reads the disk). */
+export function validateWeb(p: Project, dir: string, exists: (path: string) => boolean): Finding[] {
+  const out: Finding[] = [];
+  const walk = (ls: Layer[], base: string, scene: string) => {
+    for (const l of ls) {
+      const path = `${base}/${l.id}`;
+      if (l.type === 'web') {
+        const w = l.web ?? {};
+        if (!w.src && !w.block) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web`, message: `${l.id} is a web layer without a page: set web.src (a project file) or web.block (a registry item)` });
+        else if (w.src && !exists(`${dir}/${w.src}`)) out.push({ code: 'web-source', severity: 'error', category: 'assets', scene, target: l.id, path: `${path}/web/src`, message: `${l.id}: page file not found: ${w.src}` });
+      }
+      if (l.children) walk(l.children, `${path}/children`, scene);
+    }
+  };
+  for (const s of p.scenes ?? []) walk(s.layers ?? [], `/scenes/${s.id}/layers`, s.id);
   return out;
 }

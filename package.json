@@ -11,7 +11,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node build.mjs && node --test test/contract.test.mjs test/motion.test.mjs test/studio.test.mjs test/generate.test.mjs test/media.test.mjs test/character.test.mjs test/screen.test.mjs"
+    "test": "node build.mjs && node --test test/contract.test.mjs test/motion.test.mjs test/studio.test.mjs test/generate.test.mjs test/media.test.mjs test/character.test.mjs test/screen.test.mjs test/web.test.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -25,5 +25,9 @@
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
+  },
+  "optionalDependencies": {
+    "@hyperframes/core": "^0.10.15",
+    "@hyperframes/engine": "^0.10.15"
   }
 }

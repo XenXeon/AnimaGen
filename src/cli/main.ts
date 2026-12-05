@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { userInfo } from 'node:os';
 import { parseArgs, str, num, type Args } from './args.js';
 import { load, patchProject, readHistory, appendHistory, save, snapshot, create, type Loaded } from '../project/store.js';
-import { validateSchema, validateIds, type Finding } from '../project/validate.js';
+import { validateSchema, validateIds, validateWeb, type Finding } from '../project/validate.js';
 import type { PatchOp } from '../project/idpath.js';
 import type { CharacterSpec as CharacterSpecT } from '../schema/types.js';
 import { newProject, STAGE_TARGET } from '../project/template.js';
@@ -383,7 +383,7 @@ async function main(argv: string[]): Promise<Out> {
   switch (verb) {
     case 'validate': {
       const f = validateSchema(l.project);
-      const all = f.length ? f : [...validateIds(l.project), ...prepare(l.project).errors.map((m) => ({ code: 'motion-invalid', severity: 'error' as const, category: 'motion' as const, message: m }))];
+      const all = f.length ? f : [...validateIds(l.project), ...validateWeb(l.project, l.dir, existsSync), ...prepare(l.project).errors.map((m) => ({ code: 'motion-invalid', severity: 'error' as const, category: 'motion' as const, message: m }))];
       return ok(verb, l, { valid: all.length === 0, findings: all });
     }
     case 'lint': {

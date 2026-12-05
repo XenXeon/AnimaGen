@@ -266,7 +266,8 @@
             "text",
             "image",
             "group",
-            "character"
+            "character",
+            "web"
           ]
         },
         "name": {
@@ -299,6 +300,20 @@
         },
         "asset": {
           "type": "string"
+        },
+        "web": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "src": { "type": "string" },
+            "block": { "type": "string" },
+            "vars": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+            "viewport": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 },
+            "offset": { "type": "number" },
+            "rate": { "type": "number", "exclusiveMinimum": 0 },
+            "transparent": { "type": "boolean" },
+            "fit": { "enum": ["contain", "cover", "stretch"] }
+          }
         },
         "role": {
           "type": "string"

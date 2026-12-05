@@ -72,7 +72,27 @@ export interface MotionInstance {
   role?: string;
 }
 
-export type LayerType = 'rect' | 'ellipse' | 'path' | 'text' | 'image' | 'group' | 'character';
+export type LayerType = 'rect' | 'ellipse' | 'path' | 'text' | 'image' | 'group' | 'character' | 'web';
+
+/** A web page shown as a layer (any HTML/CSS/JS), baked frame-exact by a headless browser. */
+export interface WebSpec {
+  /** Project-relative page, e.g. "web/chart/index.html". */
+  src?: string;
+  /** A HyperFrames registry block or component name (copied into web/<name>/ by `web add`). */
+  block?: string;
+  /** Page variables (registry variables or page params). */
+  vars?: Record<string, string | number | boolean>;
+  /** CSS pixels the page lays out in; default: the box's aspect, long side max(1280, box). */
+  viewport?: [number, number];
+  /** Seconds into the page at the scene's first frame. */
+  offset?: number;
+  /** Page seconds per video second. */
+  rate?: number;
+  /** Capture with alpha (default true). */
+  transparent?: boolean;
+  /** How the page fills the layer box when shapes differ (default contain). */
+  fit?: 'contain' | 'cover' | 'stretch';
+}
 
 export interface Effects {
   glow?: { color: string; blur: number; opacity?: number; passes?: number };
@@ -96,6 +116,8 @@ export interface Layer {
   clip?: boolean;
   /** image only: asset id */
   asset?: Id;
+  /** web only: the page and how it plays */
+  web?: WebSpec;
   /** Lint hints: "hero", "ambient", "text-body", ... */
   role?: string;
   hidden?: boolean;
