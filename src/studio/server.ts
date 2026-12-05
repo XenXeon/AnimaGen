@@ -21,7 +21,7 @@ import { newProject } from '../project/template.js';
 import { makeRenderer, type NodeRenderer } from '../render/node.js';
 import { facesFor, faceByKey, registerProjectFonts, systemFaces } from '../render/fonts-node.js';
 import { captions } from '../cli/audio.js';
-import type { Project, Scene } from '../schema/types.js';
+import type { Layer, Project, Scene } from '../schema/types.js';
 import { generateRoutes, GENERATOR } from './generate.js';
 import { runAiEdit, type EditRequest } from './aiedit.js';
 import { studioLog } from './log.js';
@@ -308,6 +308,22 @@ export async function startStudio(o: StudioOptions): Promise<string> {
         const j = newJob(id, 'publish', `Making the upload kit (${platforms.join(', ')})…`);
         runCli(dir, ['publish', '--platforms', platforms.join(','), '--quality', quality, '--res', String(b.res ?? '1080p')], (d, n) => { j.done = d; j.total = n; emit(id, 'job', j); }, j.id)
           .then((r) => r.ok ? finish(j, 'done', `Upload kit ready: ${(r.kit as { name: string; skipped?: string }[]).map((k) => k.skipped ? `${k.name} (skipped: ${k.skipped})` : k.name).join(', ')}.`, r) : finish(j, 'error', exportError(String((r.error as { message?: string })?.message ?? 'failed'))));
+        return { ok: true, job: j };
+      }
+      case 'web-new': {
+        // A starter page and its layer (the CLI writes the file and patches as the human).
+        const name = String(b.name ?? '').trim();
+        if (!/^[A-Za-z0-9 _-]{1,60}$/.test(name)) throw new HttpError(400, 'use letters, digits, spaces, - or _ for the name');
+        const r = await runCli(dir, ['web', 'new', name.replace(/ /g, '-'), ...(b.scene ? ['--scene', String(b.scene)] : [])]);
+        if (!r.ok) throw new HttpError(400, String((r.error as { message?: string })?.message ?? 'failed'));
+        return { ok: true, layer: r.layer, file: r.file, rev: r.rev };
+      }
+      case 'web-bake': {
+        // Web layers are captured by a headless browser in a child process (stoppable like exports).
+        const j = newJob(id, 'web-bake', 'Capturing web layers…');
+        const args = ['web', 'bake', ...(b.layer ? ['--layer', String(b.layer)] : []), ...(b.force ? ['--force'] : []), ...(b.width ? ['--width', String(Number(b.width))] : [])];
+        runCli(dir, args, (d, n) => { j.done = d; j.total = n; emit(id, 'job', j); }, j.id)
+          .then((r) => r.ok ? finish(j, 'done', `Web layers ready (${(r.web as { renderer?: string } | undefined)?.renderer ?? 'no browser needed'}).`, r) : finish(j, 'error', String((r.error as { message?: string })?.message ?? 'failed')));
         return { ok: true, job: j };
       }
       case 'stop-job': {
@@ -632,6 +648,25 @@ export async function startStudio(o: StudioOptions): Promise<string> {
             const file = join(dir, rel);
             if (!rel || rel.includes('..') || !file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: 'not found' });
             return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': url.searchParams.get('v') ? 'private, max-age=31536000, immutable' : 'no-store' });
+          }
+          if (rest === 'web') {
+            // Newest bake per web layer: what the preview needs to pick frames (no browser here).
+            const { latestBake } = await import('../render/webcache.js');
+            const out: Record<string, unknown> = {};
+            const walk = (ls: Layer[] = []) => { for (const ly of ls) { if (ly.type === 'web') { const b = latestBake(dir, ly.id); out[ly.id] = b ? { key: basename(b.dir), ...b.meta } : null; } walk(ly.children); } };
+            for (const sc of load(dir).project.scenes) walk(sc.layers);
+            return send(res, 200, out);
+          }
+          if (rest === 'webframe') {
+            // One baked frame, as opaque bytes like /sound (cached by key: frames never change in place).
+            const { latestBake, webCacheDir } = await import('../render/webcache.js');
+            const layer = String(url.searchParams.get('layer') ?? ''), key = url.searchParams.get('key');
+            const i = Math.max(0, Math.floor(Number(url.searchParams.get('i') ?? 0)));
+            if (!/^[A-Za-z0-9_.-]+$/.test(layer) || (key && !/^[0-9a-f]+$/.test(key))) return send(res, 404, { error: 'not found' });
+            const d = key ? webCacheDir(dir, layer, key) : latestBake(dir, layer)?.dir;
+            const file = d && join(d, `f${String(i).padStart(6, '0')}.png`);
+            if (!file || !existsSync(file)) return send(res, 404, { error: 'not found' });
+            return sendFile(res, file, { 'content-type': 'application/octet-stream', 'cache-control': key ? 'private, max-age=31536000, immutable' : 'no-store' });
           }
           if (rest === 'audio') {
             // What the editor needs to show and play the sound: does each file exist, and a version key.

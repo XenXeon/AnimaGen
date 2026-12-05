@@ -85,6 +85,14 @@ function addPanel(el: HTMLElement) {
       shape('Arrow', 'arrow', { type: 'path', anchor: 'center', props: { d: ARROW, fill: '{color.fg}', scale: +k.toFixed(2) } }, 'enter.slide'),
       shape('Line', 'line', { type: 'rect', anchor: 'center', props: { w: Math.round(360 * k), h: Math.max(2, Math.round(6 * k)), radius: 3, fill: '{color.fg}' } }, 'enter.slide'),
       h('button', { class: 'add-item', onclick: () => file.click() }, icon('image', 26), h('span', null, 'Image…'))),
+    h('h4', { class: 'p-sub' }, 'Web'),
+    h('div', { class: 'add-grid one' },
+      h('button', { class: 'add-item', title: 'A starter HTML page in the project folder (web/<name>/index.html). Edit it with any web technology; AnimaGen captures it frame by frame.', onclick: async () => {
+        const name = await promptBox('New web page', 'Name', 'page');
+        if (!name) return;
+        const r = await S.client.post<{ layer?: string; file?: string }>('web-new', { name, scene: currentScene().scene.id });
+        if (r?.layer) toast(`Added "${r.layer}": edit ${r.file} and press Bake in the inspector.`, 'ok', 6000);
+      } }, icon('web', 26), h('span', null, 'Web page…'))),
     file);
 }
 

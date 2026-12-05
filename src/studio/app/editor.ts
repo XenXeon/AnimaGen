@@ -4,7 +4,8 @@ import { evaluate } from '../../core/evaluate.js';
 import { screenBoxes } from '../../core/geometry.js';
 import type { Finding } from '../../project/validate.js';
 import { ProjectClient, getJSON } from './api.js';
-import { cpuCanvas, ctx2d, drawAt, imageSize, loadImages, measurer, prepareProject } from './engine.js';
+import { cpuCanvas, ctx2d, drawAt, imageSize, loadImages, loadWebBakes, measurer, prepareProject, setWebRedraw, webBakeOf } from './engine.js';
+import { resolveViewport, webTime } from '../../core/webtime.js';
 import { S, redraw, sceneAtTime, selectedLayer, currentScene, edit, applyLocal, type PanelId } from './state.js';
 import { h, icon, toast, fmtTime, promptBox, whoName, modal, esc } from './ui.js';
 import { renderTimeline } from './timeline.js';
@@ -110,6 +111,8 @@ async function reload(first = false): Promise<void> {
     for (const job of j.jobs ?? []) S.jobs.set(job.id, job);
     S.prep = await prepareProject(S.project, S.id);
     await loadImages(S.project, S.id);
+    await loadWebBakes(S.project, S.id);
+    setWebRedraw(() => { if (!S.playing) redraw('canvas'); });
     if (S.sel && !selectedLayer()) { S.sel = null; S.selMotion = null; }
     S.time = Math.min(S.time, S.prep.total - 1);
     if (first) sizeCanvas();
@@ -149,6 +152,50 @@ function onJob(j: { id: string; kind: string; status: string; done: number; tota
   redraw('top');
   document.dispatchEvent(new CustomEvent('ag-job', { detail: j }));
   if (prev?.status === 'running' && j.status !== 'running') toast(j.message, j.status === 'done' ? 'ok' : 'err', 6000);
+  // A finished bake: pick up its frames.
+  if (j.kind === 'web-bake' && j.status === 'done') void loadWebBakes(S.project, S.id).then(() => redraw('canvas', 'inspector'));
+}
+
+// ---- live web pages: the real page in an iframe over the canvas while scrubbing ----
+let webLive = false;
+const liveFrames = new Map<string, HTMLIFrameElement>();
+let liveChip: HTMLElement | null = null;
+export const isWebLive = () => webLive;
+export function setWebLive(on: boolean) { webLive = on; updateLive(); }
+function updateLive() {
+  const wrap = view.parentElement as HTMLElement;
+  const keep = new Set<string>();
+  if (webLive && S.prep) {
+    const ps = sceneAtTime(Math.floor(S.time));
+    const local = S.time - ps.start;
+    for (const b of boxesNow()) {
+      const ly = ps.layers.get(b.id)?.layer;
+      if (!ly || ly.type !== 'web' || !ly.web?.src || b.depth !== 0) continue;
+      keep.add(b.id);
+      let f = liveFrames.get(b.id);
+      const src = `/api/p/${encodeURIComponent(S.id)}/files/${ly.web.src}`;
+      if (!f || f.dataset.src !== src) {
+        f?.remove();
+        f = h('iframe', { class: 'web-live', style: 'position:absolute;border:0;background:transparent;pointer-events:none;transform-origin:0 0;color-scheme:light' }) as HTMLIFrameElement;
+        f.dataset.src = src; f.src = src;
+        f.addEventListener('load', () => updateLive());
+        wrap.append(f);
+        liveFrames.set(b.id, f);
+      }
+      const [x, y, w, hh] = b.box;
+      const [vw, vh] = resolveViewport(ly.web, w, hh);
+      const k = Math.min(w / vw, hh / vh) * cssScale;
+      Object.assign(f.style, { left: `${(x + (w - vw * k / cssScale) / 2) * cssScale}px`, top: `${(y + (hh - vh * k / cssScale) / 2) * cssScale}px`, width: `${vw}px`, height: `${vh}px`, transform: `scale(${k})`, opacity: String(b.opacity) });
+      const t = webTime(ly.web, local, S.prep.fps, webBakeOf(ly.id)?.duration ?? 1e9);
+      try {
+        const win = f.contentWindow as (Window & { __hf?: { seek?: (t: number) => unknown }; __player?: { renderSeek?: (t: number) => unknown; seek?: (t: number) => unknown } }) | null;
+        if (win?.__hf?.seek) win.__hf.seek(t); else (win?.__player?.renderSeek ?? win?.__player?.seek)?.call(win?.__player, t);
+      } catch { /* the page isn't ready yet */ }
+    }
+  }
+  for (const [id, f] of liveFrames) if (!keep.has(id)) { f.remove(); liveFrames.delete(id); }
+  if (webLive && !liveChip) { liveChip = h('span', { class: 'live-chip', style: 'position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;background:rgba(20,24,40,.8);color:#cfd6ff;font-size:12px;pointer-events:none;z-index:5' }, 'Live page (stacking approximate)'); wrap.append(liveChip); }
+  if (!webLive && liveChip) { liveChip.remove(); liveChip = null; }
 }
 
 // ---- canvas --------------------------------------------------------------------
@@ -181,6 +228,7 @@ function draw() {
   if (!S.prep) return;
   const t0 = performance.now();
   drawAt(view, S.prep, S.time, { style: S.styleOn });
+  if (webLive || liveFrames.size) updateLive();
   const cx = ctx2d(view);
   const W = S.prep.format.w, H = S.prep.format.h;
   const k = view.width / W;

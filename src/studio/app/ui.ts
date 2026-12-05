@@ -45,6 +45,7 @@ const P: Record<string, string> = {
   export: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>',
   text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
   rect: '<rect x="4" y="6" width="16" height="12" rx="2"/>',
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   star: '<path d="M12 3c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9z"/>',
   arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',

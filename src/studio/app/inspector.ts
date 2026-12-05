@@ -6,7 +6,8 @@ import { S, currentScene, edit, selectedLayer, redraw, motionsOf, sceneById, uni
 import { CATEGORY, PRESET_NAMES, PARAM_LABELS, PARAM_HELP, EASE_NAMES, SPRING_NAMES, TRANSITION_NAMES, WEIGHT_NAMES, layerKindName, presetName, durationSeconds, friendlyValue } from './names.js';
 import { h, icon, fmtTime } from './ui.js';
 import { removeMotion, deleteLayer, duplicateLayer, reorderLayer, addScene, deleteScene, setSceneProp } from './actions.js';
-import { seek } from './editor.js';
+import { seek, isWebLive, setWebLive } from './editor.js';
+import { webBakeOf } from './engine.js';
 import { openAnimate } from './panels.js';
 import { clipInspector } from './clipinspector.js';
 import { addMotion } from './actions.js';
@@ -154,6 +155,27 @@ function layerInspector(el: HTMLElement, layer: Layer, path: string, scene: Scen
       field('Letter spacing', numberCtl(p.letterSpacing as number | undefined, { min: -20, max: 120, step: 0.5, def: 0, unit: 'px' }, setProp('letterSpacing', 120))),
       field('Line height', numberCtl(p.lineHeight as number | undefined, { min: 0.7, max: 2.5, step: 0.01, def: 1.15 }, setProp('lineHeight', 120))),
       field('Wrap width', numberCtl(p.maxWidth as number | undefined, { min: 0, max: S.prep.format.w, def: 0, unit: 'px' }, setProp('maxWidth', 150)), 'Lines wrap at this width (empty = never wrap)')));
+  } else if (layer.type === 'web') {
+    // A web page captured frame by frame. Settings live in layer.web; the box is props.w/h.
+    const web = layer.web ?? {};
+    const setWeb = (k: string, ms = 250) => (v: unknown) => edit(() => [v === null || v === undefined || v === '' ? { op: 'remove', path: `${path}/web/${k}` } : { op: 'add', path: `${path}/web/${k}`, value: v }], {
+      key: `${path}/web/${k}`, ms, local: () => { const w = (layer.web ??= {}) as Record<string, unknown>; if (v === null || v === undefined || v === '') delete w[k]; else w[k] = v; }, parts: ['canvas'],
+    });
+    const bake = webBakeOf(layer.id);
+    const live = h('input', { type: 'checkbox', checked: isWebLive() });
+    live.addEventListener('change', () => setWebLive(live.checked));
+    el.append(section('Web page',
+      h('p', { class: 'hint' }, web.src ? `Page: ${web.src}` : 'Inline page'),
+      h('p', { class: 'hint' }, bake ? `Captured: ${bake.frames.length} frames (${bake.duration.toFixed(1)} s of page)` : 'Not captured yet. Bake it to see it here and in exports.'),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'mini', onclick: () => void S.client.post('web-bake', { layer: layer.id }) }, bake ? 'Bake again' : 'Bake'),
+        h('label', { class: 'mini', title: 'Shows the real page over the canvas while you scrub. Layers above it are not drawn on top.' }, live, ' Live page (stacking approximate)')),
+      field('Width', numberCtl(p.w as number | undefined, { min: 0, max: S.prep.format.w * 2, def: 100, unit: 'px' }, setProp('w', 120))),
+      field('Height', numberCtl(p.h as number | undefined, { min: 0, max: S.prep.format.h * 2, def: 100, unit: 'px' }, setProp('h', 120))),
+      field('Fit', segCtl([{ value: 'contain', label: 'Fit' }, { value: 'cover', label: 'Fill' }, { value: 'stretch', label: 'Stretch' }], String(web.fit ?? 'contain'), setWeb('fit')), 'How the page sits in the box'),
+      field('Starts at', numberCtl(web.offset, { min: 0, max: 600, step: 0.1, def: 0, unit: 's' }, setWeb('offset', 200)), 'Page time when the scene starts'),
+      field('Speed', numberCtl(web.rate, { min: 0, max: 8, step: 0.05, def: 1, unit: '×' }, setWeb('rate', 200)), '0 holds one moment of the page'),
+      field('See-through', segCtl([{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }], web.transparent === false ? '0' : '1', (v) => setWeb('transparent')(v === '1' ? undefined : false)), 'Keep the page background transparent')));
   } else if (layer.type !== 'group' && layer.type !== 'image' && layer.type !== 'character') {
     el.append(section('Shape',
       layer.type !== 'path' ? field('Width', numberCtl(p.w as number | undefined, { min: 0, max: S.prep.format.w, def: 100, unit: 'px' }, setProp('w', 120))) : null,

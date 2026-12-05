@@ -9,6 +9,7 @@ import { GlyphText, specOf, type FaceInfo, type LoadedFace } from '../../core/fo
 import { glyphMeasurer } from '../../core/text.js';
 import { clearEaseCache } from '../../core/easing.js';
 import opentype from 'opentype.js';
+import { webFrameIndex } from '../../core/webtime.js';
 
 /**
  * CPU-backed canvas. Chrome's GPU canvas draws small concave paths (glyph
@@ -90,7 +91,65 @@ export const imageSize =(aid: string): [number, number] | undefined => { const i
 // (hundreds of MB a second while playing, freed only when the GC got round to it).
 const makeCanvas = ((w: number, h: number) => cpuCanvas(w, h)) as unknown as DrawOpts['makeCanvas'];
 export function drawOpts(prep: Prepared, scale: number): DrawOpts {
-  return { scale, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas };
+  return { scale, tokens: prep.tokens, images, Path2D, glyphs, makeCanvas, webFrame };
+}
+
+// ---- web layers: baked frames fetched from Studio, decoded off the main thread ----
+interface WebBake { key: string; fps: number; duration: number; frames: number[] }
+let webBakes: Record<string, WebBake | null> = {};
+const webFrames = new Map<string, ImageLike>(); // url -> decoded frame (LRU)
+const webPending = new Set<string>();
+const webShown = new Map<string, ImageLike>(); // last frame drawn per layer: held while the next one loads
+const placeholders = new Map<string, ImageLike>();
+let onWebFrame: (() => void) | null = null;
+/** Called when a frame that was loading arrives (the editor redraws). */
+export function setWebRedraw(fn: () => void) { onWebFrame = fn; }
+/** Which bake each web layer has (call after load and after a bake job). */
+export async function loadWebBakes(project: Project, id: string) {
+  const has = (ls: Layer[] = []): boolean => ls.some((l) => l.type === 'web' || has(l.children));
+  if (!project.scenes.some((s) => has(s.layers))) { webBakes = {}; return; }
+  try { webBakes = await (await fetch(`/api/p/${encodeURIComponent(id)}/web`)).json(); } catch { webBakes = {}; }
+  webShown.clear();
+}
+export const webBakeOf = (layerId: string) => webBakes[layerId] ?? null;
+
+function placeholder(layer: Layer): ImageLike {
+  const name = layer.name ?? layer.web?.src?.split('/').slice(-2, -1)[0] ?? layer.id;
+  const k = `${layer.id}|${name}`;
+  let c = placeholders.get(k);
+  if (!c) {
+    const cv = cpuCanvas(640, 360), g = ctx2d(cv);
+    g.fillStyle = 'rgba(30,34,48,0.85)'; g.fillRect(0, 0, 640, 360);
+    g.strokeStyle = 'rgba(140,160,255,0.9)'; g.setLineDash([14, 10]); g.lineWidth = 4; g.strokeRect(6, 6, 628, 348);
+    g.fillStyle = '#e8ecff'; g.font = '600 34px "Segoe UI", sans-serif'; g.textAlign = 'center';
+    g.fillText(`Web page: ${name}`, 320, 170);
+    g.fillStyle = '#9aa6d8'; g.font = '26px "Segoe UI", sans-serif';
+    g.fillText('Not captured yet · Bake in the inspector', 320, 220);
+    c = cv as unknown as ImageLike;
+    placeholders.set(k, c);
+  }
+  return c;
+}
+
+function webFrame(layer: Layer, _sceneId: string, local: number): ImageLike | undefined {
+  const b = webBakes[layer.id];
+  if (!layer.web || !b || !b.frames.length) return placeholder(layer);
+  // Partial bakes: the nearest captured frame.
+  let i = webFrameIndex(layer.web, local, b.fps, b.duration);
+  if (!b.frames.includes(i)) i = b.frames.reduce((best, f) => (Math.abs(f - i) < Math.abs(best - i) ? f : best), b.frames[0]);
+  const url = `/api/p/${encodeURIComponent(projectId)}/webframe?layer=${encodeURIComponent(layer.id)}&key=${b.key}&i=${i}`;
+  const hit = webFrames.get(url);
+  if (hit) { webFrames.delete(url); webFrames.set(url, hit); webShown.set(layer.id, hit); return hit; }
+  if (!webPending.has(url)) {
+    webPending.add(url);
+    // Bytes, not an image URL (like /sound): decoded with createImageBitmap.
+    void fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((bl) => createImageBitmap(bl)).then((bm) => {
+      webFrames.set(url, bm as unknown as ImageLike);
+      while (webFrames.size > 48) webFrames.delete(webFrames.keys().next().value!);
+      onWebFrame?.();
+    }).catch(() => { /* missing frame: the placeholder or the last frame stays */ }).finally(() => webPending.delete(url));
+  }
+  return webShown.get(layer.id);
 }
 
 /** Draws time t (fractional ok) into a canvas, with the style kit unless disabled. */

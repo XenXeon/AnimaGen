@@ -161,4 +161,4 @@ export const WEIGHT_NAMES: Record<number, string> = { 300: 'Light', 400: 'Regula
 
 export const KIT_NAMES: Record<string, string> = { none: 'Original', flat: 'Original + finish', pixel: '16-bit pixel', riso: 'Risograph print', ascii: 'ASCII terminal', blueprint: 'Blueprint', ink: 'Ink silhouette' };
 
-export const layerKindName = (type: string, role?: string) => role === 'caption' ? 'Caption' : role === 'illustration' ? 'Illustration' : ({ text: 'Text', rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', image: 'Image', group: 'Group', character: 'Character' } as Record<string, string>)[type] ?? type;
+export const layerKindName = (type: string, role?: string) => role === 'caption' ? 'Caption' : role === 'illustration' ? 'Illustration' : ({ text: 'Text', rect: 'Rectangle', ellipse: 'Circle', path: 'Shape', image: 'Image', group: 'Group', character: 'Character', web: 'Web page' } as Record<string, string>)[type] ?? type;

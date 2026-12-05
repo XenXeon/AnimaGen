@@ -145,6 +145,36 @@ test('glyph text never caches "no font" (fonts load asynchronously in the browse
   assert.equal(g.face(spec)?.key, 'k', 'found once the font arrives (this miss was cached forever before)');
 });
 
+// --- Web layers in Studio ---
+const wbOut = join(root, 'webbrowser.mjs');
+await build({ entryPoints: ['src/render/webbrowser.ts'], bundle: true, format: 'esm', platform: 'node', packages: 'external', outfile: wbOut, logLevel: 'silent' });
+const hasBrowser = !!(await import(pathToFileURL(wbOut).href)).findBrowser();
+
+test('bake job serves frames', { skip: !hasBrowser }, async () => {
+  execFileSync('node', [CLI, 'init', join(root, 'webby'), '--json']);
+  execFileSync('node', [CLI, 'web', 'new', 'hello', '--project', join(root, 'webby'), '--json']);
+  const r = await postJ('/api/p/webby/web-bake', {});
+  assert.equal(r.body.ok, true, JSON.stringify(r.body));
+  const t0 = Date.now();
+  let job;
+  while (Date.now() - t0 < 90000) {
+    job = (await getJ('/api/p/webby/project')).body.jobs.find((j) => j.id === r.body.job.id);
+    if (job?.status !== 'running') break;
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  assert.equal(job?.status, 'done', job?.message);
+  const meta = (await getJ('/api/p/webby/web')).body;
+  assert.ok(meta.hello?.frames?.length > 0, JSON.stringify(meta));
+  const f = await fetch(`${base}/api/p/webby/webframe?layer=hello&i=0`);
+  assert.equal(f.status, 200);
+  assert.equal(f.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(Buffer.from(await f.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+});
+
+test('unknown web layer is 404', async () => {
+  assert.equal((await fetch(`${base}/api/p/${id}/webframe?layer=nope&i=0`)).status, 404);
+});
+
 test('cleanup', () => {
   srv?.kill();
   rmSync(root, { recursive: true, force: true });
